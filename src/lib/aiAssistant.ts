@@ -361,7 +361,7 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown bloğu olmadan):
       "packageTitle": "Önerilen paket adı (örn: 3 Aylık Kapsamlı Omurga Paketi veya Evde Manuel Terapi 5'li Paket)",
       "category": "online | evde_terapi",
       "suggestedDuration": "örn: 12 Hafta veya 5 Seans",
-      "reason": "Danışanın öyküsüne göre neden bu paketin/ek hizmetin önerildiğini açıklayan 1-2 cümle. KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi (manuel terapi, TENS, masaj) önerme, sadece online paket öner! Danışan KADIN ise klinik öyküye göre hem online hem de uygun evde TENS/Manuel Terapi/Masaj paketi önerebilirsin.",
+      "reason": "Danışanın öyküsüne göre neden bu paketin/ek hizmetin önerildiğini açıklayan 1-2 cümle. KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi (manuel terapi, TENS, masaj) önerme, sadece 1 adet online paket öner! Danışan KADIN ise MUTLAKA 2 öneri döndür: 1 adet birincil online paket VE 1 adet evde_terapi (Manuel Terapi / TENS Elektroterapi / Perküsif Masaj) paketi!",
       "priority": "birincil | ek_hizmet"
     }
   ],
@@ -413,55 +413,74 @@ ${JSON.stringify({
 EGZERSİZ KATALOĞU (Yalnızca bu ID'lerden 4-6 adet seç):
 ${physioCatalogSummary}`;
 
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey.trim()
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
-        }),
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
+  for (const model of candidateModels) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey.trim()
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
+          }),
+        }
+      );
+      if (!res.ok) {
+        console.warn(`Gemini model ${model} HTTP ${res.status}, trying next...`);
+        continue;
       }
-    );
-    if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(text);
-    const validIds = new Set(catalog.map((c) => c.id));
-    const cleanedPrescription: SuggestedPrescriptionItem[] = Array.isArray(parsed.suggestedPrescription)
-      ? parsed.suggestedPrescription.filter((it: SuggestedPrescriptionItem) => validIds.has(it.exerciseId))
-      : baseline.suggestedPrescription;
+      const data = await res.json();
+      const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsed = JSON.parse(cleanedText);
+      const validIds = new Set(catalog.map((c) => c.id));
+      const cleanedPrescription: SuggestedPrescriptionItem[] = Array.isArray(parsed.suggestedPrescription)
+        ? parsed.suggestedPrescription.filter((it: SuggestedPrescriptionItem) => validIds.has(it.exerciseId))
+        : baseline.suggestedPrescription;
 
-    return {
-      source: 'gemini',
-      clinicalScore: baseline.clinicalScore,
-      summary: parsed.summary || baseline.summary,
-      biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
-      patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,
-      riskAlerts: Array.isArray(parsed.riskAlerts) ? parsed.riskAlerts : baseline.riskAlerts,
-      contraindicatedMovements: Array.isArray(parsed.contraindicatedMovements)
-        ? parsed.contraindicatedMovements
-        : baseline.contraindicatedMovements,
-      phasedPlan: parsed.phasedPlan || baseline.phasedPlan,
-      recommendedPrinciples: Array.isArray(parsed.recommendedPrinciples)
-        ? parsed.recommendedPrinciples
-        : baseline.recommendedPrinciples,
-      packageRecommendations:
+      const filteredRecs: PackageRecommendation[] =
         Array.isArray(parsed.packageRecommendations) && parsed.packageRecommendations.length > 0
           ? parsed.packageRecommendations.filter(
               (r: PackageRecommendation) =>
                 patient.anamnesis?.gender === 'Kadin' || r.category !== 'evde_terapi'
             )
-          : baseline.packageRecommendations,
-      suggestedPrescription:
-        cleanedPrescription.length > 0 ? cleanedPrescription : baseline.suggestedPrescription,
-    };
-  } catch (err) {
-    console.warn('Gemini fallback to local:', err);
-    return baseline;
+          : baseline.packageRecommendations;
+
+      if (
+        patient.anamnesis?.gender === 'Kadin' &&
+        !filteredRecs.some((r) => r.category === 'evde_terapi')
+      ) {
+        const homeFallback = baseline.packageRecommendations.find(
+          (r) => r.category === 'evde_terapi'
+        );
+        if (homeFallback) filteredRecs.push(homeFallback);
+      }
+
+      return {
+        source: 'gemini',
+        clinicalScore: baseline.clinicalScore,
+        summary: parsed.summary || baseline.summary,
+        biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
+        patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,
+        riskAlerts: Array.isArray(parsed.riskAlerts) ? parsed.riskAlerts : baseline.riskAlerts,
+        contraindicatedMovements: Array.isArray(parsed.contraindicatedMovements)
+          ? parsed.contraindicatedMovements
+          : baseline.contraindicatedMovements,
+        phasedPlan: parsed.phasedPlan || baseline.phasedPlan,
+        recommendedPrinciples: Array.isArray(parsed.recommendedPrinciples)
+          ? parsed.recommendedPrinciples
+          : baseline.recommendedPrinciples,
+        packageRecommendations: filteredRecs,
+        suggestedPrescription:
+          cleanedPrescription.length > 0 ? cleanedPrescription : baseline.suggestedPrescription,
+      };
+    } catch (err) {
+      console.warn(`Gemini model ${model} error:`, err);
+    }
   }
+  return baseline;
 }

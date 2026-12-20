@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Film, Pause, Play } from 'lucide-react';
 import { ExerciseItem } from '../types/clinic';
+import { PHYSIO_EXERCISES } from '../data/physioExercises';
 
 interface ExerciseVisualProps {
   videoUrl?: string;
@@ -37,6 +38,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   gifUrl,
   thumbUrl,
   photoFrames,
+  svgAnimationType,
   name,
   className = 'w-full h-44',
 }) => {
@@ -45,17 +47,35 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   const [playing, setPlaying] = useState(true);
   const [showVideoEmbed, setShowVideoEmbed] = useState(false);
 
+  // Auto-resolve real-human photoFrames for legacy/seeded exercises that omitted photoFrames
+  const resolvedPhotoFrames = useMemo(() => {
+    if (Array.isArray(photoFrames) && photoFrames.length > 0) return photoFrames;
+    const lower = name.toLowerCase();
+    const byName = PHYSIO_EXERCISES.find(
+      (e) =>
+        e.name.toLowerCase() === lower ||
+        lower.includes(e.name.toLowerCase().split('(')[0].trim()) ||
+        (e.englishName && lower.includes(e.englishName.toLowerCase()))
+    );
+    if (byName?.photoFrames?.length) return byName.photoFrames;
+    if (svgAnimationType) {
+      const byAnim = PHYSIO_EXERCISES.find((e) => e.svgAnimationType === svgAnimationType);
+      if (byAnim?.photoFrames?.length) return byAnim.photoFrames;
+    }
+    return undefined;
+  }, [photoFrames, name, svgAnimationType]);
+
   const ytEmbed = getYouTubeEmbedUrl(videoUrl);
   const directVid = isDirectVideo(videoUrl);
-  const hasPhotos = Array.isArray(photoFrames) && photoFrames.length > 0;
+  const hasPhotos = Array.isArray(resolvedPhotoFrames) && resolvedPhotoFrames.length > 0;
 
   useEffect(() => {
-    if (!hasPhotos || photoFrames!.length < 2 || !playing) return;
+    if (!hasPhotos || resolvedPhotoFrames!.length < 2 || !playing) return;
     const timer = window.setInterval(() => {
-      setFrameIdx((i) => (i + 1) % photoFrames!.length);
+      setFrameIdx((i) => (i + 1) % resolvedPhotoFrames!.length);
     }, 1150);
     return () => window.clearInterval(timer);
-  }, [hasPhotos, photoFrames, playing]);
+  }, [hasPhotos, resolvedPhotoFrames, playing]);
 
   // 1. Direct MP4 / WebM real video player
   if (directVid && videoUrl) {
@@ -97,7 +117,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
 
   // 3. Real human HD photo-sequence animation (free-exercise-db — prioritized for realism!)
   if (hasPhotos && !imgError) {
-    const currentSrc = photoFrames![frameIdx % photoFrames!.length];
+    const currentSrc = resolvedPhotoFrames![frameIdx % resolvedPhotoFrames!.length];
     return (
       <div
         className={`relative overflow-hidden rounded-2xl bg-[#111514] border border-[#E6E1D8] flex items-center justify-center group ${className}`}
@@ -121,7 +141,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
             <Film className="w-3 h-3" /> Video İzle
           </button>
         )}
-        {photoFrames!.length > 1 && (
+        {resolvedPhotoFrames!.length > 1 && (
           <>
             <button
               type="button"
@@ -135,7 +155,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             </button>
             <div className="absolute bottom-2 right-2 flex items-center gap-1.5 bg-black/70 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
-              <span>Gerçek Foto • {frameIdx + 1}/{photoFrames!.length}</span>
+              <span>Gerçek Foto • {frameIdx + 1}/{resolvedPhotoFrames!.length}</span>
             </div>
           </>
         )}

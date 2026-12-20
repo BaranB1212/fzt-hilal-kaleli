@@ -1621,7 +1621,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </h2>
               <p className="text-xs text-[#5C6763] mt-1">
                 {settings.geminiApiKey
-                  ? 'Google Gemini 2.5 Flash API aktif — anamnez, MR, BKİ ve kısıtlar yapay zeka ile analiz edilip fazlı reçete oluşturulur.'
+                  ? 'Google Gemini 3.5 Flash AI aktif — anamnez, MR, BKİ ve kısıtlar yapay zeka ile analiz edilip fazlı reçete ve paket önerisi oluşturulur.'
                   : 'Yerel klinik karar motoru aktif — Ayarlar’dan ücretsiz Google AI Studio Gemini API anahtarı girdiğinizde derin yapay zeka analizi açılır.'}
               </p>
             </div>
@@ -1674,7 +1674,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-1.5">
                   <div className="text-[11px] font-bold uppercase text-[#3B665B]">
-                    Klinik Sentez ({aiResult.source === 'gemini' ? 'Gemini 2.5 Flash AI' : 'Klinik Kural Motoru'})
+                    Klinik Sentez ({aiResult.source === 'gemini' ? 'Gemini 3.5 Flash AI' : 'Klinik Kural Motoru'})
                   </div>
                   <p className="text-sm text-[#1E2422] leading-relaxed">{aiResult.summary}</p>
                 </div>

@@ -107,20 +107,39 @@ export async function saveSettings(settings: ClinicSettings): Promise<void> {
 }
 
 // ================= PACKAGES =================
+function ensureHomeServicesMerged(list: ServicePackage[]): { merged: ServicePackage[]; changed: boolean } {
+  const hasHome = list.some((p) => p.category === 'evde_terapi');
+  if (hasHome) return { merged: list, changed: false };
+  const existingIds = new Set(list.map((p) => p.id));
+  const additions = DEFAULT_PACKAGES.filter((d) => !existingIds.has(d.id));
+  if (additions.length === 0) return { merged: list, changed: false };
+  return { merged: [...list, ...additions], changed: true };
+}
+
 export async function loadPackages(): Promise<ServicePackage[]> {
   let local = readLocal<ServicePackage[] | null>(KEYS.PACKAGES, null);
   if (!local) {
     local = DEFAULT_PACKAGES;
     writeLocal(KEYS.PACKAGES, local);
+  } else {
+    const check = ensureHomeServicesMerged(local);
+    if (check.changed) {
+      local = check.merged;
+      writeLocal(KEYS.PACKAGES, local);
+    }
   }
   const sb = getSupabaseClient();
   if (!sb) return local;
   try {
     const { data } = await sb.from('service_packages').select('data');
     if (data && data.length > 0) {
-      const list = data.map((r) => r.data as ServicePackage);
-      writeLocal(KEYS.PACKAGES, list);
-      return list;
+      const remoteList = data.map((r) => r.data as ServicePackage);
+      const check = ensureHomeServicesMerged(remoteList);
+      writeLocal(KEYS.PACKAGES, check.merged);
+      if (check.changed) {
+        await savePackages(check.merged);
+      }
+      return check.merged;
     }
   } catch {
     // fallback
