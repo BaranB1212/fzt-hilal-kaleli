@@ -25,6 +25,7 @@ import {
   playStudioChime,
   speakCoachCue,
   stopCoachAudio,
+  unlockCoachAudio,
 } from '../lib/voiceCoach';
 
 interface GuidedWorkoutPlayerProps {
@@ -96,8 +97,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     speakCoachCue(text, audioModeRef.current);
   };
 
-  // Cleanup speech and camera on unmount
+  // Unlock mobile/desktop audio on mount & cleanup on unmount
   useEffect(() => {
+    unlockCoachAudio();
     return () => {
       stopCoachAudio();
       if (streamRef.current) {
@@ -426,7 +428,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       )}
 
       {/* Main Stage */}
-      <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col justify-center">
+      <div className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 flex flex-col justify-center">
         {phase === 'summary' ? (
           <div className="max-w-xl mx-auto w-full bg-[#172924] border border-white/15 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
             <div className="w-16 h-16 rounded-full bg-[#2B5046] text-[#E7D3B0] flex items-center justify-center mx-auto">
@@ -528,28 +530,27 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                   photoFrames={currentEx.photoFrames}
                   svgAnimationType={currentEx.svgAnimationType}
                   name={currentEx.exerciseName}
-                  className="w-full h-[36vh] sm:h-[44vh] min-h-[230px] max-h-[430px]"
+                  className="w-full h-[32vh] sm:h-[40vh] min-h-[210px] max-h-[390px]"
                 />
 
-                {/* Overlay for 3-2-1 Countdown */}
+                {/* Semi-transparent 3-2-1 Countdown so live video/animation plays visibly behind! */}
                 {phase === 'countdown' && (
-                  <div className="absolute inset-0 bg-[#0F1B18]/80 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4 space-y-2">
-                    <div className="text-xs uppercase tracking-widest text-[#E7D3B0] font-bold">
-                      HAZIRLANIN
+                  <div className="absolute inset-0 bg-[#0F1B18]/45 flex flex-col items-center justify-center text-center p-3">
+                    <div className="bg-[#0F1B18]/85 backdrop-blur-md border border-white/20 rounded-3xl px-6 py-4 shadow-2xl space-y-1.5">
+                      <div className="text-[11px] uppercase tracking-widest text-[#E7D3B0] font-bold">
+                        HAZIRLANIN
+                      </div>
+                      <div className="text-6xl sm:text-7xl font-editorial font-bold text-white leading-none">
+                        {phaseSec}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSkipCountdown}
+                        className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#3B665B] hover:bg-[#497B6E] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <SkipForward className="w-3.5 h-3.5" /> Hemen Başla
+                      </button>
                     </div>
-                    <div className="text-7xl sm:text-8xl font-editorial font-bold text-white animate-pulse">
-                      {phaseSec}
-                    </div>
-                    <p className="text-xs text-[#C6D5D0] max-w-sm">
-                      Pozisyonunuzu alın, omuzlarınızı gevşetin ve nefesinizi düzenleyin.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleSkipCountdown}
-                      className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
-                    >
-                      <SkipForward className="w-3.5 h-3.5" /> Hemen Başla
-                    </button>
                   </div>
                 )}
 

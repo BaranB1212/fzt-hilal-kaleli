@@ -33,6 +33,7 @@ import {
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
+import { parseDicomFile } from '../lib/dicomParser';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 const FOCUS_OPTIONS: { id: ClinicalFocus; label: string; desc: string }[] = [
@@ -152,6 +153,7 @@ export const PublicAnamnesisPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState('');
   const [stepErrors, setStepErrors] = useState<string[]>([]);
   const [missingKeys, setMissingKeys] = useState<Record<string, boolean>>({});
 
@@ -233,28 +235,116 @@ export const PublicAnamnesisPage: React.FC = () => {
   const toggleArray = <T extends string>(arr: T[], item: T): T[] =>
     arr.includes(item) ? arr.filter((i) => i !== item) : [...arr, item];
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, imgType: UploadedImage['type']) => {
+  const MAX_IMAGING_FILES = 10;
+
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Dosya okunamadı'));
+      reader.readAsDataURL(file);
+    });
+
+  const handleImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    imgType: UploadedImage['type']
+  ) => {
     const files = e.target.files;
     if (!files || !files.length) return;
+    setUploadNotice('');
+    const currentCount = form.imaging.images.length;
+    const remainingSlots = MAX_IMAGING_FILES - currentCount;
+    if (remainingSlots <= 0) {
+      setUploadNotice(`En fazla ${MAX_IMAGING_FILES} dosya/görsel yükleyebilirsiniz. Yeni eklemek için önce mevcutlardan birini silin.`);
+      e.target.value = '';
+      return;
+    }
+
     setUploading(true);
     try {
+      const selectedList = Array.from(files);
+      // Eğer çok sayıda DICOM kesiti seçildiyse, orta kesitleri dengeli örnekle
+      const filesToProcess =
+        selectedList.length > remainingSlots
+          ? Array.from({ length: remainingSlots }, (_, idx) => {
+              const pickIdx = Math.floor((idx * selectedList.length) / remainingSlots);
+              return selectedList[pickIdx];
+            })
+          : selectedList;
+
+      if (selectedList.length > remainingSlots) {
+        setUploadNotice(
+          `${selectedList.length} dosya seçildi; en fazla ${MAX_IMAGING_FILES} dosya limiti nedeniyle en temsili ${remainingSlots} dosya işlendi.`
+        );
+      }
+
       const added: UploadedImage[] = [];
-      for (const file of Array.from(files)) {
-        const dataUrl = await compressImageFile(file);
-        added.push({
-          id: generateId('img'),
-          name: file.name,
-          type: imgType,
-          dataUrl,
-          uploadedAt: new Date().toISOString(),
+      for (const file of filesToProcess) {
+        const lowerName = file.name.toLowerCase();
+        const isDicom = lowerName.endsWith('.dcm') || lowerName.endsWith('.dicom');
+        const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+
+        if (isDicom) {
+          const parsed = await parseDicomFile(file);
+          if (parsed.dataUrl) {
+            added.push({
+              id: generateId('dcm'),
+              name: file.name,
+              type: 'dicom',
+              mimeType: 'image/jpeg',
+              dataUrl: parsed.dataUrl,
+              uploadedAt: new Date().toISOString(),
+              note: parsed.summary,
+            });
+          } else {
+            added.push({
+              id: generateId('dcm'),
+              name: file.name,
+              type: 'dicom',
+              mimeType: 'application/dicom',
+              dataUrl: '',
+              uploadedAt: new Date().toISOString(),
+              note: `${parsed.summary} (Sıkıştırılmış DICOM — net görüntü için e-Nabız ekran görüntüsü veya PDF raporunu da eklemeniz önerilir)`,
+            });
+          }
+        } else if (isPdf) {
+          if (file.size > 2.6 * 1024 * 1024) {
+            setUploadNotice(
+              `"${file.name}" dosyası 2.5 MB sınırını aşıyor. Lütfen raporun ekran görüntüsünü yükleyin veya daha küçük bir PDF seçin.`
+            );
+            continue;
+          }
+          const dataUrl = await readFileAsDataUrl(file);
+          added.push({
+            id: generateId('pdf'),
+            name: file.name,
+            type: 'rapor_pdf',
+            mimeType: 'application/pdf',
+            dataUrl,
+            uploadedAt: new Date().toISOString(),
+            note: `PDF Rapor (${Math.max(1, Math.round(file.size / 1024))} KB)`,
+          });
+        } else {
+          const dataUrl = await compressImageFile(file);
+          added.push({
+            id: generateId('img'),
+            name: file.name,
+            type: imgType,
+            mimeType: 'image/jpeg',
+            dataUrl,
+            uploadedAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      if (added.length > 0) {
+        updateForm({
+          imaging: {
+            ...form.imaging,
+            images: [...form.imaging.images, ...added].slice(0, MAX_IMAGING_FILES),
+          },
         });
       }
-      updateForm({
-        imaging: {
-          ...form.imaging,
-          images: [...form.imaging.images, ...added],
-        },
-      });
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -977,53 +1067,126 @@ export const PublicAnamnesisPage: React.FC = () => {
               )}
             </div>
 
-            {/* Image Upload Box */}
-            <div className="border-2 border-dashed border-[#B8CCC4] rounded-2xl p-5 bg-[#FAF8F5] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <ImagePlus className="w-5 h-5 text-[#3B665B]" />
-                  <div>
-                    <div className="text-sm font-semibold text-[#1E2422]">
-                      MR / Röntgen / Rapor Fotoğrafı Yükle
-                    </div>
-                    <div className="text-xs text-[#5C6763]">
-                      Telefonunuzdan e-Nabız rapor ekran görüntüsü veya MR fotoğrafı ekleyebilirsiniz.
+            {/* Separate Upload Boxes: 1) MR/X-Ray Images & DICOM (.dcm)  2) e-Nabız / Doctor PDF & Report Screenshots (Max 10 Total) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#25423B]">
+                  Görüntü &amp; Rapor Yükleme Alanı (Ayrı Ayrı Yükleyebilirsiniz)
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#25423B]">
+                  {form.imaging.images.length} / {MAX_IMAGING_FILES} dosya
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Box 1: MR / Röntgen Görüntüleri & DICOM (.dcm) */}
+                <div className="border-2 border-dashed border-[#B8CCC4] rounded-2xl p-4 bg-[#FAF8F5] flex flex-col justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <ImagePlus className="w-5 h-5 text-[#3B665B] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-sm font-bold text-[#1E2422]">
+                        1. MR / Röntgen Görüntüsü &amp; DICOM (.dcm)
+                      </div>
+                      <div className="text-[11px] text-[#5C6763] mt-0.5 leading-relaxed">
+                        MR/röntgen fotoğrafı veya hastane CD/PACS <strong>.dcm (DICOM)</strong> kesitlerini yükleyin. Çoklu kesit seçerseniz en temsili kesitler otomatik işlenir.
+                      </div>
                     </div>
                   </div>
+                  <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer transition-colors">
+                    <Upload className="w-4 h-4" />
+                    {uploading ? 'İşleniyor...' : 'MR / Röntgen / .DCM Seç'}
+                    <input
+                      type="file"
+                      accept="image/*,.dcm,.dicom"
+                      multiple
+                      disabled={uploading || form.imaging.images.length >= MAX_IMAGING_FILES}
+                      onChange={(e) => handleImageUpload(e, 'mr')}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
-                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-semibold cursor-pointer transition-colors">
-                  <Upload className="w-4 h-4" />
-                  {uploading ? 'Sıkıştırılıyor...' : 'Görsel Seç'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(e) => handleImageUpload(e, 'mr')}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-              {form.imaging.images.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                  {form.imaging.images.map((img) => (
-                    <div key={img.id} className="relative group rounded-xl overflow-hidden border border-[#DDD6CC] bg-white">
-                      <img src={img.dataUrl} alt={img.name} className="w-full h-24 object-cover" />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateForm({
-                            imaging: {
-                              ...form.imaging,
-                              images: form.imaging.images.filter((x) => x.id !== img.id),
-                            },
-                          })
-                        }
-                        className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-[#C94A38] text-white cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+
+                {/* Box 2: e-Nabız / Doktor Raporları (PDF & Ekran Görüntüsü) */}
+                <div className="border-2 border-dashed border-[#D8BFA2] rounded-2xl p-4 bg-[#FDF9F5] flex flex-col justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Upload className="w-5 h-5 text-[#8A4F2B] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-sm font-bold text-[#4A2E1B]">
+                        2. e-Nabız / Doktor Raporu (PDF &amp; Foto)
+                      </div>
+                      <div className="text-[11px] text-[#6E4429] mt-0.5 leading-relaxed">
+                        e-Nabız’dan indirdiğiniz <strong>PDF raporları</strong> veya rapor ekran görüntülerini ayrı olarak buradan yükleyebilirsiniz.
+                      </div>
                     </div>
-                  ))}
+                  </div>
+                  <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs font-bold cursor-pointer transition-colors">
+                    <Upload className="w-4 h-4" />
+                    {uploading ? 'İşleniyor...' : 'PDF Rapor / Rapor Görseli Seç'}
+                    <input
+                      type="file"
+                      accept="application/pdf,image/*"
+                      multiple
+                      disabled={uploading || form.imaging.images.length >= MAX_IMAGING_FILES}
+                      onChange={(e) => handleImageUpload(e, 'rapor')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {uploadNotice && (
+                <div className="text-xs font-semibold text-[#8A4F2B] bg-[#FFF8EB] border border-[#E6CBB5] rounded-xl px-3.5 py-2">
+                  {uploadNotice}
+                </div>
+              )}
+
+              {form.imaging.images.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                  {form.imaging.images.map((img) => {
+                    const isPdf = img.type === 'rapor_pdf' || img.mimeType === 'application/pdf';
+                    const badgeLabel =
+                      isPdf
+                        ? 'PDF Rapor'
+                        : img.type === 'dicom'
+                          ? 'DICOM Kesit'
+                          : img.type === 'rapor'
+                            ? 'Rapor Görseli'
+                            : 'MR / Röntgen';
+                    return (
+                      <div key={img.id} className="relative group rounded-xl overflow-hidden border border-[#DDD6CC] bg-white flex flex-col">
+                        {isPdf || !img.dataUrl ? (
+                          <div className="w-full h-24 bg-[#FDF8F4] flex flex-col items-center justify-center p-2 text-center">
+                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-[#8A4F2B] text-white">
+                              {badgeLabel}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#4A2E1B] line-clamp-2 mt-1">
+                              {img.name}
+                            </span>
+                          </div>
+                        ) : (
+                          <img src={img.dataUrl} alt={img.name} className="w-full h-24 object-cover bg-black" />
+                        )}
+                        <div className="px-2 py-1 text-[10px] text-[#5C6763] truncate border-t border-[#F0ECE4]">
+                          <strong className="text-[#25423B]">{badgeLabel}</strong>
+                          {img.note ? ` • ${img.note}` : ` • ${img.name}`}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateForm({
+                              imaging: {
+                                ...form.imaging,
+                                images: form.imaging.images.filter((x) => x.id !== img.id),
+                              },
+                            })
+                          }
+                          className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-[#C94A38] text-white cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

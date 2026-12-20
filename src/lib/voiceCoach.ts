@@ -53,6 +53,24 @@ export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mo
   }
 }
 
+export function unlockCoachAudio() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      setTimeout(() => ctx.close().catch(() => {}), 200);
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function stopCoachAudio() {
   try {
     if (activeAudio) {

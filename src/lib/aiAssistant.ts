@@ -380,7 +380,7 @@ KLİNİK ALTIN KURALLAR:
 YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
 {
   "summary": "5-6 cümlelik derin klinik değerlendirme ve olası biyomekanik/doku kaynağı yorumu (yalnızca Fzt. Hilal Kaleli görür; MR/tanı, VAS, ağrı karakteri ve kırmızı bayrak korelasyonuyla)",
-  "imagingVisionFindings": ["Eğer ekte MR/Röntgen/e-Nabız rapor görseli varsa, görselden okunan bulgular ve fizyoterapi açısından ön-değerlendirme maddeleri (kesin tıbbi tanı değil, fizyoterapi klinik destek notu olarak). Görsel yoksa boş dizi [] döndür."],
+  "imagingVisionFindings": ["Eğer ekte MR/Röntgen/DICOM kesit görselleri veya e-Nabız PDF raporları varsa, tüm PDF metinlerini ve görüntüleri dikkatle okuyup incele; bulguları (disk seviyesi, menisküs/bağ derecesi, açılanma vb.) ve fizyoterapi açısından ön-değerlendirmeyi madde madde yaz (kesin tıbbi tanı değil, fizyoterapi klinik destek notu olarak). Ek dosya yoksa boş dizi [] döndür."],
   "biomechanicalInsight": "3-4 cümlelik postür, mesleki yüklenme, oturma süresi, BKİ ve kinetik zincir ilişkisi analizi",
   "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı, anlaşılır ve güven veren Türkçe değerlendirme raporu.",
   "riskAlerts": ["kırmızı bayraklar, MR güncelliği, doktor kısıtları, ilaç/kronik hastalık dikkat noktaları"],
@@ -443,6 +443,9 @@ ${JSON.stringify({
     mr: anm.imaging.hasMR
       ? `${anm.imaging.mrRecency} (${anm.imaging.mrDate}) - ${anm.imaging.mrRegion}: ${anm.imaging.mrSummary}`
       : 'Yok',
+    yuklenenDosyaNotlari: (anm.imaging.images || [])
+      .map((im) => `${im.type}:${im.name}${im.note ? ` (${im.note})` : ''}`)
+      .slice(0, 10),
     rontgen: anm.imaging.hasXray
       ? `${anm.imaging.xrayRecency} (${anm.imaging.xrayDate}): ${anm.imaging.xraySummary}`
       : 'Yok',
@@ -516,14 +519,16 @@ ${physioCatalogSummary}`;
     };
   };
 
-  // Extract up to 4 uploaded MR / X-ray images for Gemini Multimodal Vision
-  const visionImages = (anm.imaging.images || [])
-    .slice(0, 4)
-    .map((img) => {
-      const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(img.dataUrl || '');
-      return m ? { name: img.name, mimeType: m[1], data: m[2] } : null;
-    })
-    .filter((x): x is { name: string; mimeType: string; data: string } => x !== null);
+  // Extract up to 10 uploaded MR / X-ray / DICOM images & PDF reports (staying under Vercel 4MB JSON budget)
+  const visionImages: { name: string; mimeType: string; data: string }[] = [];
+  let totalBytes = 0;
+  for (const img of (anm.imaging.images || []).slice(0, 10)) {
+    const m = /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,(.+)$/.exec(img.dataUrl || '');
+    if (!m) continue;
+    if (totalBytes + m[2].length > 3_400_000) continue; // keep payload safely below 4.5MB Vercel limit
+    totalBytes += m[2].length;
+    visionImages.push({ name: img.name, mimeType: m[1], data: m[2] });
+  }
 
   // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
   try {

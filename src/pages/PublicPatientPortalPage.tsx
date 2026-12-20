@@ -36,6 +36,7 @@ import { clearPatientSession, getRememberedPatient, setRememberedPatient } from 
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
+import { getSubscriptionStats } from '../components/PatientPackagesSection';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -484,6 +485,122 @@ export const PublicPatientPortalPage: React.FC = () => {
             </div>
           </Link>
         </div>
+
+        {/* Danışan İlerleme Konumu & Aktif Paketlerim */}
+        {(() => {
+          const totalWorkouts = (patient.workoutLogs || []).length;
+          const totalMinutes = (patient.workoutLogs || []).reduce((s, l) => s + (l.durationMinutes || 0), 0);
+          const initialVas = patient.anamnesis?.vasPainActivity;
+          const latestVas =
+            patient.followUps[0]?.vasPainCurrent ??
+            patient.workoutLogs?.[0]?.overallPainAfter ??
+            initialVas;
+          const vasDrop =
+            typeof initialVas === 'number' && typeof latestVas === 'number'
+              ? initialVas - latestVas
+              : null;
+          const activeSubs = (patient.subscriptions || []).filter((s) => s.status !== 'iptal');
+
+          return (
+            <section className="space-y-4">
+              {/* Recovery Progress KPIs */}
+              <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                      İyileşme Yolculuğunuz &amp; İlerleme Konumunuz
+                    </h2>
+                    <p className="text-xs text-[#5C6763]">
+                      Kayıt tarihiniz: <strong>{formatDateTr(patient.createdAt)}</strong> • Tüm seans ve ağrı ilerlemeniz burada otomatik takip edilir.
+                    </p>
+                  </div>
+                  {vasDrop !== null && vasDrop > 0 && (
+                    <span className="px-3 py-1 rounded-full bg-[#EBF7F0] text-[#1C5C3A] text-xs font-bold border border-[#A6D8BC]">
+                      ↓ Ağrı Skoru {initialVas}/10 → {latestVas}/10 Düştü!
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-[#F3F7F5] rounded-2xl p-3.5 border border-[#DDE7E2]">
+                    <div className="text-[11px] font-semibold text-[#3B665B]">Tamamlanan Seans</div>
+                    <div className="font-editorial text-2xl font-bold text-[#1C352E] mt-0.5">
+                      {totalWorkouts} Seans
+                    </div>
+                  </div>
+                  <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#E5E0D8]">
+                    <div className="text-[11px] font-semibold text-[#5C6763]">Toplam Egzersiz</div>
+                    <div className="font-editorial text-2xl font-bold text-[#1E2422] mt-0.5">
+                      {totalMinutes} dk
+                    </div>
+                  </div>
+                  <div className="bg-[#FDF8F4] rounded-2xl p-3.5 border border-[#EEDACA]">
+                    <div className="text-[11px] font-semibold text-[#8A4F2B]">Güncel Ağrı (VAS)</div>
+                    <div className="font-editorial text-2xl font-bold text-[#8A4F2B] mt-0.5">
+                      {typeof latestVas === 'number' ? `${latestVas} / 10` : '—'}
+                    </div>
+                  </div>
+                  <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#E5E0D8]">
+                    <div className="text-[11px] font-semibold text-[#5C6763]">Kontrol Sayısı</div>
+                    <div className="font-editorial text-2xl font-bold text-[#1E2422] mt-0.5">
+                      {patient.followUps.length} Kontrol
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Patient's Own Active Packages & Remaining Days/Sessions */}
+              {activeSubs.length > 0 && (
+                <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm space-y-3">
+                  <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                    Aktif Paketlerim &amp; Kalan Haklarım
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {activeSubs.map((sub) => {
+                      const { usedSessions, remainingSessions, remainingDays, endDateIso } =
+                        getSubscriptionStats(sub);
+                      return (
+                        <div
+                          key={sub.id}
+                          className="rounded-2xl border border-[#DDE7E2] bg-[#FAF8F5] p-4 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#2B5046] text-white">
+                              {sub.category === 'evde_terapi' ? 'Evde Hizmet' : 'Online Paket'}
+                            </span>
+                            <span className="text-[11px] font-bold text-[#3B665B]">
+                              {sub.status === 'aktif'
+                                ? 'Aktif'
+                                : sub.status === 'tamamlandi'
+                                  ? 'Tamamlandı'
+                                  : 'Başlatılacak'}
+                            </span>
+                          </div>
+                          <div className="font-bold text-sm text-[#1E2422]">{sub.packageName}</div>
+                          {remainingDays !== null && (
+                            <div className="text-xs font-bold text-[#25423B]">
+                              Kalan Süre: {remainingDays} Gün {endDateIso ? `(Bitiş: ${formatDateTr(endDateIso)})` : ''}
+                            </div>
+                          )}
+                          {remainingSessions !== null && (
+                            <div className="text-xs font-bold text-[#8A4F2B]">
+                              Kalan Seans: {remainingSessions} / {sub.totalSessions} ({usedSessions} tamamlandı)
+                            </div>
+                          )}
+                          {sub.sessionLogs?.length > 0 && (
+                            <div className="text-[11px] text-[#5C6763] pt-1 border-t border-[#EAE4DA]">
+                              Son hizmet: {formatDateTr(sub.sessionLogs[0].date)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* 30-Day Adherence Calendar & Streak */}
         <AdherenceStreakCard workoutLogs={patient.workoutLogs} />

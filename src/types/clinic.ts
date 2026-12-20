@@ -18,8 +18,9 @@ export type ImagingRecency =
 export interface UploadedImage {
   id: string;
   name: string;
-  type: 'mr' | 'rontgen' | 'usg' | 'rapor' | 'postur' | 'diger';
-  dataUrl: string; // compressed base64 or Supabase Storage URL
+  type: 'mr' | 'rontgen' | 'usg' | 'dicom' | 'rapor_pdf' | 'rapor' | 'postur' | 'diger';
+  mimeType?: string;
+  dataUrl: string; // compressed base64 (image or PDF) or Supabase Storage URL
   uploadedAt: string;
   note?: string;
 }

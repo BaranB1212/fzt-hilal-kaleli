@@ -75,18 +75,18 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
   }
 
-  // Optional Multimodal Vision support for uploaded MR / X-ray / e-Nabiz report images (max 4)
+  // Multimodal Vision & PDF support for uploaded MR / X-ray / DICOM slices & e-Nabiz PDF reports (up to 10 files)
   const validImages: { mimeType: string; data: string }[] = Array.isArray(images)
     ? images
-        .slice(0, 4)
+        .slice(0, 10)
         .filter(
           (img: any) =>
             img &&
             typeof img.mimeType === 'string' &&
-            img.mimeType.startsWith('image/') &&
+            (img.mimeType.startsWith('image/') || img.mimeType === 'application/pdf') &&
             typeof img.data === 'string' &&
             img.data.length > 50 &&
-            img.data.length < 2_500_000
+            img.data.length < 3_600_000
         )
         .map((img: any) => ({ mimeType: img.mimeType, data: img.data }))
     : [];

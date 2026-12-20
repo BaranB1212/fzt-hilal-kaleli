@@ -1172,15 +1172,45 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   </div>
                   {patient.anamnesis.imaging.images.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {patient.anamnesis.imaging.images.map((img) => (
-                        <img
-                          key={img.id}
-                          src={img.dataUrl}
-                          alt={img.name}
-                          onClick={() => setLightboxImg(img.dataUrl)}
-                          className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in"
-                        />
-                      ))}
+                      {patient.anamnesis.imaging.images.map((img) => {
+                        const isPdf = img.type === 'rapor_pdf' || img.mimeType === 'application/pdf';
+                        return isPdf ? (
+                          <a
+                            key={img.id}
+                            href={img.dataUrl}
+                            download={img.name}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex flex-col items-center justify-center p-3 h-28 rounded-xl border border-[#E6CBB5] bg-[#FDF8F4] hover:border-[#8A4F2B] text-center gap-1"
+                          >
+                            <FileText className="w-6 h-6 text-[#8A4F2B]" />
+                            <span className="text-[11px] font-bold text-[#4A2E1B] line-clamp-2">{img.name}</span>
+                            <span className="text-[10px] font-semibold text-[#8A4F2B]">PDF Raporu Aç / İndir</span>
+                          </a>
+                        ) : img.dataUrl ? (
+                          <div key={img.id} className="relative">
+                            <img
+                              src={img.dataUrl}
+                              alt={img.name}
+                              onClick={() => setLightboxImg(img.dataUrl)}
+                              className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in bg-black"
+                            />
+                            {img.type === 'dicom' && (
+                              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold">
+                                DICOM
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div
+                            key={img.id}
+                            className="flex flex-col items-center justify-center p-2 h-28 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-center"
+                          >
+                            <span className="text-[10px] font-bold text-[#25423B]">DICOM Kesit</span>
+                            <span className="text-[10px] text-[#5C6763] line-clamp-3 mt-1">{img.note || img.name}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
