@@ -7,13 +7,14 @@ import {
   Clock,
   FileText,
   Instagram,
+  MessageCircle,
   Plus,
   Sparkles,
   Users,
   Wallet,
 } from 'lucide-react';
 import { Patient } from '../types/clinic';
-import { daysSince, formatRelativeTr } from '../lib/storage';
+import { buildWhatsAppUrl, daysSince, formatRelativeTr } from '../lib/storage';
 
 interface DashboardPageProps {
   patients: Patient[];
@@ -188,6 +189,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             <CheckCircle2 className="w-3.5 h-3.5" /> Aktif Danışan Yap &amp; Aç
                           </button>
                         )}
+                        {lead.phone && (
+                          <a
+                            href={buildWhatsAppUrl(lead.phone, welcomeMsg)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white text-xs font-bold"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> WhatsApp’tan Dönüş Yap
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -201,7 +212,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           <Instagram className="w-3.5 h-3.5" />
                           {copiedLeadId === lead.id
                             ? 'Hoş Geldin Mesajı Kopyalandı!'
-                            : 'Mesajı Kopyala & Instagram DM Aç'}
+                            : 'Instagram DM’den Dönüş Yap'}
                         </button>
                       </div>
                     </div>

@@ -197,7 +197,11 @@ export const LandingPage: React.FC = () => {
 
   const handleSubmitLead = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !complaint.trim()) return;
+    const digitsOnly = phone.replace(/\D/g, '');
+    if (!fullName.trim() || !complaint.trim() || digitsOnly.length < 10) {
+      alert('Lütfen geçerli bir telefon numarası giriniz (örn. 05XX XXX XX XX).');
+      return;
+    }
     setSubmitting(true);
 
     const now = new Date().toISOString();
@@ -778,12 +782,17 @@ export const LandingPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#4A5551] mb-1.5">Telefon (İsteğe Bağlı)</label>
+                    <label className="block text-xs font-bold text-[#4A5551] mb-1.5">
+                      Telefon Numaranız (WhatsApp) *
+                    </label>
                     <input
+                      required
+                      type="tel"
+                      minLength={10}
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="05XX XXX XX XX"
-                      className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#2B5046] outline-none text-sm"
                     />
                   </div>
                   <div>
