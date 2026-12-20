@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-cream: #FAF8F5;
+    --bg-card: #FFFFFF;
+    --sage-900: #25423B;
+    --sage-700: #3B665B;
+    --sage-600: #4A7C6F;
+    --sage-100: #EBF2EF;
+    --stone-warm: #E8DFD1;
+    --ink: #1E2422;
+    --ink-muted: #5C6763;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-cream);
+    color: var(--ink);
+  }
+
+  h1, h2, .font-editorial {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+  }
+}
+
+/* Smooth clinical exercise SVG animations */
+@keyframes physioFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes physioSwing {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+@keyframes physioPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.anim-float { animation: physioFloat 2.8s ease-in-out infinite; }
+.anim-swing { animation: physioSwing 2.6s ease-in-out infinite; transform-origin: top center; }
+.anim-pulse-soft { animation: physioPulse 2.4s ease-in-out infinite; transform-origin: center; }
+
+/* Perfect A4 Print / PDF Styling */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #1E2422 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

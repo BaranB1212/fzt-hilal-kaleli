@@ -1,0 +1,285 @@
+export type ClinicalFocus = 'ortopedik' | 'postur' | 'hamilelik' | 'fitness';
+
+export type ImagingRecency =
+  | 'son_3_ay'
+  | '3_6_ay'
+  | '6_12_ay'
+  | '1_yildan_eski'
+  | 'cekilmedi';
+
+export interface UploadedImage {
+  id: string;
+  name: string;
+  type: 'mr' | 'rontgen' | 'usg' | 'rapor' | 'postur' | 'diger';
+  dataUrl: string; // compressed base64 or Supabase Storage URL
+  uploadedAt: string;
+  note?: string;
+}
+
+export interface ImagingEntry {
+  hasMR: boolean;
+  mrRecency: ImagingRecency;
+  mrDate: string;
+  mrRegion: string;
+  mrSummary: string;
+  hasXray: boolean;
+  xrayRecency: ImagingRecency;
+  xrayDate: string;
+  xraySummary: string;
+  hasUsgOrOther: boolean;
+  otherImagingNote: string;
+  images: UploadedImage[];
+}
+
+export interface RedFlags {
+  geceAgrisi: boolean;
+  uyusmaKarincalanma: boolean;
+  gucKaybi: boolean;
+  idrarDiskiKontrolKaybi: boolean;
+  dengeKaybiBasDonmesi: boolean;
+  aciklanamayanKiloKaybi: boolean;
+  atesEnfeksiyon: boolean;
+  travmaDusme: boolean;
+}
+
+export interface PregnancySection {
+  isApplicable: boolean;
+  gestationalWeek?: number;
+  postpartumMonths?: number;
+  status: 'hamile' | 'dogum_sonrasi' | 'degil';
+  doctorApproval: 'evet' | 'hayir' | 'sorulmadi';
+  deliveryType?: 'normal' | 'sezaryen' | 'bekleniyor';
+  pelvicFloorSymptoms: boolean;
+  diastasisSuspected: boolean;
+  symphysisPubisPain: boolean;
+  pregnancyNotes: string;
+}
+
+export interface FitnessSection {
+  primaryGoal: string;
+  weeklyDaysAvailable: number;
+  sessionMinutes: number;
+  environment: 'ev_ekipmansiz' | 'ev_ekipmanli' | 'spor_salonu' | 'hibrit';
+  availableEquipment: string[];
+  exerciseExperience: 'baslangic' | 'orta' | 'ileri';
+}
+
+export interface AnamnesisForm {
+  id: string;
+  patientId: string;
+  submittedAt: string;
+  updatedAt: string;
+  submittedBy: 'danisan' | 'fizyoterapist';
+  // 1. Kişisel & Antropometrik
+  birthYear: string;
+  gender: 'Kadin' | 'Erkek' | 'Belirtmek istemiyorum';
+  heightCm: number;
+  weightKg: number;
+  bmi: number;
+  occupation: string;
+  dailySittingHours: number;
+  sleepQuality: 'iyi' | 'orta' | 'kotu';
+  smoking: boolean;
+  // 2. Ana Şikayet & Ağrı
+  focusAreas: ClinicalFocus[];
+  chiefComplaint: string;
+  symptomDuration: string;
+  painAreas: string[]; // body map region IDs
+  vasPainRest: number; // 0-10
+  vasPainActivity: number; // 0-10
+  painCharacter: string[]; // batıcı, yanıcı, sızlayıcı, zonklayıcı, yayılan
+  aggravatingFactors: string;
+  relievingFactors: string;
+  // 3. Görüntüleme & Doktor Görüşü
+  imaging: ImagingEntry;
+  doctorDiagnosis: string;
+  surgeryRecommended: 'hayir' | 'evet_onerildi' | 'ameliyat_oldu' | 'takip';
+  surgeryDetails: string;
+  doctorRestrictions: string; // sakıncalı hareketler / doktor uyarıları
+  doctorRecommendedActivities: string;
+  // 4. Tıbbi Geçmiş, Aile Öyküsü, İlaçlar & Kırmızı Bayraklar
+  chronicDiseases: string[];
+  pastSurgeries: string;
+  medications: string;
+  allergies: string;
+  familyHistory: string;
+  previousPhysio: string;
+  redFlags: RedFlags;
+  // 5. Akıllı Bölümler
+  pregnancy: PregnancySection;
+  fitness: FitnessSection;
+  // 6. Paket İlgi & Ek Bildirim
+  interestedPackageId?: string;
+  additionalNotes: string; // Danışanın en altta ek bildirmek istedikleri
+  consentAccepted: boolean;
+}
+
+export interface FollowUpEntry {
+  id: string;
+  patientId: string;
+  type: 'haftalik' | 'aylik';
+  date: string;
+  submittedBy: 'danisan' | 'fizyoterapist';
+  vasPainCurrent: number; // 0-10
+  adherencePercent: number; // 0-100
+  energyLevel: number; // 1-5
+  difficultExercises: string;
+  patientFeedback: string;
+  clinicianEvaluation: string;
+  measurements?: {
+    weightKg?: number;
+    waistCm?: number;
+    hipCm?: number;
+    romNotes?: string;
+  };
+  photos: UploadedImage[];
+}
+
+export interface ExerciseItem {
+  id: string;
+  name: string;
+  englishName?: string;
+  domain: 'fizyoterapi' | 'fitness' | 'hamilelik' | 'postur';
+  region: string;
+  muscle: string;
+  equipment: string;
+  difficulty: 'Başlangıç' | 'Orta' | 'İleri';
+  videoUrl?: string; // YouTube, Shorts, Vimeo veya direkt MP4 video linki
+  gifUrl?: string;
+  thumbUrl?: string;
+  photoFrames?: string[];
+  svgAnimationType?:
+    | 'cat_cow'
+    | 'glute_bridge'
+    | 'wall_angel'
+    | 'chin_tuck'
+    | 'quad_set'
+    | 'clamshell'
+    | 'bird_dog'
+    | 'pendulum'
+    | 'pelvic_tilt'
+    | 'mckenzie'
+    | 'dead_bug'
+    | 'nerve_glide'
+    | 'scapular_retraction'
+    | 'calf_raise'
+    | 'thoracic_rotation'
+    | 'general';
+  instructions: string[];
+  cautions: string;
+  pregnancySafe: boolean;
+  source: string;
+  isCustom?: boolean;
+}
+
+export interface ProgramExercise {
+  id: string;
+  exerciseId: string;
+  exerciseName: string;
+  region: string;
+  videoUrl?: string;
+  gifUrl?: string;
+  photoFrames?: string[];
+  svgAnimationType?: ExerciseItem['svgAnimationType'];
+  block?: 'isinma' | 'ana' | 'soguma';
+  sets: string;
+  reps: string;
+  holdSeconds?: string;
+  restSeconds?: string;
+  frequency: string; // örn. "Haftada 4 gün" / "Her gün"
+  tempo?: string; // örn. "3-1-2"
+  rpe?: string; // örn. "RPE 6/10"
+  daysOfWeek?: string[]; // ['Pzt', 'Çar', 'Cum']
+  instructions?: string[]; // Adım adım yapılış tarifi
+  cautions?: string; // Dikkat edilmesi gerekenler (Kırmızı/Amber uyarı)
+  customNote: string; // Hilal'in kişiye özel yapılış notu
+  completedDates?: string[];
+}
+
+export interface ExerciseProgram {
+  id: string;
+  patientId: string;
+  title: string;
+  phase: string; // örn. "Faz 1 — Ağrı Kontrolü & Mobilite"
+  createdAt: string;
+  updatedAt: string;
+  validWeeks: number;
+  generalNotes: string;
+  warnings: string;
+  exercises: ProgramExercise[];
+}
+
+export interface ServicePackage {
+  id: string;
+  name: string;
+  durationLabel: string; // örn. "4 Hafta / Aylık"
+  sessionsInfo: string; // örn. "4 Canlı Görüşme + Haftalık Takip"
+  price: number;
+  currency: 'TL' | 'EUR' | 'USD';
+  description: string;
+  showInPatientForm: boolean;
+  active: boolean;
+}
+
+export interface PaymentRecord {
+  id: string;
+  patientId: string;
+  packageId?: string;
+  packageName: string;
+  agreedAmount: number;
+  paidAmount: number;
+  currency: 'TL' | 'EUR' | 'USD';
+  paymentDate: string;
+  method: 'Havale / EFT' | 'Nakit' | 'IBAN' | 'Diğer';
+  status: 'odendi' | 'kismi' | 'bekliyor';
+  note: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  patientId: string;
+  timestamp: string;
+  actor: 'danisan' | 'fizyoterapist' | 'sistem';
+  action: string;
+  detail?: string;
+}
+
+export interface Patient {
+  id: string;
+  token: string; // paylaşılabilir link token'ı
+  fullName: string;
+  phone: string;
+  email: string;
+  focusAreas: ClinicalFocus[];
+  status: 'aktif' | 'beklemede' | 'tamamlandi';
+  createdAt: string;
+  lastPatientActivityAt?: string; // danışanın en son sisteme girdiği / form gönderdiği zaman
+  lastClinicianTouchAt: string; // Hilal Hanım'ın en son ilgilendiği zaman
+  assignedPackageId?: string;
+  agreedFee?: number;
+  quickClinicianNote?: string;
+  clinicianReport?: string; // Danışana gönderilecek profesyonel değerlendirme metni (PDF'e girer)
+  hasUnreadSubmission?: boolean;
+  anamnesis?: AnamnesisForm;
+  followUps: FollowUpEntry[];
+  programs: ExerciseProgram[];
+  payments: PaymentRecord[];
+  activities: ActivityLog[];
+}
+
+export interface ClinicSettings {
+  clinicianName: string;
+  clinicianTitle: string;
+  brandSubtitle: string;
+  phone: string;
+  email: string;
+  instagram: string;
+  website: string;
+  footerNote: string;
+  geminiApiKey: string;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+  adminPasscode: string;
+  showPackagesInAnamnesis: boolean;
+  ntfyTopic?: string; // Ücretsiz iPad/iPhone anlık bildirim kanalı (ntfy.sh)
+}

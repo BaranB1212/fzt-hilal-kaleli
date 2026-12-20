@@ -1,0 +1,208 @@
+import React from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Clock,
+  FileText,
+  Plus,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { Patient } from '../types/clinic';
+import { daysSince, formatRelativeTr } from '../lib/storage';
+
+interface DashboardPageProps {
+  patients: Patient[];
+  onSelectPatient: (id: string) => void;
+  onNewPatient: () => void;
+  onPrintBlankAnamnesis: () => void;
+}
+
+export const DashboardPage: React.FC<DashboardPageProps> = ({
+  patients,
+  onSelectPatient,
+  onNewPatient,
+  onPrintBlankAnamnesis,
+}) => {
+  const activeCount = patients.filter((p) => p.status === 'aktif').length;
+  const needsAttention = patients.filter(
+    (p) => p.status === 'aktif' && daysSince(p.lastClinicianTouchAt) >= 7
+  );
+
+  const totalPaid = patients
+    .flatMap((p) => p.payments)
+    .reduce((s, pay) => s + pay.paidAmount, 0);
+  const totalRemaining = patients
+    .flatMap((p) => p.payments)
+    .reduce((s, pay) => s + Math.max(0, pay.agreedAmount - pay.paidAmount), 0);
+
+  const recentActivities = patients
+    .flatMap((p) => p.activities.map((a) => ({ ...a, patientName: p.fullName })))
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 8);
+
+  return (
+    <div className="space-y-6">
+      {/* Greeting Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-widest text-[#3B665B]">
+            Fizyoterapi &amp; Online Danışmanlık Paneli
+          </div>
+          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#1E2422] mt-1">
+            Hoş Geldiniz, Fzt. Hilal Kaleli
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={onPrintBlankAnamnesis}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white border border-[#DDD6CC] hover:border-[#3B665B] text-xs font-bold text-[#1E2422] cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-[#3B665B]" /> Boş Anamnez PDF
+          </button>
+          <button
+            onClick={onNewPatient}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Yeni Danışan Ekle
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm">
+          <div className="flex items-center justify-between text-[#3B665B]">
+            <span className="text-xs font-semibold text-[#5C6763]">Aktif Danışan</span>
+            <Users className="w-4 h-4" />
+          </div>
+          <div className="font-editorial text-4xl font-bold text-[#1E2422] mt-2">{activeCount}</div>
+        </div>
+
+        <div className="bg-[#FDF4F2] rounded-3xl border border-[#F2CFC9] p-5 shadow-sm">
+          <div className="flex items-center justify-between text-[#C94A38]">
+            <span className="text-xs font-semibold text-[#9E3223]">İlgilenme Bekleyen (7+ Gün)</span>
+            <AlertCircle className="w-4 h-4" />
+          </div>
+          <div className="font-editorial text-4xl font-bold text-[#9E3223] mt-2">
+            {needsAttention.length}
+          </div>
+        </div>
+
+        <div className="bg-[#F3F7F5] rounded-3xl border border-[#DDE7E2] p-5 shadow-sm">
+          <div className="flex items-center justify-between text-[#3B665B]">
+            <span className="text-xs font-semibold text-[#25423B]">Toplam Tahsilat</span>
+            <Wallet className="w-4 h-4" />
+          </div>
+          <div className="font-editorial text-3xl font-bold text-[#25423B] mt-2">
+            {totalPaid.toLocaleString('tr-TR')} TL
+          </div>
+        </div>
+
+        <div className="bg-[#FDF8F4] rounded-3xl border border-[#EEDACA] p-5 shadow-sm">
+          <div className="flex items-center justify-between text-[#8A4F2B]">
+            <span className="text-xs font-semibold text-[#8A4F2B]">Bekleyen Bakiye</span>
+            <Clock className="w-4 h-4" />
+          </div>
+          <div className="font-editorial text-3xl font-bold text-[#8A4F2B] mt-2">
+            {totalRemaining.toLocaleString('tr-TR')} TL
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Needs Attention + Active Patients */}
+        <div className="lg:col-span-2 space-y-5">
+          {needsAttention.length > 0 && (
+            <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-3xl p-5 space-y-3">
+              <div className="text-sm font-bold text-[#9E3223] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4" /> İlgilenme Hatırlatması (7+ Gündür Temas Yok)
+              </div>
+              <div className="space-y-2">
+                {needsAttention.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => onSelectPatient(p.id)}
+                    className="bg-white rounded-2xl p-3.5 border border-[#F5D9D4] flex items-center justify-between gap-3 cursor-pointer hover:border-[#C94A38]"
+                  >
+                    <div>
+                      <div className="font-bold text-sm text-[#1E2422]">{p.fullName}</div>
+                      <div className="text-xs text-[#6C7773]">
+                        Son ilgilenme: <strong className="text-[#9E3223]">{formatRelativeTr(p.lastClinicianTouchAt)}</strong> • Son giriş: {formatRelativeTr(p.lastPatientActivityAt)}
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[#C94A38]" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Active Patient Cards */}
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+            <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">Aktif Danışanlarınız</h2>
+            <div className="space-y-3">
+              {patients.map((p) => {
+                const latestVas =
+                  p.followUps[p.followUps.length - 1]?.vasPainCurrent ??
+                  p.anamnesis?.vasPainActivity;
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => onSelectPatient(p.id)}
+                    className="p-4 rounded-2xl border border-[#EAE5DC] hover:border-[#3B665B] bg-[#FAF8F5] hover:bg-white transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-base text-[#1E2422]">{p.fullName}</span>
+                        {p.focusAreas.map((f) => (
+                          <span key={f} className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B]">
+                            {f}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-xs text-[#5C6763]">
+                        Son giriş: <strong>{formatRelativeTr(p.lastPatientActivityAt)}</strong> • Son ilgilenme:{' '}
+                        <strong>{formatRelativeTr(p.lastClinicianTouchAt)}</strong>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {latestVas !== undefined && (
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-white border border-[#E5E0D8]">
+                          VAS: {latestVas}/10
+                        </span>
+                      )}
+                      <ArrowRight className="w-4 h-4 text-[#3B665B]" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Activity Feed */}
+        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm h-fit">
+          <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">Son Aktiviteler</h2>
+          <div className="space-y-3">
+            {recentActivities.map((act) => (
+              <div
+                key={act.id}
+                onClick={() => onSelectPatient(act.patientId)}
+                className="p-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F3F7F5] border border-[#EAE5DC] cursor-pointer space-y-0.5"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-[#3B665B]">{act.patientName}</span>
+                  <span className="text-[#6C7773]">{formatRelativeTr(act.timestamp)}</span>
+                </div>
+                <div className="text-xs font-medium text-[#1E2422]">{act.action}</div>
+                {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

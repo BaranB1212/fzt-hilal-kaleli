@@ -1,0 +1,1216 @@
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  AnamnesisForm,
+  ClinicalFocus,
+  ClinicSettings,
+  ImagingRecency,
+  Patient,
+  ServicePackage,
+  UploadedImage,
+} from '../types/clinic';
+import {
+  appendActivity,
+  compressImageFile,
+  findPatientByToken,
+  generateId,
+  loadPackages,
+  loadSettings,
+  savePatient,
+} from '../lib/storage';
+import { BrandLogo } from '../components/BrandLogo';
+import { BodyMap } from '../components/BodyMap';
+import { triggerFreePushNotification } from '../lib/notifications';
+
+const FOCUS_OPTIONS: { id: ClinicalFocus; label: string; desc: string }[] = [
+  { id: 'ortopedik', label: 'Ortopedik Ağrı / Rehab', desc: 'Diz, menisküs, omuz, bel-boyun fıtığı' },
+  { id: 'postur', label: 'Postür & Omurga', desc: 'Kifoz, skolyoz, duruş bozukluğu' },
+  { id: 'hamilelik', label: 'Hamilelik / Doğum Sonrası', desc: 'Güvenli gebelik egzersizi & toparlanma' },
+  { id: 'fitness', label: 'Sağlıklı Yaşam & Fitness', desc: 'Kuvvet, esneklik, form kazanma' },
+];
+
+const RECENCY_OPTIONS: { id: ImagingRecency; label: string }[] = [
+  { id: 'son_3_ay', label: 'Son 3 ay (Çok güncel)' },
+  { id: '3_6_ay', label: '3 – 6 ay önce' },
+  { id: '6_12_ay', label: '6 – 12 ay önce' },
+  { id: '1_yildan_eski', label: '1 yıldan eski' },
+  { id: 'cekilmedi', label: 'Çekilmedi' },
+];
+
+const PAIN_CHARACTERS = ['Batıcı', 'Yanıcı', 'Sızlayıcı', 'Zonklayıcı', 'Gerginlik', 'Yayılan / Elektriklenme'];
+const CHRONIC_LIST = ['Hipertansiyon', 'Diyabet', 'Tiroid', 'Romatizmal Hastalık', 'Osteoporoz', 'Astım / Solunum', 'Kalp-Damar'];
+const EQUIPMENT_LIST = ['Mat', 'Direnç Bandı', 'Dambıl', 'Pilates Topu', 'Foam Roller', 'Spor Salonu Ekipmanları'];
+
+function createEmptyAnamnesis(patientId: string): AnamnesisForm {
+  const now = new Date().toISOString();
+  return {
+    id: generateId('anm'),
+    patientId,
+    submittedAt: now,
+    updatedAt: now,
+    submittedBy: 'danisan',
+    birthYear: '',
+    gender: 'Kadin',
+    heightCm: 165,
+    weightKg: 65,
+    bmi: 23.9,
+    occupation: '',
+    dailySittingHours: 6,
+    sleepQuality: 'orta',
+    smoking: false,
+    focusAreas: ['ortopedik'],
+    chiefComplaint: '',
+    symptomDuration: '',
+    painAreas: [],
+    vasPainRest: 2,
+    vasPainActivity: 5,
+    painCharacter: [],
+    aggravatingFactors: '',
+    relievingFactors: '',
+    imaging: {
+      hasMR: false,
+      mrRecency: 'cekilmedi',
+      mrDate: '',
+      mrRegion: '',
+      mrSummary: '',
+      hasXray: false,
+      xrayRecency: 'cekilmedi',
+      xrayDate: '',
+      xraySummary: '',
+      hasUsgOrOther: false,
+      otherImagingNote: '',
+      images: [],
+    },
+    doctorDiagnosis: '',
+    surgeryRecommended: 'hayir',
+    surgeryDetails: '',
+    doctorRestrictions: '',
+    doctorRecommendedActivities: '',
+    chronicDiseases: [],
+    pastSurgeries: '',
+    medications: '',
+    allergies: '',
+    familyHistory: '',
+    previousPhysio: '',
+    redFlags: {
+      geceAgrisi: false,
+      uyusmaKarincalanma: false,
+      gucKaybi: false,
+      idrarDiskiKontrolKaybi: false,
+      dengeKaybiBasDonmesi: false,
+      aciklanamayanKiloKaybi: false,
+      atesEnfeksiyon: false,
+      travmaDusme: false,
+    },
+    pregnancy: {
+      isApplicable: false,
+      status: 'degil',
+      doctorApproval: 'sorulmadi',
+      pelvicFloorSymptoms: false,
+      diastasisSuspected: false,
+      symphysisPubisPain: false,
+      pregnancyNotes: '',
+    },
+    fitness: {
+      primaryGoal: '',
+      weeklyDaysAvailable: 3,
+      sessionMinutes: 35,
+      environment: 'ev_ekipmansiz',
+      availableEquipment: ['Mat'],
+      exerciseExperience: 'baslangic',
+    },
+    additionalNotes: '',
+    consentAccepted: false,
+  };
+}
+
+export const PublicAnamnesisPage: React.FC = () => {
+  const { token } = useParams<{ token: string }>();
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [settings, setSettings] = useState<ClinicSettings | null>(null);
+  const [packages, setPackages] = useState<ServicePackage[]>([]);
+  const [form, setForm] = useState<AnamnesisForm | null>(null);
+  const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [p, s, pkgs] = await Promise.all([
+        token ? findPatientByToken(token) : Promise.resolve(null),
+        loadSettings(),
+        loadPackages(),
+      ]);
+      setSettings(s);
+      setPackages(pkgs.filter((pk) => pk.active && pk.showInPatientForm));
+      if (p) {
+        setPatient(p);
+        setForm(p.anamnesis ? { ...p.anamnesis } : createEmptyAnamnesis(p.id));
+      }
+      setLoading(false);
+    })();
+  }, [token]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <div className="text-[#3B665B] font-medium">Form yükleniyor...</div>
+      </div>
+    );
+  }
+
+  if (!patient || !form) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center space-y-4 shadow-sm">
+          <div className="flex justify-center">
+            <BrandLogo size="md" showText={false} />
+          </div>
+          <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">Bağlantı Bulunamadı</h1>
+          <p className="text-sm text-[#5C6763]">
+            Bu anamnez linki geçersiz olabilir veya cihazınız henüz bulut senkronizasyonuna bağlı değil. Lütfen Fzt. Hilal Kaleli ile iletişime geçiniz.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (submitted) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-[#DDE7E2] text-center space-y-4 shadow-sm">
+          <div className="w-16 h-16 rounded-full bg-[#EBF2EF] text-[#3B665B] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9" />
+          </div>
+          <h1 className="font-editorial text-3xl font-bold text-[#1E2422]">
+            Teşekkürler, {patient.fullName}!
+          </h1>
+          <p className="text-sm text-[#4A5551] leading-relaxed">
+            Fizyoterapi anamnez formunuz ve yüklediğiniz görüntüler <strong>{settings?.clinicianName || 'Fzt. Hilal Kaleli'}</strong> paneline güvenle ulaştı. En kısa sürede inceleyip sizinle iletişime geçeceğim.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const updateForm = (patch: Partial<AnamnesisForm>) => {
+    setForm((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      if (next.heightCm > 80 && next.weightKg > 20) {
+        const hm = next.heightCm / 100;
+        next.bmi = Math.round((next.weightKg / (hm * hm)) * 10) / 10;
+      }
+      return next;
+    });
+  };
+
+  const toggleArray = <T extends string>(arr: T[], item: T): T[] =>
+    arr.includes(item) ? arr.filter((i) => i !== item) : [...arr, item];
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, imgType: UploadedImage['type']) => {
+    const files = e.target.files;
+    if (!files || !files.length) return;
+    setUploading(true);
+    try {
+      const added: UploadedImage[] = [];
+      for (const file of Array.from(files)) {
+        const dataUrl = await compressImageFile(file);
+        added.push({
+          id: generateId('img'),
+          name: file.name,
+          type: imgType,
+          dataUrl,
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+      updateForm({
+        imaging: {
+          ...form.imaging,
+          images: [...form.imaging.images, ...added],
+        },
+      });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!form.consentAccepted) {
+      alert('Lütfen formu göndermeden önce alt kısımdaki bilgilendirme onay kutusunu işaretleyiniz.');
+      return;
+    }
+    setSaving(true);
+    const now = new Date().toISOString();
+    const finalForm: AnamnesisForm = {
+      ...form,
+      updatedAt: now,
+      submittedAt: form.submittedAt || now,
+      submittedBy: 'danisan',
+    };
+    const updatedPatient = appendActivity(
+      {
+        ...patient,
+        focusAreas: finalForm.focusAreas.length ? finalForm.focusAreas : patient.focusAreas,
+        assignedPackageId: finalForm.interestedPackageId || patient.assignedPackageId,
+        hasUnreadSubmission: true,
+        anamnesis: finalForm,
+      },
+      'danisan',
+      'Online anamnez formunu doldurdu',
+      `VAS Aktivite: ${finalForm.vasPainActivity}/10 • MR: ${finalForm.imaging.hasMR ? 'Var' : 'Yok'}`
+    );
+    await savePatient(updatedPatient);
+    triggerFreePushNotification(
+      `Yeni Anamnez: ${patient.fullName}`,
+      `${patient.fullName} anamnez formunu doldurdu. Aktivite VAS: ${finalForm.vasPainActivity}/10, MR: ${finalForm.imaging.hasMR ? 'Mevcut' : 'Yok'}.`
+    );
+    setSaving(false);
+    setSubmitted(true);
+  };
+
+  const STEPS = [
+    '1. Kişisel & Profil',
+    '2. Ağrı & Harita',
+    '3. MR / Röntgen & Doktor',
+    '4. Tıbbi Geçmiş & Özel',
+    '5. Ek Notlar & Onay',
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] pb-16">
+      {/* Top Brand Header */}
+      <header className="bg-[#3B665B] text-white px-5 py-5 shadow-sm">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
+          <BrandLogo size="sm" light subtitle="Kişiye Özel Fizyoterapi Anamnez Formu" />
+          <div className="text-right text-xs text-[#E4EEEB]">
+            <div className="font-semibold text-white">{patient.fullName}</div>
+            <div>Adım {step} / 5</div>
+          </div>
+        </div>
+      </header>
+
+      {/* Progress Bar */}
+      <div className="bg-white border-b border-[#E5E0D8] px-5 py-3 sticky top-0 z-20">
+        <div className="max-w-3xl mx-auto">
+          <div className="flex items-center justify-between gap-1 overflow-x-auto">
+            {STEPS.map((label, i) => {
+              const idx = i + 1;
+              const active = idx === step;
+              const done = idx < step;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setStep(idx)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#3B665B] text-white'
+                      : done
+                        ? 'bg-[#EBF2EF] text-[#3B665B]'
+                        : 'text-[#6C7773] hover:bg-[#F3F0EA]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {/* ================= STEP 1 ================= */}
+        {step === 1 && (
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            <div>
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                Hoş Geldiniz, {patient.fullName}
+              </h2>
+              <p className="text-sm text-[#5C6763] mt-1">
+                Size en güvenli ve etkili programı hazırlayabilmem için lütfen temel bilgilerinizi paylaşın.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Doğum Yılı</label>
+                <input
+                  type="text"
+                  placeholder="Örn. 1991"
+                  value={form.birthYear}
+                  onChange={(e) => updateForm({ birthYear: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Cinsiyet</label>
+                <select
+                  value={form.gender}
+                  onChange={(e) => updateForm({ gender: e.target.value as AnamnesisForm['gender'] })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                >
+                  <option value="Kadin">Kadın</option>
+                  <option value="Erkek">Erkek</option>
+                  <option value="Belirtmek istemiyorum">Belirtmek istemiyorum</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Boy (cm)</label>
+                <input
+                  type="number"
+                  value={form.heightCm || ''}
+                  onChange={(e) => updateForm({ heightCm: Number(e.target.value) })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Kilo (kg) <span className="text-[#3B665B] font-normal">• BKİ: {form.bmi}</span>
+                </label>
+                <input
+                  type="number"
+                  value={form.weightKg || ''}
+                  onChange={(e) => updateForm({ weightKg: Number(e.target.value) })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Meslek / Günlük Aktivite</label>
+                <input
+                  type="text"
+                  placeholder="Örn. Masa başı, öğretmen, sağlık çalışanı..."
+                  value={form.occupation}
+                  onChange={(e) => updateForm({ occupation: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Günlük Ortalama Oturma Süresi (Saat): <strong>{form.dailySittingHours} saat</strong>
+                </label>
+                <input
+                  type="range"
+                  min={1}
+                  max={16}
+                  value={form.dailySittingHours}
+                  onChange={(e) => updateForm({ dailySittingHours: Number(e.target.value) })}
+                  className="w-full accent-[#3B665B] mt-2"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#4A5551] mb-2">
+                Hangi konularda destek almak istiyorsunuz? (Birden fazla seçebilirsiniz)
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {FOCUS_OPTIONS.map((opt) => {
+                  const active = form.focusAreas.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        const next = toggleArray(form.focusAreas, opt.id);
+                        updateForm({
+                          focusAreas: next,
+                          pregnancy: {
+                            ...form.pregnancy,
+                            isApplicable: next.includes('hamilelik'),
+                            status: next.includes('hamilelik') ? 'hamile' : 'degil',
+                          },
+                        });
+                      }}
+                      className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#EBF2EF] border-[#3B665B] ring-1 ring-[#3B665B]'
+                          : 'bg-[#FAF8F5] border-[#E5E0D8] hover:border-[#8CA89E]'
+                      }`}
+                    >
+                      <div className="font-semibold text-sm text-[#1E2422]">{opt.label}</div>
+                      <div className="text-xs text-[#5C6763] mt-0.5">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {settings?.showPackagesInAnamnesis && packages.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-2">
+                  İlgilendiğiniz Danışmanlık Paketi (İsteğe Bağlı)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {packages.map((pkg) => {
+                    const selected = form.interestedPackageId === pkg.id;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() =>
+                          updateForm({
+                            interestedPackageId: selected ? undefined : pkg.id,
+                          })
+                        }
+                        className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                            : 'bg-white border-[#E5E0D8] hover:border-[#3B665B]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-sm">{pkg.name}</span>
+                          <span className={`text-xs font-bold ${selected ? 'text-[#E8DFD1]' : 'text-[#3B665B]'}`}>
+                            {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
+                          </span>
+                        </div>
+                        <div className={`text-xs mt-1 ${selected ? 'text-[#E4EEEB]' : 'text-[#5C6763]'}`}>
+                          {pkg.durationLabel} • {pkg.sessionsInfo}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= STEP 2 ================= */}
+        {step === 2 && (
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            <div>
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                Ana Şikayet &amp; Ağrı Haritası
+              </h2>
+              <p className="text-sm text-[#5C6763] mt-1">
+                Ağrı veya rahatsızlık hissettiğiniz bölgeleri vücut haritası üzerinden dokunarak işaretleyin.
+              </p>
+            </div>
+
+            <BodyMap
+              selected={form.painAreas}
+              onChange={(painAreas) => updateForm({ painAreas })}
+            />
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Başlıca Şikayetiniz Nedir?
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Örn. Merdiven inerken sağ dizimin iç kısmında batma oluyor, sabahları belimde tutukluk var..."
+                  value={form.chiefComplaint}
+                  onChange={(e) => updateForm({ chiefComplaint: e.target.value })}
+                  className="w-full px-4 py-3 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-[#FAF8F5] p-4 rounded-2xl border border-[#E5E0D8]">
+                  <div className="flex justify-between text-xs font-semibold mb-2">
+                    <span>İstirahat / Dinlenme Ağrısı (VAS)</span>
+                    <span className="text-[#3B665B] text-sm">{form.vasPainRest} / 10</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    value={form.vasPainRest}
+                    onChange={(e) => updateForm({ vasPainRest: Number(e.target.value) })}
+                    className="w-full accent-[#3B665B]"
+                  />
+                </div>
+                <div className="bg-[#FDF4F2] p-4 rounded-2xl border border-[#F2CFC9]">
+                  <div className="flex justify-between text-xs font-semibold mb-2">
+                    <span>Hareket / Aktivite Ağrısı (VAS)</span>
+                    <span className="text-[#C94A38] text-sm">{form.vasPainActivity} / 10</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    value={form.vasPainActivity}
+                    onChange={(e) => updateForm({ vasPainActivity: Number(e.target.value) })}
+                    className="w-full accent-[#C94A38]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ağrı Karakteri</label>
+                <div className="flex flex-wrap gap-2">
+                  {PAIN_CHARACTERS.map((ch) => {
+                    const active = form.painCharacter.includes(ch);
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => updateForm({ painCharacter: toggleArray(form.painCharacter, ch) })}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                            : 'bg-white text-[#4A5551] border-[#DDD6CC]'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ne Kadardır Devam Ediyor?</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. 3 aydır"
+                    value={form.symptomDuration}
+                    onChange={(e) => updateForm({ symptomDuration: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ağrıyı Artıran Durumlar</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. Merdiven, uzun oturma..."
+                    value={form.aggravatingFactors}
+                    onChange={(e) => updateForm({ aggravatingFactors: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ağrıyı Azaltan Durumlar</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. Dinlenme, buz, sıcak..."
+                    value={form.relievingFactors}
+                    onChange={(e) => updateForm({ relievingFactors: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= STEP 3: MR / RÖNTGEN & DOKTOR ================= */}
+        {step === 3 && (
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            <div>
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                MR, Röntgen Sonuçları &amp; Hekim Görüşü
+              </h2>
+              <p className="text-sm text-[#5C6763] mt-1">
+                Güncel MR veya röntgen çekim zamanınızı işaretleyin; isterseniz rapor veya görüntü fotoğrafını doğrudan yükleyin.
+              </p>
+            </div>
+
+            {/* MR Block */}
+            <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sm text-[#25423B]">MR (Emar) Görüntüleme Durumu</span>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.imaging.hasMR}
+                    onChange={(e) =>
+                      updateForm({
+                        imaging: {
+                          ...form.imaging,
+                          hasMR: e.target.checked,
+                          mrRecency: e.target.checked ? 'son_3_ay' : 'cekilmedi',
+                        },
+                      })
+                    }
+                    className="w-4 h-4 accent-[#3B665B]"
+                  />
+                  MR Sonucum Var
+                </label>
+              </div>
+
+              {form.imaging.hasMR && (
+                <>
+                  <div>
+                    <div className="text-xs font-semibold text-[#4A5551] mb-2">
+                      En son MR ne zaman çekildi? (Seçiniz)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {RECENCY_OPTIONS.filter((o) => o.id !== 'cekilmedi').map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateForm({ imaging: { ...form.imaging, mrRecency: opt.id } })
+                          }
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                            form.imaging.mrRecency === opt.id
+                              ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                              : 'bg-white text-[#4A5551] border-[#CBD8D3]'
+                          }`}
+                        >
+                          ✓ {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#4A5551] mb-1">Çekim Tarihi (Varsa)</label>
+                      <input
+                        type="date"
+                        value={form.imaging.mrDate}
+                        onChange={(e) => updateForm({ imaging: { ...form.imaging, mrDate: e.target.value } })}
+                        className="w-full px-3 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#4A5551] mb-1">Çekilen Bölge</label>
+                      <input
+                        type="text"
+                        placeholder="Örn. Sağ Diz MR / Lomber MR"
+                        value={form.imaging.mrRegion}
+                        onChange={(e) => updateForm({ imaging: { ...form.imaging, mrRegion: e.target.value } })}
+                        className="w-full px-3 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4A5551] mb-1">MR Rapor Özeti</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Raporunuzda yazan önemli bulguları kısaca yazabilir veya aşağıdan fotoğrafını yükleyebilirsiniz..."
+                      value={form.imaging.mrSummary}
+                      onChange={(e) => updateForm({ imaging: { ...form.imaging, mrSummary: e.target.value } })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* X-Ray Block */}
+            <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sm text-[#1E2422]">Röntgen / USG Görüntüleme</span>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.imaging.hasXray}
+                    onChange={(e) =>
+                      updateForm({
+                        imaging: {
+                          ...form.imaging,
+                          hasXray: e.target.checked,
+                          xrayRecency: e.target.checked ? 'son_3_ay' : 'cekilmedi',
+                        },
+                      })
+                    }
+                    className="w-4 h-4 accent-[#3B665B]"
+                  />
+                  Röntgen Sonucum Var
+                </label>
+              </div>
+              {form.imaging.hasXray && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4A5551] mb-1">Röntgen Tarihi</label>
+                    <input
+                      type="date"
+                      value={form.imaging.xrayDate}
+                      onChange={(e) => updateForm({ imaging: { ...form.imaging, xrayDate: e.target.value } })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4A5551] mb-1">Röntgen Özeti</label>
+                    <input
+                      type="text"
+                      placeholder="Örn. Skolyoz grafisi, diz grafisi..."
+                      value={form.imaging.xraySummary}
+                      onChange={(e) => updateForm({ imaging: { ...form.imaging, xraySummary: e.target.value } })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Image Upload Box */}
+            <div className="border-2 border-dashed border-[#B8CCC4] rounded-2xl p-5 bg-[#FAF8F5] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <ImagePlus className="w-5 h-5 text-[#3B665B]" />
+                  <div>
+                    <div className="text-sm font-semibold text-[#1E2422]">
+                      MR / Röntgen / Rapor Fotoğrafı Yükle
+                    </div>
+                    <div className="text-xs text-[#5C6763]">
+                      Telefonunuzdan e-Nabız rapor ekran görüntüsü veya MR fotoğrafı ekleyebilirsiniz.
+                    </div>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-semibold cursor-pointer transition-colors">
+                  <Upload className="w-4 h-4" />
+                  {uploading ? 'Sıkıştırılıyor...' : 'Görsel Seç'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleImageUpload(e, 'mr')}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {form.imaging.images.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                  {form.imaging.images.map((img) => (
+                    <div key={img.id} className="relative group rounded-xl overflow-hidden border border-[#DDD6CC] bg-white">
+                      <img src={img.dataUrl} alt={img.name} className="w-full h-24 object-cover" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateForm({
+                            imaging: {
+                              ...form.imaging,
+                              images: form.imaging.images.filter((x) => x.id !== img.id),
+                            },
+                          })
+                        }
+                        className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-[#C94A38] text-white cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Doctor & Surgery */}
+            <div className="space-y-4 pt-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Doktorun Koyduğu Tanı</label>
+                <input
+                  type="text"
+                  placeholder="Örn. L4-L5 disk protrüzyonu, menisküs yırtığı, omuz sıkışması..."
+                  value={form.doctorDiagnosis}
+                  onChange={(e) => updateForm({ doctorDiagnosis: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-2">
+                  Doktorunuz Ameliyat Önerdi mi?
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { id: 'hayir', label: 'Önerilmedi' },
+                    { id: 'evet_onerildi', label: 'Ameliyat Önerildi' },
+                    { id: 'ameliyat_oldu', label: 'Ameliyat Oldum' },
+                    { id: 'takip', label: 'Takip Önerildi' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updateForm({ surgeryRecommended: opt.id as AnamnesisForm['surgeryRecommended'] })
+                      }
+                      className={`py-2 px-3 rounded-xl text-xs font-semibold border cursor-pointer ${
+                        form.surgeryRecommended === opt.id
+                          ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                          : 'bg-white text-[#4A5551] border-[#DDD6CC]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Ameliyat tarihi veya doktor açıklaması (varsa)"
+                  value={form.surgeryDetails}
+                  onChange={(e) => updateForm({ surgeryDetails: e.target.value })}
+                  className="w-full mt-2 px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#9E3223] mb-1.5">
+                    Doktorun Yasakladığı / Sakıncalı Gördüğü Hareketler
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Örn. Çömelme yasak, ağırlık kaldırma yasak..."
+                    value={form.doctorRestrictions}
+                    onChange={(e) => updateForm({ doctorRestrictions: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#F2CFC9] bg-[#FDF8F7] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#3B665B] mb-1.5">
+                    Doktorun Özellikle Önerdiği Aktiviteler
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Örn. Yüzme, yürüyüş, klinik pilates..."
+                    value={form.doctorRecommendedActivities}
+                    onChange={(e) => updateForm({ doctorRecommendedActivities: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE7E2] bg-[#F3F7F5] text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= STEP 4: TIBBİ GEÇMİŞ, KIRMIZI BAYRAKLAR & ÖZEL ================= */}
+        {step === 4 && (
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+              Tıbbi Geçmiş, Aile Öyküsü &amp; Güvenlik Taraması
+            </h2>
+
+            {/* Red Flags */}
+            <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center gap-2 text-[#9E3223] font-bold text-sm">
+                <AlertTriangle className="w-4 h-4" />
+                Önemli Güvenlik Belirtileri (Varsa İşaretleyiniz)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                {[
+                  { key: 'geceAgrisi', label: 'Gece uykudan uyandıran şiddetli ağrı' },
+                  { key: 'uyusmaKarincalanma', label: 'Kol, el, bacak veya ayakta uyuşma/karıncalanma' },
+                  { key: 'gucKaybi', label: 'Ani güç kaybı, elden eşya düşürme veya ayak takılması' },
+                  { key: 'idrarDiskiKontrolKaybi', label: 'İdrar / dışkı kontrolünde yeni başlayan bozulma' },
+                  { key: 'dengeKaybiBasDonmesi', label: 'Sık baş dönmesi veya denge kaybı' },
+                  { key: 'travmaDusme', label: 'Yakın zamanda düşme, kaza veya darbe' },
+                ].map((rf) => {
+                  const k = rf.key as keyof AnamnesisForm['redFlags'];
+                  return (
+                    <label key={rf.key} className="flex items-start gap-2.5 bg-white p-2.5 rounded-xl border border-[#F5D9D4] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.redFlags[k]}
+                        onChange={(e) =>
+                          updateForm({ redFlags: { ...form.redFlags, [k]: e.target.checked } })
+                        }
+                        className="mt-0.5 accent-[#C94A38]"
+                      />
+                      <span className="text-[#4A2520]">{rf.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Chronic & Family */}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-2">Kronik Hastalıklar</label>
+                <div className="flex flex-wrap gap-2">
+                  {CHRONIC_LIST.map((ch) => {
+                    const active = form.chronicDiseases.includes(ch);
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => updateForm({ chronicDiseases: toggleArray(form.chronicDiseases, ch) })}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                          active
+                            ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                            : 'bg-white text-[#4A5551] border-[#DDD6CC]'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Geçirilmiş Ameliyatlar</label>
+                  <input
+                    type="text"
+                    placeholder="Yoksa 'Yok' yazınız"
+                    value={form.pastSurgeries}
+                    onChange={(e) => updateForm({ pastSurgeries: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Düzenli Kullanılan İlaçlar</label>
+                  <input
+                    type="text"
+                    placeholder="İlaç adı ve varsa dozu"
+                    value={form.medications}
+                    onChange={(e) => updateForm({ medications: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Aile Öyküsü</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. Anne/babada fıtık, kireçlenme, romatizma, kalp..."
+                    value={form.familyHistory}
+                    onChange={(e) => updateForm({ familyHistory: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Daha Önce Fizyoterapi Aldınız mı?</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. 1 yıl önce 10 seans aldım..."
+                    value={form.previousPhysio}
+                    onChange={(e) => updateForm({ previousPhysio: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Conditional Pregnancy Section */}
+            {form.focusAreas.includes('hamilelik') && (
+              <div className="bg-[#FDF8F4] border border-[#EEDACA] rounded-2xl p-5 space-y-4">
+                <div className="font-bold text-sm text-[#8A4F2B]">
+                  Hamilelik / Doğum Sonrası Özel Değerlendirme
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#6E4429] mb-1">Durum</label>
+                    <select
+                      value={form.pregnancy.status}
+                      onChange={(e) =>
+                        updateForm({
+                          pregnancy: {
+                            ...form.pregnancy,
+                            isApplicable: true,
+                            status: e.target.value as AnamnesisForm['pregnancy']['status'],
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6CBB5] bg-white text-sm"
+                    >
+                      <option value="hamile">Hamileyim</option>
+                      <option value="dogum_sonrasi">Doğum Sonrası</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#6E4429] mb-1">
+                      {form.pregnancy.status === 'hamile' ? 'Kaçıncı Hafta?' : 'Doğumdan Bu Yana (Ay)'}
+                    </label>
+                    <input
+                      type="number"
+                      value={
+                        form.pregnancy.status === 'hamile'
+                          ? form.pregnancy.gestationalWeek || ''
+                          : form.pregnancy.postpartumMonths || ''
+                      }
+                      onChange={(e) =>
+                        updateForm({
+                          pregnancy: {
+                            ...form.pregnancy,
+                            gestationalWeek:
+                              form.pregnancy.status === 'hamile' ? Number(e.target.value) : undefined,
+                            postpartumMonths:
+                              form.pregnancy.status === 'dogum_sonrasi' ? Number(e.target.value) : undefined,
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6CBB5] bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#6E4429] mb-1">Kadın Doğum Hekimi Egzersiz Onayı</label>
+                    <select
+                      value={form.pregnancy.doctorApproval}
+                      onChange={(e) =>
+                        updateForm({
+                          pregnancy: {
+                            ...form.pregnancy,
+                            doctorApproval: e.target.value as AnamnesisForm['pregnancy']['doctorApproval'],
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6CBB5] bg-white text-sm"
+                    >
+                      <option value="evet">Evet, onay verdi</option>
+                      <option value="hayir">Hayır / Kısıtlı</option>
+                      <option value="sorulmadi">Henüz sormadım</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4 text-xs text-[#6E4429]">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={form.pregnancy.pelvicFloorSymptoms}
+                      onChange={(e) =>
+                        updateForm({ pregnancy: { ...form.pregnancy, pelvicFloorSymptoms: e.target.checked } })
+                      }
+                    />
+                    İdrar kaçırma / pelvik taban şikayeti var
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={form.pregnancy.symphysisPubisPain}
+                      onChange={(e) =>
+                        updateForm({ pregnancy: { ...form.pregnancy, symphysisPubisPain: e.target.checked } })
+                      }
+                    />
+                    Kasık / simfizis pubis ağrısı var
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Exercise Equipment & Availability */}
+            <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-5 space-y-3">
+              <div className="font-bold text-sm text-[#1E2422]">Egzersiz Alışkanlığı &amp; Evdeki Ekipmanlar</div>
+              <div className="flex flex-wrap gap-2">
+                {EQUIPMENT_LIST.map((eq) => {
+                  const active = form.fitness.availableEquipment.includes(eq);
+                  return (
+                    <button
+                      key={eq}
+                      type="button"
+                      onClick={() =>
+                        updateForm({
+                          fitness: {
+                            ...form.fitness,
+                            availableEquipment: toggleArray(form.fitness.availableEquipment, eq),
+                          },
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                        active
+                          ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                          : 'bg-white text-[#4A5551] border-[#DDD6CC]'
+                      }`}
+                    >
+                      {eq}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Haftada Kaç Gün Ayırabilirsiniz?</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={7}
+                    value={form.fitness.weeklyDaysAvailable}
+                    onChange={(e) =>
+                      updateForm({ fitness: { ...form.fitness, weeklyDaysAvailable: Number(e.target.value) } })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Ana Hedefiniz Nedir?</label>
+                  <input
+                    type="text"
+                    placeholder="Örn. Ağrısız yürüyüş, dik duruş, güçlenme..."
+                    value={form.fitness.primaryGoal}
+                    onChange={(e) => updateForm({ fitness: { ...form.fitness, primaryGoal: e.target.value } })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= STEP 5: EK NOTLAR & ONAY ================= */}
+        {step === 5 && (
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            <div>
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                Ek Olarak Bildirmek İstedikleriniz
+              </h2>
+              <p className="text-sm text-[#5C6763] mt-1">
+                Yukarıdaki sorular dışında Fzt. Hilal Kaleli’ye iletmek istediğiniz özel durumları, saat tercihlerinizi veya sorularınızı buraya yazabilirsiniz.
+              </p>
+            </div>
+
+            <textarea
+              rows={5}
+              placeholder="Örn. İş yoğunluğum nedeniyle egzersizleri sadece akşamları yapabiliyorum, ayrıca sol bileğimde eski bir burkulma öyküm var..."
+              value={form.additionalNotes}
+              onChange={(e) => updateForm({ additionalNotes: e.target.value })}
+              className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+            />
+
+            <label className="flex items-start gap-3 p-4 rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.consentAccepted}
+                onChange={(e) => updateForm({ consentAccepted: e.target.checked })}
+                className="mt-1 w-4 h-4 accent-[#3B665B]"
+              />
+              <span className="text-xs text-[#384742] leading-relaxed">
+                Paylaştığım sağlık ve kişisel bilgilerimin doğru olduğunu; yalnızca <strong>{settings?.clinicianName || 'Fzt. Hilal Kaleli'}</strong> tarafından kişiye özel fizyoterapi/egzersiz değerlendirmesi hazırlanması amacıyla kullanılmasını onaylıyorum.
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* Navigation Buttons */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={step === 1}
+            onClick={() => setStep((s) => Math.max(1, s - 1))}
+            className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl bg-white border border-[#DDD6CC] text-sm font-semibold text-[#4A5551] disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" /> Geri
+          </button>
+
+          {step < 5 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(5, s + 1))}
+              className="inline-flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold shadow-sm cursor-pointer"
+            >
+              Devam Et <ChevronRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSubmit}
+              className="inline-flex items-center gap-2 px-7 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-bold shadow-md cursor-pointer disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {saving ? 'Gönderiliyor...' : 'Formu Fzt. Hilal Kaleli’ye Gönder'}
+            </button>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};

@@ -1,0 +1,498 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import {
+  Bell,
+  Cloud,
+  Dumbbell,
+  LayoutDashboard,
+  Lock,
+  RefreshCw,
+  Settings,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  ClinicSettings,
+  ExerciseItem,
+  ExerciseProgram,
+  Patient,
+  ServicePackage,
+} from './types/clinic';
+import {
+  appendActivity,
+  deletePatientById,
+  generateId,
+  loadCustomExercises,
+  loadPackages,
+  loadPatients,
+  loadSettings,
+  saveCustomExercise,
+  savePackages,
+  savePatient,
+  saveSettings,
+} from './lib/storage';
+import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
+import { PHYSIO_EXERCISES } from './data/physioExercises';
+import { BrandLogo } from './components/BrandLogo';
+import { PrintableReport, ReportMode } from './components/PrintableReport';
+import { DashboardPage } from './pages/DashboardPage';
+import { PatientsListPage } from './pages/PatientsListPage';
+import { PatientDetailPage } from './pages/PatientDetailPage';
+import { ExerciseCatalogPage } from './pages/ExerciseCatalogPage';
+import { PackagesFinancePage } from './pages/PackagesFinancePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { PublicAnamnesisPage } from './pages/PublicAnamnesisPage';
+import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
+import { PublicProgramPage } from './pages/PublicProgramPage';
+import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
+import { isCloudEnabled } from './lib/supabase';
+import { formatRelativeTr } from './lib/storage';
+
+type NavTab = 'dashboard' | 'patients' | 'exercises' | 'packages' | 'settings';
+
+const ClinicianApp: React.FC = () => {
+  const [nav, setNav] = useState<NavTab>('dashboard');
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [packages, setPackages] = useState<ServicePackage[]>([]);
+  const [settings, setSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
+  const [githubExercises, setGithubExercises] = useState<ExerciseItem[]>([]);
+  const [freePhotoExercises, setFreePhotoExercises] = useState<ExerciseItem[]>([]);
+  const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [openNewPatientModal, setOpenNewPatientModal] = useState(false);
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Optional PIN lock
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+
+  // Report print modal
+  const [reportState, setReportState] = useState<{
+    mode: ReportMode;
+    patient?: Patient;
+    program?: ExerciseProgram;
+  } | null>(null);
+
+  const refreshAll = async () => {
+    const [pts, pkgs, st, cust] = await Promise.all([
+      loadPatients(),
+      loadPackages(),
+      loadSettings(),
+      loadCustomExercises(),
+    ]);
+    setPatients(pts);
+    setPackages(pkgs);
+    setSettings(st);
+    setCustomExercises(cust);
+  };
+
+  useEffect(() => {
+    refreshAll();
+    // Load 1,323 GitHub ExerciseGymGifsDB animated GIFs + 873 free-exercise-db real human photos
+    fetch('/data/github-exercises.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: ExerciseItem[]) => setGithubExercises(data))
+      .catch(() => setGithubExercises([]));
+    fetch('/data/free-exercises.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: ExerciseItem[]) => setFreePhotoExercises(data))
+      .catch(() => setFreePhotoExercises([]));
+  }, []);
+
+  const allExercises = useMemo(
+    () => [...customExercises, ...PHYSIO_EXERCISES, ...freePhotoExercises, ...githubExercises],
+    [customExercises, freePhotoExercises, githubExercises]
+  );
+
+  const selectedPatient = useMemo(
+    () => patients.find((p) => p.id === selectedPatientId) || null,
+    [patients, selectedPatientId]
+  );
+
+  const unreadPatients = useMemo(
+    () => patients.filter((p) => p.hasUnreadSubmission),
+    [patients]
+  );
+
+  const openPatientAndClearUnread = async (patientId: string) => {
+    setSelectedPatientId(patientId);
+    setShowNotifDropdown(false);
+    const target = patients.find((p) => p.id === patientId);
+    if (target?.hasUnreadSubmission) {
+      const updated = { ...target, hasUnreadSubmission: false };
+      const list = await savePatient(updated);
+      setPatients(list);
+    }
+  };
+
+  // PIN gate if configured
+  if (settings.adminPasscode && !unlocked) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (pinInput === settings.adminPasscode) setUnlocked(true);
+            else alert('Hatalı PIN kodu');
+          }}
+          className="bg-white rounded-3xl border border-[#E5E0D8] p-8 max-w-sm w-full text-center space-y-5 shadow-sm"
+        >
+          <div className="flex justify-center">
+            <BrandLogo size="lg" showText={false} />
+          </div>
+          <div>
+            <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">{settings.clinicianName}</h1>
+            <p className="text-xs text-[#5C6763] mt-1">Klinik paneline erişmek için PIN kodunuzu giriniz.</p>
+          </div>
+          <input
+            type="password"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            placeholder="PIN Kodu"
+            className="w-full text-center tracking-widest text-lg px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5]"
+          />
+          <button
+            type="submit"
+            className="w-full py-3 rounded-2xl bg-[#3B665B] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Lock className="w-4 h-4" /> Giriş Yap
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const handleUpdatePatient = async (next: Patient) => {
+    const list = await savePatient(next);
+    setPatients(list);
+  };
+
+  const handleDeletePatient = async (id: string) => {
+    const list = await deletePatientById(id);
+    setPatients(list);
+    setSelectedPatientId(null);
+  };
+
+  const handleQuickAssignExercise = async (patientId: string, ex: ExerciseItem) => {
+    const p = patients.find((x) => x.id === patientId);
+    if (!p) return;
+    const now = new Date().toISOString();
+    const existing = p.programs[0];
+    const row = {
+      id: generateId('pe'),
+      exerciseId: ex.id,
+      exerciseName: ex.name,
+      region: ex.region,
+      videoUrl: ex.videoUrl,
+      gifUrl: ex.gifUrl,
+      photoFrames: ex.photoFrames,
+      svgAnimationType: ex.svgAnimationType,
+      block: 'ana' as const,
+      sets: '3',
+      reps: '12',
+      holdSeconds: '3 sn',
+      restSeconds: '45 sn',
+      tempo: '2-2-3',
+      rpe: 'RPE 6/10',
+      daysOfWeek: ['Pzt', 'Çar', 'Cum', 'Paz'],
+      frequency: 'Haftada 4 gün',
+      instructions: ex.instructions,
+      cautions: ex.cautions,
+      customNote: ex.instructions[0] || ex.cautions || '',
+    };
+    const nextProgram: ExerciseProgram = existing
+      ? { ...existing, updatedAt: now, exercises: [...existing.exercises, row] }
+      : {
+          id: generateId('prg'),
+          patientId: p.id,
+          title: `${p.fullName} — Egzersiz Programı`,
+          phase: 'Faz 1',
+          createdAt: now,
+          updatedAt: now,
+          validWeeks: 4,
+          generalNotes: 'Hareketler ağrısız aralıkta yapılmalıdır.',
+          warnings: p.anamnesis?.doctorRestrictions || '',
+          exercises: [row],
+        };
+    const nextPrograms = existing
+      ? [nextProgram, ...p.programs.slice(1)]
+      : [nextProgram];
+    const nextPatient = appendActivity(
+      { ...p, programs: nextPrograms },
+      'fizyoterapist',
+      `Katalogdan egzersiz eklendi: ${ex.name}`
+    );
+    await handleUpdatePatient(nextPatient);
+  };
+
+  const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType }[] = [
+    { id: 'dashboard', label: 'Genel Bakış', icon: LayoutDashboard },
+    { id: 'patients', label: 'Danışanlar', icon: Users },
+    { id: 'exercises', label: 'Egzersiz Kataloğu', icon: Dumbbell },
+    { id: 'packages', label: 'Paket & Ücret', icon: Wallet },
+    { id: 'settings', label: 'Ayarlar', icon: Settings },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col md:flex-row">
+      {/* iPad / Desktop Sidebar */}
+      <aside className="no-print hidden md:flex md:w-64 lg:w-72 shrink-0 bg-white border-r border-[#E5E0D8] flex-col justify-between p-5 sticky top-0 h-screen">
+        <div className="space-y-8">
+          <BrandLogo size="md" subtitle="Fizyoterapi & Danışmanlık" />
+
+          <nav className="space-y-1.5">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = nav === item.id && !selectedPatientId;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setSelectedPatientId(null);
+                    setOpenNewPatientModal(false);
+                    setNav(item.id);
+                  }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#3B665B] text-white shadow-sm'
+                      : 'text-[#4A5551] hover:bg-[#F3F7F5] hover:text-[#25423B]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 text-xs text-[#384742] space-y-1">
+          <div className="font-bold text-[#25423B]">iPad Uygulama İpucu</div>
+          <p className="text-[11px] leading-relaxed">
+            Safari’de <strong>Paylaş → Ana Ekrana Ekle</strong> seçeneğiyle iPad’e tam ekran uygulama olarak kurabilirsiniz.
+          </p>
+        </div>
+      </aside>
+
+      {/* Mobile Top Bar */}
+      <header className="no-print md:hidden bg-white border-b border-[#E5E0D8] px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+        <BrandLogo size="sm" subtitle="Online Danışmanlık" />
+        <button
+          onClick={() => setShowNotifDropdown((s) => !s)}
+          className="relative p-2 rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] text-[#25423B] cursor-pointer"
+        >
+          <Bell className="w-5 h-5" />
+          {unreadPatients.length > 0 && (
+            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D14334] text-white text-[10px] font-bold flex items-center justify-center">
+              {unreadPatients.length}
+            </span>
+          )}
+        </button>
+      </header>
+
+      {/* Main Content Wrapper */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Desktop / iPad Top Utility Bar */}
+        <div className="no-print hidden md:flex items-center justify-between gap-4 px-8 py-3.5 bg-white/80 backdrop-blur-md border-b border-[#EAE5DC] sticky top-0 z-20">
+          <div className="flex items-center gap-2 text-xs text-[#5C6763]">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold ${
+                isCloudEnabled()
+                  ? 'bg-[#EBF2EF] text-[#25423B]'
+                  : 'bg-[#FAF8F5] border border-[#E5E0D8] text-[#6C7773]'
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              {isCloudEnabled() ? 'Bulut Aktif (Online Linkler Hazır)' : 'Yerel Mod (Ayarlar’dan Bulut Bağlanabilir)'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 relative">
+            <button
+              onClick={async () => {
+                setRefreshing(true);
+                await refreshAll();
+                setTimeout(() => setRefreshing(false), 400);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EBF2EF] border border-[#E5E0D8] text-xs font-semibold text-[#3B665B] cursor-pointer"
+              title="Yeni gelen formları kontrol et"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Yenile
+            </button>
+
+            <button
+              onClick={() => setShowNotifDropdown((s) => !s)}
+              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EBF2EF] border border-[#E5E0D8] text-xs font-semibold text-[#1E2422] cursor-pointer"
+            >
+              <Bell className="w-4 h-4 text-[#3B665B]" />
+              Bildirimler
+              {unreadPatients.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
+                  {unreadPatients.length}
+                </span>
+              )}
+            </button>
+
+            {showNotifDropdown && (
+              <div className="absolute right-0 top-12 w-80 bg-white rounded-3xl border border-[#E5E0D8] shadow-2xl p-4 space-y-3 z-50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#1E2422]">Gelen Danışan Bildirimleri</span>
+                  <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
+                </div>
+                {unreadPatients.length === 0 ? (
+                  <p className="text-xs text-[#6C7773] py-3 text-center">
+                    Okunmamış yeni form bildirimi yok.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {unreadPatients.map((p) => (
+                      <div
+                        key={p.id}
+                        onClick={() => openPatientAndClearUnread(p.id)}
+                        className="p-3 rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] hover:border-[#D14334] cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <strong className="text-[#9E3223]">{p.fullName}</strong>
+                          <span className="text-[10px] text-[#6C7773]">
+                            {formatRelativeTr(p.lastPatientActivityAt)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#4A2520]">
+                          {p.activities[0]?.action || 'Yeni form gönderdi'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 md:pb-10 max-w-6xl w-full mx-auto">
+        {selectedPatient ? (
+          <PatientDetailPage
+            patient={selectedPatient}
+            packages={packages}
+            exercises={allExercises}
+            settings={settings}
+            onUpdatePatient={handleUpdatePatient}
+            onDeletePatient={handleDeletePatient}
+            onBack={() => setSelectedPatientId(null)}
+            onOpenReport={(mode, patient, program) =>
+              setReportState({ mode, patient, program })
+            }
+          />
+        ) : (
+          <>
+            {nav === 'dashboard' && (
+              <DashboardPage
+                patients={patients}
+                onSelectPatient={(id) => openPatientAndClearUnread(id)}
+                onNewPatient={() => {
+                  setNav('patients');
+                  setOpenNewPatientModal(true);
+                }}
+                onPrintBlankAnamnesis={() => setReportState({ mode: 'anamnez_bos' })}
+              />
+            )}
+            {nav === 'patients' && (
+              <PatientsListPage
+                patients={patients}
+                packages={packages}
+                onSelectPatient={(id) => openPatientAndClearUnread(id)}
+                onCreatePatient={handleUpdatePatient}
+                openNewModalInitially={openNewPatientModal}
+                onCloseNewModal={() => setOpenNewPatientModal(false)}
+              />
+            )}
+            {nav === 'exercises' && (
+              <ExerciseCatalogPage
+                exercises={allExercises}
+                patients={patients}
+                onAddCustomExercise={async (ex) => {
+                  const next = await saveCustomExercise(ex);
+                  setCustomExercises(next);
+                }}
+                onQuickAssignToPatient={handleQuickAssignExercise}
+              />
+            )}
+            {nav === 'packages' && (
+              <PackagesFinancePage
+                packages={packages}
+                patients={patients}
+                onSavePackages={async (next) => {
+                  await savePackages(next);
+                  setPackages(next);
+                }}
+                onSelectPatient={(id) => openPatientAndClearUnread(id)}
+              />
+            )}
+            {nav === 'settings' && (
+              <SettingsPage
+                settings={settings}
+                onSaveSettings={async (next) => {
+                  await saveSettings(next);
+                  setSettings(next);
+                }}
+                onRefreshAll={refreshAll}
+              />
+            )}
+          </>
+        )}
+      </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-[#E5E0D8] px-2 py-2 flex justify-around z-30">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = nav === item.id && !selectedPatientId;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setSelectedPatientId(null);
+                setNav(item.id);
+              }}
+              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${
+                active ? 'text-[#3B665B]' : 'text-[#6C7773]'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              {item.label.split(' ')[0]}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Unified A4 Printable Report Modal */}
+      {reportState && (
+        <PrintableReport
+          mode={reportState.mode}
+          patient={reportState.patient}
+          program={reportState.program}
+          settings={settings}
+          onClose={() => setReportState(null)}
+        />
+      )}
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/danisan/:token" element={<PublicPatientPortalPage />} />
+        <Route path="/form/anamnez/:token" element={<PublicAnamnesisPage />} />
+        <Route path="/form/takip/:token" element={<PublicFollowUpPage />} />
+        <Route path="/program/:token" element={<PublicProgramPage />} />
+        <Route path="*" element={<ClinicianApp />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

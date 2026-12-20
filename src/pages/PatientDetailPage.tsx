@@ -1,0 +1,1710 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Brain,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Copy,
+  Dumbbell,
+  ExternalLink,
+  FileText,
+  ImagePlus,
+  Layers,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Printer,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  ClinicSettings,
+  ExerciseItem,
+  ExerciseProgram,
+  FollowUpEntry,
+  Patient,
+  PaymentRecord,
+  ProgramExercise,
+  ServicePackage,
+  UploadedImage,
+} from '../types/clinic';
+import {
+  appendActivity,
+  buildWhatsAppUrl,
+  compressImageFile,
+  daysSince,
+  formatDateTr,
+  formatRelativeTr,
+  generateId,
+  getShareLink,
+} from '../lib/storage';
+import { BodyMap } from '../components/BodyMap';
+import { ExerciseVisual } from '../components/ExerciseVisual';
+import { ReportMode } from '../components/PrintableReport';
+import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
+import { CLINICAL_TEMPLATES, ClinicalTemplate } from '../data/clinicalTemplates';
+
+interface PatientDetailPageProps {
+  patient: Patient;
+  packages: ServicePackage[];
+  exercises: ExerciseItem[];
+  settings: ClinicSettings;
+  onUpdatePatient: (next: Patient) => Promise<void>;
+  onDeletePatient: (id: string) => Promise<void>;
+  onBack: () => void;
+  onOpenReport: (mode: ReportMode, patient: Patient, program?: ExerciseProgram) => void;
+}
+
+type TabId = 'ozet' | 'anamnez' | 'program' | 'takip' | 'ai' | 'odeme';
+
+export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
+  patient,
+  packages,
+  exercises,
+  settings,
+  onUpdatePatient,
+  onDeletePatient,
+  onBack,
+  onOpenReport,
+}) => {
+  const [tab, setTab] = useState<TabId>('ozet');
+  const [copiedKey, setCopiedKey] = useState('');
+  const [quickNote, setQuickNote] = useState(patient.quickClinicianNote || '');
+  const [lightboxImg, setLightboxImg] = useState<string | null>(null);
+
+  // Program editor state
+  const activeProgram = patient.programs[0];
+  const [exSearch, setExSearch] = useState('');
+  const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
+  const [showPicker, setShowPicker] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
+
+  // Follow-up clinician add state
+  const [fuType, setFuType] = useState<'haftalik' | 'aylik'>('haftalik');
+  const [fuVas, setFuVas] = useState(3);
+  const [fuAdherence, setFuAdherence] = useState(90);
+  const [fuEval, setFuEval] = useState('');
+  const [fuWeight, setFuWeight] = useState('');
+  const [fuPhotos, setFuPhotos] = useState<UploadedImage[]>([]);
+
+  // AI state
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState<ClinicalAnalysisResult | null>(null);
+  const [reportDraft, setReportDraft] = useState(patient.clinicianReport || '');
+  const [reportSavedToast, setReportSavedToast] = useState('');
+
+  // Payment state (supports custom per-patient package + edit/delete!)
+  const [payPkgId, setPayPkgId] = useState(patient.assignedPackageId || packages[0]?.id || 'custom');
+  const [customPkgName, setCustomPkgName] = useState('');
+  const [payAgreed, setPayAgreed] = useState(String(patient.agreedFee || packages[0]?.price || 3500));
+  const [payPaid, setPayPaid] = useState('0');
+  const [payMethod, setPayMethod] = useState<PaymentRecord['method']>('Havale / EFT');
+  const [payNote, setPayNote] = useState('');
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 2000);
+  };
+
+  const handleTouchToday = async () => {
+    const next = appendActivity(
+      { ...patient, quickClinicianNote: quickNote },
+      'fizyoterapist',
+      'Danışan ile ilgilenildi / not güncellendi',
+      quickNote ? quickNote.slice(0, 80) : undefined
+    );
+    await onUpdatePatient(next);
+  };
+
+  // Ensure a program exists
+  const ensureProgram = (): ExerciseProgram => {
+    if (activeProgram) return activeProgram;
+    const now = new Date().toISOString();
+    return {
+      id: generateId('prg'),
+      patientId: patient.id,
+      title: `${patient.fullName} — Kişiye Özel Egzersiz Programı`,
+      phase: 'Faz 1 — Ağrı Kontrolü & Temel Aktivasyon',
+      createdAt: now,
+      updatedAt: now,
+      validWeeks: 4,
+      generalNotes:
+        'Hareketleri kontrollü ve nefesle uyumlu uygulayın. Ağrı 3/10 üzerine çıkarsa hareketi durdurup bana bildirin.',
+      warnings: patient.anamnesis?.doctorRestrictions || 'Ani ve kontrolsüz zorlamalardan kaçının.',
+      exercises: [],
+    };
+  };
+
+  const saveActiveProgram = async (updatedPrg: ExerciseProgram, logAction?: string) => {
+    const exists = patient.programs.some((p) => p.id === updatedPrg.id);
+    const nextPrograms = exists
+      ? patient.programs.map((p) => (p.id === updatedPrg.id ? { ...updatedPrg, updatedAt: new Date().toISOString() } : p))
+      : [{ ...updatedPrg, updatedAt: new Date().toISOString() }, ...patient.programs];
+    const next = logAction
+      ? appendActivity({ ...patient, programs: nextPrograms }, 'fizyoterapist', logAction)
+      : { ...patient, programs: nextPrograms, lastClinicianTouchAt: new Date().toISOString() };
+    await onUpdatePatient(next);
+  };
+
+  const addExerciseToProgram = async (ex: ExerciseItem, preset?: Partial<ProgramExercise>) => {
+    const prg = ensureProgram();
+    const row: ProgramExercise = {
+      id: generateId('pe'),
+      exerciseId: ex.id,
+      exerciseName: ex.name,
+      region: ex.region,
+      videoUrl: ex.videoUrl,
+      gifUrl: ex.gifUrl,
+      photoFrames: ex.photoFrames,
+      svgAnimationType: ex.svgAnimationType,
+      block: preset?.block || 'ana',
+      sets: preset?.sets || '3',
+      reps: preset?.reps || '12',
+      holdSeconds: preset?.holdSeconds || '3 sn',
+      restSeconds: preset?.restSeconds || '45 sn',
+      tempo: preset?.tempo || '2-2-3',
+      rpe: preset?.rpe || 'RPE 6/10',
+      daysOfWeek: preset?.daysOfWeek || ['Pzt', 'Çar', 'Cum', 'Paz'],
+      frequency: preset?.frequency || 'Haftada 4 gün',
+      instructions: ex.instructions,
+      cautions: ex.cautions,
+      customNote: preset?.customNote || ex.instructions[0] || ex.cautions || '',
+    };
+    await saveActiveProgram(
+      { ...prg, exercises: [...prg.exercises, row] },
+      `Programa egzersiz eklendi: ${ex.name}`
+    );
+  };
+
+  const applyClinicalTemplate = async (tpl: ClinicalTemplate) => {
+    const now = new Date().toISOString();
+    const rows: ProgramExercise[] = tpl.items
+      .map((item) => {
+        const found = exercises.find((e) => e.id === item.exerciseId);
+        if (!found) return null;
+        return {
+          id: generateId('pe'),
+          exerciseId: found.id,
+          exerciseName: found.name,
+          region: found.region,
+          videoUrl: found.videoUrl,
+          gifUrl: found.gifUrl,
+          photoFrames: found.photoFrames,
+          block: item.block,
+          sets: item.sets,
+          reps: item.reps,
+          holdSeconds: item.holdSeconds,
+          restSeconds: item.restSeconds,
+          tempo: item.tempo,
+          rpe: item.rpe,
+          daysOfWeek: item.daysOfWeek,
+          frequency: item.frequency,
+          instructions: found.instructions,
+          cautions: found.cautions,
+          customNote: item.customNote,
+        } as ProgramExercise;
+      })
+      .filter((x): x is ProgramExercise => x !== null);
+
+    const base = ensureProgram();
+    await saveActiveProgram(
+      {
+        ...base,
+        title: `${patient.fullName} — ${tpl.title}`,
+        phase: tpl.phase,
+        validWeeks: tpl.validWeeks,
+        generalNotes: tpl.generalNotes,
+        warnings: patient.anamnesis?.doctorRestrictions
+          ? `${tpl.warnings} | Hekim Kısıtı: ${patient.anamnesis.doctorRestrictions}`
+          : tpl.warnings,
+        updatedAt: now,
+        exercises: rows,
+      },
+      `Hazır klinik protokol yüklendi: ${tpl.title}`
+    );
+    setShowTemplates(false);
+  };
+
+  const applyAiPrescription = async (items: SuggestedPrescriptionItem[]) => {
+    const base = ensureProgram();
+    const rows: ProgramExercise[] = items
+      .map((item) => {
+        const found = exercises.find((e) => e.id === item.exerciseId);
+        if (!found) return null;
+        return {
+          id: generateId('pe'),
+          exerciseId: found.id,
+          exerciseName: found.name,
+          region: found.region,
+          videoUrl: found.videoUrl,
+          gifUrl: found.gifUrl,
+          photoFrames: found.photoFrames,
+          block: item.block,
+          sets: item.sets,
+          reps: item.reps,
+          holdSeconds: item.holdSeconds,
+          restSeconds: item.restSeconds,
+          tempo: item.tempo,
+          rpe: item.rpe,
+          daysOfWeek: item.daysOfWeek,
+          frequency: item.frequency,
+          instructions: found.instructions,
+          cautions: found.cautions,
+          customNote: item.customNote,
+        } as ProgramExercise;
+      })
+      .filter((x): x is ProgramExercise => x !== null);
+
+    await saveActiveProgram(
+      { ...base, exercises: [...base.exercises, ...rows] },
+      `AI önerilen ${rows.length} egzersiz reçeteye aktarıldı`
+    );
+    setTab('program');
+  };
+
+  const moveProgramRow = async (idx: number, dir: -1 | 1) => {
+    if (!activeProgram) return;
+    const target = idx + dir;
+    if (target < 0 || target >= activeProgram.exercises.length) return;
+    const copy = [...activeProgram.exercises];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(target, 0, moved);
+    await saveActiveProgram({ ...activeProgram, exercises: copy });
+  };
+
+  const updateProgramRow = async (rowId: string, patch: Partial<ProgramExercise>) => {
+    if (!activeProgram) return;
+    await saveActiveProgram({
+      ...activeProgram,
+      exercises: activeProgram.exercises.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+    });
+  };
+
+  const removeProgramRow = async (rowId: string) => {
+    if (!activeProgram) return;
+    await saveActiveProgram({
+      ...activeProgram,
+      exercises: activeProgram.exercises.filter((r) => r.id !== rowId),
+    });
+  };
+
+  const handleAddClinicianFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const entry: FollowUpEntry = {
+      id: generateId('fu'),
+      patientId: patient.id,
+      type: fuType,
+      date: new Date().toISOString(),
+      submittedBy: 'fizyoterapist',
+      vasPainCurrent: fuVas,
+      adherencePercent: fuAdherence,
+      energyLevel: 4,
+      difficultExercises: '',
+      patientFeedback: '',
+      clinicianEvaluation: fuEval,
+      measurements: fuWeight ? { weightKg: Number(fuWeight) } : undefined,
+      photos: fuPhotos,
+    };
+    const next = appendActivity(
+      { ...patient, followUps: [...patient.followUps, entry] },
+      'fizyoterapist',
+      fuType === 'aylik' ? 'Aylık değerlendirme eklendi' : 'Haftalık takip notu eklendi',
+      `VAS: ${fuVas}/10 • Uyum: %${fuAdherence}`
+    );
+    await onUpdatePatient(next);
+    setFuEval('');
+    setFuWeight('');
+    setFuPhotos([]);
+  };
+
+  const handleAddOrUpdatePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const isCustom = payPkgId === 'custom';
+    const pkg = isCustom ? undefined : packages.find((p) => p.id === payPkgId);
+    const pkgName = isCustom ? customPkgName.trim() || 'Kişiye Özel Danışmanlık Paketi' : pkg?.name || 'Özel Danışmanlık';
+    const agreed = Number(payAgreed) || 0;
+    const paid = Number(payPaid) || 0;
+    const status: PaymentRecord['status'] =
+      paid >= agreed && agreed > 0 ? 'odendi' : paid > 0 ? 'kismi' : 'bekliyor';
+
+    if (editingPaymentId) {
+      const nextPayments = patient.payments.map((p) =>
+        p.id === editingPaymentId
+          ? { ...p, packageId: pkg?.id, packageName: pkgName, agreedAmount: agreed, paidAmount: paid, method: payMethod, status, note: payNote }
+          : p
+      );
+      const next = appendActivity(
+        { ...patient, agreedFee: agreed, payments: nextPayments },
+        'fizyoterapist',
+        `Ödeme kaydı güncellendi (${paid.toLocaleString('tr-TR')} / ${agreed.toLocaleString('tr-TR')} TL)`
+      );
+      await onUpdatePatient(next);
+      setEditingPaymentId(null);
+      setPayNote('');
+      setCustomPkgName('');
+      return;
+    }
+
+    const rec: PaymentRecord = {
+      id: generateId('pay'),
+      patientId: patient.id,
+      packageId: pkg?.id,
+      packageName: pkgName,
+      agreedAmount: agreed,
+      paidAmount: paid,
+      currency: pkg?.currency || 'TL',
+      paymentDate: new Date().toISOString(),
+      method: payMethod,
+      status,
+      note: payNote,
+    };
+    const next = appendActivity(
+      {
+        ...patient,
+        assignedPackageId: pkg?.id || patient.assignedPackageId,
+        agreedFee: agreed,
+        payments: [rec, ...patient.payments],
+      },
+      'fizyoterapist',
+      `Ödeme kaydı eklendi: ${pkgName} (${paid.toLocaleString('tr-TR')} / ${agreed.toLocaleString('tr-TR')} TL)`
+    );
+    await onUpdatePatient(next);
+    setPayNote('');
+    setCustomPkgName('');
+  };
+
+  const handleEditPayment = (pay: PaymentRecord) => {
+    setEditingPaymentId(pay.id);
+    if (pay.packageId && packages.some((p) => p.id === pay.packageId)) {
+      setPayPkgId(pay.packageId);
+      setCustomPkgName('');
+    } else {
+      setPayPkgId('custom');
+      setCustomPkgName(pay.packageName);
+    }
+    setPayAgreed(String(pay.agreedAmount));
+    setPayPaid(String(pay.paidAmount));
+    setPayMethod(pay.method);
+    setPayNote(pay.note || '');
+  };
+
+  const handleDeletePayment = async (paymentId: string) => {
+    if (!confirm('Bu ödeme kaydını silmek istediğinize emin misiniz?')) return;
+    const next = appendActivity(
+      { ...patient, payments: patient.payments.filter((p) => p.id !== paymentId) },
+      'fizyoterapist',
+      'Bir ödeme kaydı silindi'
+    );
+    await onUpdatePatient(next);
+    if (editingPaymentId === paymentId) setEditingPaymentId(null);
+  };
+
+  const handleMarkPaymentFull = async (pay: PaymentRecord) => {
+    const nextPayments = patient.payments.map((p) =>
+      p.id === pay.id ? { ...p, paidAmount: p.agreedAmount, status: 'odendi' as const } : p
+    );
+    const next = appendActivity(
+      { ...patient, payments: nextPayments },
+      'fizyoterapist',
+      `${pay.packageName} ödemesi eksiksiz tamamlandı işaretlendi`
+    );
+    await onUpdatePatient(next);
+  };
+
+  const handleRunAi = async () => {
+    setAiLoading(true);
+    const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
+    setAiResult(res);
+    if (res.patientFacingReport) {
+      setReportDraft(res.patientFacingReport);
+    }
+    setAiLoading(false);
+  };
+
+  const handleSaveClinicianReport = async () => {
+    const next = appendActivity(
+      { ...patient, clinicianReport: reportDraft },
+      'fizyoterapist',
+      'Danışana özel klinik değerlendirme raporu kaydedildi'
+    );
+    await onUpdatePatient(next);
+    setReportSavedToast('Değerlendirme raporu kaydedildi — artık PDF çıktılarında ve Danışan Portalında Fzt. Hilal Kaleli imzasıyla görünür!');
+    setTimeout(() => setReportSavedToast(''), 4000);
+  };
+
+  const handleUploadMedicalImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files?.length || !patient.anamnesis) return;
+    const added: UploadedImage[] = [];
+    for (const f of Array.from(files)) {
+      const dataUrl = await compressImageFile(f);
+      added.push({
+        id: generateId('img'),
+        name: f.name,
+        type: 'mr',
+        dataUrl,
+        uploadedAt: new Date().toISOString(),
+      });
+    }
+    const next = appendActivity(
+      {
+        ...patient,
+        anamnesis: {
+          ...patient.anamnesis,
+          imaging: {
+            ...patient.anamnesis.imaging,
+            images: [...patient.anamnesis.imaging.images, ...added],
+          },
+        },
+      },
+      'fizyoterapist',
+      `${added.length} adet MR/Röntgen görseli eklendi`
+    );
+    await onUpdatePatient(next);
+    e.target.value = '';
+  };
+
+  const portalLink = getShareLink('portal', patient.token);
+  const anamnezLink = getShareLink('anamnez', patient.token);
+  const takipLink = getShareLink('takip', patient.token);
+  const programLink = getShareLink('program', patient.token);
+
+  const chartData = patient.followUps.map((f, i) => ({
+    name: `${i + 1}. ${f.type === 'aylik' ? 'Ay' : 'Hft'}`,
+    Agri: f.vasPainCurrent,
+    Uyum: f.adherencePercent,
+  }));
+
+  const pickerMatches = exercises
+    .filter((ex) => {
+      const hasMedia = Boolean(ex.videoUrl || (ex.photoFrames && ex.photoFrames.length > 0) || ex.gifUrl);
+      if (!hasMedia) return false;
+      if (pickerDomain !== 'all' && ex.domain !== pickerDomain) return false;
+      const q = exSearch.trim().toLowerCase();
+      if (!q) return pickerDomain === 'all' ? ex.domain !== 'fitness' : true;
+      return (
+        ex.name.toLowerCase().includes(q) ||
+        (ex.englishName || '').toLowerCase().includes(q) ||
+        ex.region.toLowerCase().includes(q) ||
+        ex.muscle.toLowerCase().includes(q) ||
+        ex.equipment.toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 18);
+
+  const daysUntouched = daysSince(patient.lastClinicianTouchAt);
+  const totalAgreed = patient.payments.reduce((s, p) => s + p.agreedAmount, 0);
+  const totalPaid = patient.payments.reduce((s, p) => s + p.paidAmount, 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#3B665B] hover:text-[#25423B] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" /> Tüm Danışanlara Dön
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => onOpenReport(patient.anamnesis ? 'anamnez_dolu' : 'anamnez_bos', patient)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#DDD6CC] hover:border-[#3B665B] text-xs font-semibold text-[#1E2422] cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5 text-[#3B665B]" /> Anamnez PDF
+          </button>
+          {activeProgram && (
+            <button
+              onClick={() => onOpenReport('egzersiz_programi', patient, activeProgram)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" /> Egzersiz Reçetesi PDF
+            </button>
+          )}
+          <button
+            onClick={() => onOpenReport('aylik_rapor', patient)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#DDD6CC] hover:border-[#3B665B] text-xs font-semibold text-[#1E2422] cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#3B665B]" /> Gelişim Raporu PDF
+          </button>
+        </div>
+      </div>
+
+      {/* Patient Hero Header */}
+      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-editorial text-3xl font-bold text-[#1E2422]">{patient.fullName}</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EBF2EF] text-[#25423B] uppercase">
+              {patient.status}
+            </span>
+            {daysUntouched >= 7 && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FCECE9] text-[#9E3223]">
+                {daysUntouched} gündür temas yok
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#5C6763]">
+            <span>Tel: <strong className="text-[#1E2422]">{patient.phone || '—'}</strong></span>
+            <span>Danışan Son Giriş/Form: <strong className="text-[#3B665B]">{formatRelativeTr(patient.lastPatientActivityAt)}</strong></span>
+            <span>Son İlgilenme (Siz): <strong className="text-[#1E2422]">{formatRelativeTr(patient.lastClinicianTouchAt)}</strong></span>
+          </div>
+        </div>
+
+        <button
+          onClick={handleTouchToday}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#EBF2EF] hover:bg-[#3B665B] text-[#25423B] hover:text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+        >
+          <CheckCircle2 className="w-4 h-4" /> Bugün İlgilendim Olarak İşaretle
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {[
+          { id: 'ozet', label: 'Özet & Linkler', icon: MessageCircle },
+          { id: 'anamnez', label: 'Anamnez & MR', icon: ClipboardList },
+          { id: 'program', label: `Egzersiz Programı (${activeProgram?.exercises.length || 0})`, icon: Dumbbell },
+          { id: 'takip', label: `Takip & Grafik (${patient.followUps.length})`, icon: Activity },
+          { id: 'ai', label: 'AI Klinik Asistan', icon: Brain },
+          { id: 'odeme', label: 'Paket & Ödeme', icon: Wallet },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as TabId)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#3B665B] text-white border-[#3B665B] shadow-sm'
+                  : 'bg-white text-[#4A5551] border-[#E5E0D8] hover:border-[#3B665B]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ================= TAB 1: ÖZET & LİNKLER ================= */}
+      {tab === 'ozet' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-5">
+            {/* Shareable Links */}
+            <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+              <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                Danışana Özel Online Bağlantılar &amp; WhatsApp Gönderimi
+              </h2>
+              <p className="text-xs text-[#5C6763]">
+                Her bağlantı sadece <strong>{patient.fullName}</strong> dosyasına bağlıdır. Danışan doldurduğunda veriler doğrudan bu profile düşer.
+              </p>
+
+              {[
+                {
+                  key: 'portal',
+                  title: '★ TEK LİNK — Danışan Hepsi-Bir-Arada Portalı (Önerilen)',
+                  url: portalLink,
+                  waMsg: `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel fizyoterapi portalınızı hazırladım. Bu tek link üzerinden anamnez & MR formunuzu doldurabilir, egzersiz programınızı görebilir ve haftalık kontrollerinizi gönderebilirsiniz:\n${portalLink}`,
+                },
+                {
+                  key: 'anamnez',
+                  title: '1. Doğrudan Anamnez & MR Formu Linki',
+                  url: anamnezLink,
+                  waMsg: `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel fizyoterapi değerlendirmesi ve egzersiz programınızı hazırlayabilmem için lütfen aşağıdaki anamnez formunu doldurup varsa güncel MR/röntgen görüntülerinizi yükleyiniz:\n${anamnezLink}`,
+                },
+                {
+                  key: 'takip',
+                  title: '2. Haftalık / Aylık Kontrol Formu Linki',
+                  url: takipLink,
+                  waMsg: `Merhaba ${patient.fullName}, haftalık fizyoterapi kontrolünüz için güncel ağrı durumunuzu ve geri bildiriminizi aşağıdaki linkten paylaşabilirsiniz:\n${takipLink}`,
+                },
+                {
+                  key: 'program',
+                  title: '3. Animasyonlu Egzersiz Programı Linki',
+                  url: programLink,
+                  waMsg: `Merhaba ${patient.fullName}, size özel hazırladığım animasyonlu egzersiz programınıza aşağıdaki bağlantıdan her zaman ulaşabilirsiniz:\n${programLink}`,
+                },
+              ].map((item) => (
+                <div key={item.key} className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-[#25423B]">{item.title}</div>
+                  <div className="text-[11px] text-[#5C6763] bg-white px-3 py-2 rounded-xl border border-[#EAE5DC] truncate font-mono">
+                    {item.url}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={buildWhatsAppUrl(patient.phone, item.waMsg)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp’tan Gönder
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => copyText(item.key, item.url)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#DDD6CC] text-xs font-semibold text-[#1E2422] cursor-pointer"
+                    >
+                      {copiedKey === item.key ? <Check className="w-3.5 h-3.5 text-[#3B665B]" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedKey === item.key ? 'Kopyalandı' : 'Linki Kopyala'}
+                    </button>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EBF2EF] text-[#25423B] text-xs font-semibold"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Aç / Doldur
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Clinician Quick Note */}
+            <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm">
+              <h2 className="font-editorial text-xl font-bold text-[#1E2422]">Fizyoterapist Klinik Özeti / Hızlı Not</h2>
+              <textarea
+                rows={3}
+                value={quickNote}
+                onChange={(e) => setQuickNote(e.target.value)}
+                placeholder="Bu danışanla ilgili önemli klinik notlarınız, bir sonraki hafta hedefi..."
+                className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
+              <div className="flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (confirm(`${patient.fullName} dosyasını kalıcı olarak silmek istiyor musunuz?`)) {
+                      await onDeletePatient(patient.id);
+                    }
+                  }}
+                  className="text-xs text-[#9E3223] hover:underline cursor-pointer"
+                >
+                  Danışan Dosyasını Sil
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTouchToday}
+                  className="px-5 py-2.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                >
+                  Notu Kaydet
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Activity Timeline */}
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm h-fit">
+            <div className="flex items-center gap-2 text-[#3B665B]">
+              <Clock className="w-5 h-5" />
+              <h2 className="font-editorial text-xl font-bold text-[#1E2422]">İlgilenme &amp; Aktivite Geçmişi</h2>
+            </div>
+            <div className="space-y-3">
+              {patient.activities.map((act) => (
+                <div key={act.id} className="border-l-2 border-[#3B665B]/40 pl-3.5 py-0.5 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span
+                      className={`font-bold uppercase ${
+                        act.actor === 'danisan' ? 'text-[#C97B4B]' : 'text-[#3B665B]'
+                      }`}
+                    >
+                      {act.actor === 'danisan' ? 'Danışan' : 'Fzt. Hilal'}
+                    </span>
+                    <span className="text-[#6C7773]">{formatRelativeTr(act.timestamp)}</span>
+                  </div>
+                  <div className="text-xs font-semibold text-[#1E2422]">{act.action}</div>
+                  {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 2: ANAMNEZ & MR ================= */}
+      {tab === 'anamnez' && (
+        <div className="space-y-5">
+          {!patient.anamnesis ? (
+            <div className="bg-white rounded-3xl border border-[#E5E0D8] p-10 text-center space-y-3">
+              <h2 className="font-editorial text-2xl font-bold">Henüz Anamnez Doldurulmadı</h2>
+              <p className="text-sm text-[#5C6763]">
+                Danışana "Özet &amp; Linkler" sekmesinden WhatsApp linkini gönderebilir veya linki açıp görüşmede birlikte doldurabilirsiniz.
+              </p>
+              <a
+                href={anamnezLink}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#3B665B] text-white text-xs font-bold"
+              >
+                <ExternalLink className="w-4 h-4" /> Anamnez Formunu Şimdi Aç
+              </a>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 space-y-5">
+                {/* Doctor Restrictions Alert */}
+                {patient.anamnesis.doctorRestrictions && (
+                  <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-4 flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-[#C94A38] shrink-0 mt-0.5" />
+                    <div className="text-xs text-[#7D2418]">
+                      <strong className="block text-sm mb-0.5">Doktorun Sakıncalı / Yasak Gördüğü Hareketler</strong>
+                      {patient.anamnesis.doctorRestrictions}
+                    </div>
+                  </div>
+                )}
+
+                {/* Clinical Overview Card */}
+                <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-editorial text-xl font-bold text-[#3B665B]">Klinik Anamnez Özeti</h2>
+                    <span className="text-xs text-[#5C6763]">
+                      Gönderim: {formatDateTr(patient.anamnesis.submittedAt)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#FAF8F5] p-4 rounded-2xl text-xs">
+                    <div><span className="text-[#5C6763] block">Boy / Kilo</span><strong>{patient.anamnesis.heightCm} cm / {patient.anamnesis.weightKg} kg</strong></div>
+                    <div><span className="text-[#5C6763] block">BKİ</span><strong>{patient.anamnesis.bmi}</strong></div>
+                    <div><span className="text-[#5C6763] block">İstirahat VAS</span><strong>{patient.anamnesis.vasPainRest} / 10</strong></div>
+                    <div><span className="text-[#5C6763] block">Aktivite VAS</span><strong className="text-[#C94A38]">{patient.anamnesis.vasPainActivity} / 10</strong></div>
+                  </div>
+                  <div className="space-y-2 text-sm">
+                    <p><strong>Ana Şikayet:</strong> {patient.anamnesis.chiefComplaint}</p>
+                    <p><strong>Doktor Tanısı:</strong> {patient.anamnesis.doctorDiagnosis || '—'}</p>
+                    <p><strong>Ameliyat Durumu:</strong> {patient.anamnesis.surgeryRecommended} {patient.anamnesis.surgeryDetails ? `— ${patient.anamnesis.surgeryDetails}` : ''}</p>
+                    <p><strong>Tıbbi Geçmiş / İlaçlar:</strong> {patient.anamnesis.chronicDiseases.join(', ') || 'Kronik yok'} • {patient.anamnesis.medications || 'İlaç yok'}</p>
+                    <p><strong>Aile Öyküsü:</strong> {patient.anamnesis.familyHistory || '—'}</p>
+                    {patient.anamnesis.additionalNotes && (
+                      <div className="bg-[#F3F7F5] p-3.5 rounded-2xl text-xs border border-[#DDE7E2]">
+                        <strong className="text-[#3B665B] block mb-0.5">Danışanın Ek Notu:</strong>
+                        {patient.anamnesis.additionalNotes}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* MR / X-Ray & Images */}
+                <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-editorial text-xl font-bold text-[#3B665B]">MR / Röntgen &amp; Görseller</h2>
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EBF2EF] text-[#25423B] text-xs font-bold cursor-pointer">
+                      <ImagePlus className="w-4 h-4" /> Görsel Ekle
+                      <input type="file" accept="image/*" multiple onChange={handleUploadMedicalImage} className="hidden" />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="bg-[#F3F7F5] p-4 rounded-2xl border border-[#DDE7E2]">
+                      <div className="font-bold text-[#25423B]">MR: {patient.anamnesis.imaging.hasMR ? 'MEVCUT' : 'YOK'}</div>
+                      <div>Çekim Zamanı: <strong>{patient.anamnesis.imaging.mrRecency}</strong> ({patient.anamnesis.imaging.mrDate || 'Tarih yok'})</div>
+                      <div className="mt-1 text-[#4A5551]">{patient.anamnesis.imaging.mrSummary || 'Özet girilmedi'}</div>
+                    </div>
+                    <div className="bg-[#FAF8F5] p-4 rounded-2xl border border-[#E5E0D8]">
+                      <div className="font-bold text-[#1E2422]">Röntgen: {patient.anamnesis.imaging.hasXray ? 'MEVCUT' : 'YOK'}</div>
+                      <div>Çekim Zamanı: <strong>{patient.anamnesis.imaging.xrayRecency}</strong> ({patient.anamnesis.imaging.xrayDate || 'Tarih yok'})</div>
+                      <div className="mt-1 text-[#4A5551]">{patient.anamnesis.imaging.xraySummary || 'Özet girilmedi'}</div>
+                    </div>
+                  </div>
+                  {patient.anamnesis.imaging.images.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {patient.anamnesis.imaging.images.map((img) => (
+                        <img
+                          key={img.id}
+                          src={img.dataUrl}
+                          alt={img.name}
+                          onClick={() => setLightboxImg(img.dataUrl)}
+                          className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Body Map */}
+              <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm h-fit">
+                <h3 className="font-editorial text-lg font-bold text-[#1E2422]">Ağrı Haritası</h3>
+                <BodyMap selected={patient.anamnesis.painAreas} readOnly />
+              </div>
+              {/* Editable Patient-Facing Professional Report (Zero AI Traces) */}
+              <div className="bg-[#FAF8F5] border-2 border-[#3B665B]/30 rounded-3xl p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase text-[#3B665B]">
+                      Danışana Gönderilecek Profesyonel Değerlendirme Metni (PDF &amp; Portal)
+                    </div>
+                    <p className="text-[11px] text-[#5C6763]">
+                      Tamamen Fzt. Hilal Kaleli’nin kendi üslubuyla yazılır, hiçbir yapay zeka ibaresi içermez. Dilediğiniz gibi düzenleyip kaydedebilirsiniz.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveClinicianReport}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" /> Raporu Kaydet (PDF’e Ekle)
+                  </button>
+                </div>
+                <textarea
+                  rows={8}
+                  value={reportDraft}
+                  onChange={(e) => setReportDraft(e.target.value)}
+                  className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-white text-sm leading-relaxed text-[#1E2422]"
+                />
+                {reportSavedToast && (
+                  <div className="text-xs font-bold text-[#2E7D5B]">✓ {reportSavedToast}</div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= TAB 3: EGZERSİZ PROGRAMI (REÇETE STÜDYOSU) ================= */}
+      {tab === 'program' && (
+        <div className="space-y-5">
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                  Kişiye Özel Egzersiz Reçetesi Stüdyosu
+                </h2>
+                <p className="text-xs text-[#5C6763]">
+                  Hazır klinik protokol yükleyin veya 2.200+ gerçek animasyonlu hareketten seçip set, tempo, RPE ve gün bazında reçete oluşturun.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTemplates((s) => !s);
+                    setShowPicker(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#EBF2EF] hover:bg-[#DCE9E3] text-[#25423B] text-xs font-bold cursor-pointer"
+                >
+                  <Layers className="w-4 h-4" /> Hazır Klinik Şablonlar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPicker((s) => !s);
+                    setShowTemplates(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Katalogdan Egzersiz Seç
+                </button>
+              </div>
+            </div>
+
+            {/* One-Click Clinical Templates Drawer */}
+            {showTemplates && (
+              <div className="bg-[#FAF8F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-3">
+                <div className="text-xs font-bold text-[#25423B]">
+                  Fzt. Hilal Kaleli Hazır Klinik Protokolleri (Tek tıkla tüm reçeteyi yükler, ardından düzenleyebilirsiniz)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {CLINICAL_TEMPLATES.map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="bg-white border border-[#E5E0D8] hover:border-[#3B665B] rounded-2xl p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <span className="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B]">
+                          {tpl.badge} • {tpl.items.length} Hareket
+                        </span>
+                        <div className="font-bold text-sm text-[#1E2422]">{tpl.title}</div>
+                        <div className="text-[11px] text-[#5C6763]">{tpl.phase}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => applyClinicalTemplate(tpl)}
+                        className="w-full py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Protokolü Yükle
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeProgram && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <input
+                  value={activeProgram.title}
+                  onChange={(e) => saveActiveProgram({ ...activeProgram, title: e.target.value })}
+                  placeholder="Program Başlığı"
+                  className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+                />
+                <input
+                  value={activeProgram.phase}
+                  onChange={(e) => saveActiveProgram({ ...activeProgram, phase: e.target.value })}
+                  placeholder="Faz (Örn. Faz 1 — Mobilite)"
+                  className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+                <textarea
+                  rows={2}
+                  value={activeProgram.generalNotes}
+                  onChange={(e) => saveActiveProgram({ ...activeProgram, generalNotes: e.target.value })}
+                  placeholder="Genel program notları..."
+                  className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={activeProgram.warnings}
+                  onChange={(e) => saveActiveProgram({ ...activeProgram, warnings: e.target.value })}
+                  placeholder="Önemli uyarılar & kısıtlar..."
+                  className="px-3.5 py-2 rounded-xl border border-[#F2CFC9] bg-[#FDF8F7] text-xs"
+                />
+              </div>
+            )}
+
+            {/* Visual Animated Inline Exercise Picker */}
+            {showPicker && (
+              <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-[#5C6763] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={exSearch}
+                      onChange={(e) => setExSearch(e.target.value)}
+                      placeholder="2.200+ gerçek animasyonlu fizyoterapi & fitness hareketi ara..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { id: 'all', label: 'Klinik' },
+                      { id: 'fizyoterapi', label: 'Fizyo' },
+                      { id: 'postur', label: 'Postür' },
+                      { id: 'hamilelik', label: 'Hamilelik' },
+                      { id: 'fitness', label: 'Fitness' },
+                    ].map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setPickerDomain(d.id as typeof pickerDomain)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                          pickerDomain === d.id
+                            ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                            : 'bg-white text-[#4A5551] border-[#CBD8D3]'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto pr-1">
+                  {pickerMatches.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="bg-white border border-[#DDE7E2] hover:border-[#3B665B] rounded-2xl p-3 flex flex-col justify-between gap-2.5"
+                    >
+                      <ExerciseVisual
+                        gifUrl={ex.gifUrl}
+                        thumbUrl={ex.thumbUrl}
+                        photoFrames={ex.photoFrames}
+                        name={ex.name}
+                        className="w-full h-32"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-[#1E2422] line-clamp-2">{ex.name}</div>
+                        <div className="text-[11px] text-[#5C6763] truncate">
+                          {ex.region} • {ex.equipment}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => addExerciseToProgram(ex)}
+                        className="w-full py-1.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Programa Ekle
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Exercise Rows */}
+          <div className="space-y-3">
+            {(activeProgram?.exercises || []).map((row, idx) => (
+              <div
+                key={row.id}
+                className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-start"
+              >
+                <ExerciseVisual
+                  videoUrl={row.videoUrl}
+                  gifUrl={row.gifUrl}
+                  photoFrames={row.photoFrames}
+                  svgAnimationType={row.svgAnimationType}
+                  name={row.exerciseName}
+                  className="w-full h-48"
+                />
+                <div className="md:col-span-3 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold text-[#3B665B]">#{idx + 1} • {row.region}</span>
+                        <select
+                          value={row.block || 'ana'}
+                          onChange={(e) =>
+                            updateProgramRow(row.id, { block: e.target.value as ProgramExercise['block'] })
+                          }
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#EBF2EF] text-[#25423B] border border-[#CBD8D3]"
+                        >
+                          <option value="isinma">Isınma &amp; Mobilite</option>
+                          <option value="ana">Ana Kuvvetlendirme</option>
+                          <option value="soguma">Soğuma &amp; Esneme</option>
+                        </select>
+                      </div>
+                      <h3 className="font-bold text-base text-[#1E2422]">{row.exerciseName}</h3>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveProgramRow(idx, -1)}
+                        className="p-1.5 text-[#4A5551] hover:bg-[#F3F0EA] rounded-lg cursor-pointer"
+                        title="Yukarı Taşı"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveProgramRow(idx, 1)}
+                        className="p-1.5 text-[#4A5551] hover:bg-[#F3F0EA] rounded-lg cursor-pointer"
+                        title="Aşağı Taşı"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeProgramRow(row.id)}
+                        className="p-1.5 text-[#9E3223] hover:bg-[#FDF4F2] rounded-lg cursor-pointer"
+                        title="Sil"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Detailed Clinical Dosage Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Set</label>
+                      <input
+                        value={row.sets}
+                        onChange={(e) => updateProgramRow(row.id, { sets: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Tekrar</label>
+                      <input
+                        value={row.reps}
+                        onChange={(e) => updateProgramRow(row.id, { reps: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Tutma</label>
+                      <input
+                        value={row.holdSeconds || ''}
+                        onChange={(e) => updateProgramRow(row.id, { holdSeconds: e.target.value })}
+                        placeholder="3 sn"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Dinlenme</label>
+                      <input
+                        value={row.restSeconds || ''}
+                        onChange={(e) => updateProgramRow(row.id, { restSeconds: e.target.value })}
+                        placeholder="45 sn"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Tempo</label>
+                      <input
+                        value={row.tempo || ''}
+                        onChange={(e) => updateProgramRow(row.id, { tempo: e.target.value })}
+                        placeholder="2-2-3"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Zorluk (RPE)</label>
+                      <input
+                        value={row.rpe || ''}
+                        onChange={(e) => updateProgramRow(row.id, { rpe: e.target.value })}
+                        placeholder="RPE 6/10"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Days of Week Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-[#5C6763] mr-1">Günler:</span>
+                    {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((day) => {
+                      const days = row.daysOfWeek || [];
+                      const active = days.includes(day);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => {
+                            const nextDays = active ? days.filter((d) => d !== day) : [...days, day];
+                            updateProgramRow(row.id, {
+                              daysOfWeek: nextDays,
+                              frequency:
+                                nextDays.length === 7
+                                  ? 'Her gün'
+                                  : `Haftada ${nextDays.length} gün`,
+                            });
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                              : 'bg-[#FAF8F5] text-[#6C7773] border-[#DDD6CC]'
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      value={row.videoUrl || ''}
+                      onChange={(e) => updateProgramRow(row.id, { videoUrl: e.target.value })}
+                      placeholder="Video Linki (YouTube / Shorts / MP4 — isteğe bağlı)"
+                      className="w-full px-3 py-1.5 rounded-xl border border-[#CBD8D3] bg-[#F3F7F5] text-xs"
+                    />
+                    <input
+                      value={row.cautions || ''}
+                      onChange={(e) => updateProgramRow(row.id, { cautions: e.target.value })}
+                      placeholder="⚠️ Dikkat Edilmesi Gerekenler (danışana kırmızı kutuda görünür)"
+                      className="w-full px-3 py-1.5 rounded-xl border border-[#F2CFC9] bg-[#FDF8F7] text-xs text-[#7D2418]"
+                    />
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={row.customNote}
+                    onChange={(e) => updateProgramRow(row.id, { customNote: e.target.value })}
+                    placeholder="Danışana özel yapılış, nefes ve dikkat notu..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 4: TAKİP & GRAFİK ================= */}
+      {tab === 'takip' && (
+        <div className="space-y-6">
+          {chartData.length > 0 && (
+            <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 shadow-sm">
+              <h2 className="font-editorial text-xl font-bold text-[#1E2422] mb-4">
+                Ağrı Skoru (VAS) &amp; Programa Uyum (%) Gelişimi
+              </h2>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EAE5DC" />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis yAxisId="left" domain={[0, 10]} tick={{ fontSize: 12 }} />
+                    <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 12 }} />
+                    <Tooltip />
+                    <Line yAxisId="left" type="monotone" dataKey="Agri" name="Ağrı (0-10)" stroke="#C94A38" strokeWidth={3} />
+                    <Line yAxisId="right" type="monotone" dataKey="Uyum" name="Uyum (%)" stroke="#3B665B" strokeWidth={3} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Add Clinician Evaluation */}
+          <form onSubmit={handleAddClinicianFollowUp} className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+            <h3 className="font-editorial text-xl font-bold text-[#3B665B]">Yeni Haftalık / Aylık Değerlendirme Ekle</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <select
+                value={fuType}
+                onChange={(e) => setFuType(e.target.value as 'haftalik' | 'aylik')}
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              >
+                <option value="haftalik">Haftalık Kontrol</option>
+                <option value="aylik">Aylık Değerlendirme</option>
+              </select>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                value={fuVas}
+                onChange={(e) => setFuVas(Number(e.target.value))}
+                placeholder="Ağrı (0-10)"
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={fuAdherence}
+                onChange={(e) => setFuAdherence(Number(e.target.value))}
+                placeholder="Uyum %"
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
+              <input
+                type="number"
+                step="0.1"
+                value={fuWeight}
+                onChange={(e) => setFuWeight(e.target.value)}
+                placeholder="Kilo (kg - opsiyonel)"
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
+            </div>
+            <textarea
+              rows={2}
+              value={fuEval}
+              onChange={(e) => setFuEval(e.target.value)}
+              placeholder="Fizyoterapist değerlendirme ve ilerleme notu..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3B665B] cursor-pointer">
+                <ImagePlus className="w-4 h-4" /> Postür / Gelişim Fotoğrafı Ekle ({fuPhotos.length})
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={async (e) => {
+                    const files = e.target.files;
+                    if (!files?.length) return;
+                    const added: UploadedImage[] = [];
+                    for (const f of Array.from(files)) {
+                      added.push({
+                        id: generateId('img'),
+                        name: f.name,
+                        type: 'postur',
+                        dataUrl: await compressImageFile(f),
+                        uploadedAt: new Date().toISOString(),
+                      });
+                    }
+                    setFuPhotos((p) => [...p, ...added]);
+                  }}
+                />
+              </label>
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer">
+                Değerlendirmeyi Kaydet
+              </button>
+            </div>
+          </form>
+
+          {/* History */}
+          <div className="space-y-3">
+            {[...patient.followUps].reverse().map((fu) => (
+              <div key={fu.id} className="bg-white rounded-3xl border border-[#E5E0D8] p-5 space-y-2 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#3B665B]">
+                    {formatDateTr(fu.date)} • {fu.type === 'aylik' ? 'Aylık Değerlendirme' : 'Haftalık Kontrol'}
+                  </span>
+                  <div className="flex gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCECE9] text-[#9E3223] font-bold">
+                      VAS: {fu.vasPainCurrent}/10
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#25423B] font-bold">
+                      Uyum: %{fu.adherencePercent}
+                    </span>
+                  </div>
+                </div>
+                {fu.patientFeedback && <p className="text-xs text-[#1E2422]"><strong>Danışan:</strong> {fu.patientFeedback}</p>}
+                {fu.difficultExercises && <p className="text-xs text-[#8A4F2B]"><strong>Zorlayan:</strong> {fu.difficultExercises}</p>}
+                {fu.clinicianEvaluation && <p className="text-xs text-[#3B665B]"><strong>Fzt. Hilal:</strong> {fu.clinicianEvaluation}</p>}
+                {fu.photos.length > 0 && (
+                  <div className="flex gap-2 pt-1">
+                    {fu.photos.map((ph) => (
+                      <img
+                        key={ph.id}
+                        src={ph.dataUrl}
+                        alt={ph.name}
+                        onClick={() => setLightboxImg(ph.dataUrl)}
+                        className="w-20 h-20 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 5: AI KLİNİK ASİSTAN ================= */}
+      {tab === 'ai' && (
+        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422] flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#3B665B]" /> Klinik Karar Destek &amp; AI Reçete Taslak Motoru
+              </h2>
+              <p className="text-xs text-[#5C6763] mt-1">
+                {settings.geminiApiKey
+                  ? 'Google Gemini 2.5 Flash API aktif — anamnez, MR, BKİ ve kısıtlar yapay zeka ile analiz edilip fazlı reçete oluşturulur.'
+                  : 'Yerel klinik karar motoru aktif — Ayarlar’dan ücretsiz Google AI Studio Gemini API anahtarı girdiğinizde derin yapay zeka analizi açılır.'}
+              </p>
+            </div>
+            <button
+              onClick={handleRunAi}
+              disabled={aiLoading}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Brain className="w-4 h-4" />
+              {aiLoading ? 'Klinik Analiz Hazırlanıyor...' : 'Anamnezi Analiz Et & Fazlı Reçete Üret'}
+            </button>
+          </div>
+
+          {aiResult && (
+            <div className="space-y-5 pt-2">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase text-[#3B665B]">
+                    Klinik Sentez ({aiResult.source === 'gemini' ? 'Gemini 2.5 Flash AI' : 'Klinik Kural Motoru'})
+                  </div>
+                  <p className="text-sm text-[#1E2422] leading-relaxed">{aiResult.summary}</p>
+                </div>
+                <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase text-[#5C6763]">
+                    Biyomekanik &amp; Yaşam Tarzı Değerlendirmesi
+                  </div>
+                  <p className="text-sm text-[#384742] leading-relaxed">{aiResult.biomechanicalInsight}</p>
+                </div>
+              </div>
+
+              {/* Risk & Contraindications */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {aiResult.riskAlerts.length > 0 && (
+                  <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-4 space-y-1.5">
+                    <div className="text-xs font-bold text-[#9E3223]">Kırmızı Bayraklar &amp; Hekim Uyarıları</div>
+                    <ul className="list-disc list-inside text-xs text-[#7D2418] space-y-1">
+                      {aiResult.riskAlerts.map((a, i) => <li key={i}>{a}</li>)}
+                    </ul>
+                  </div>
+                )}
+                <div className="bg-[#FDF8F4] border border-[#EEDACA] rounded-2xl p-4 space-y-1.5">
+                  <div className="text-xs font-bold text-[#8A4F2B]">Kesinlikle Kaçınılması Gereken Hareketler</div>
+                  <ul className="list-disc list-inside text-xs text-[#6E4429] space-y-1">
+                    {aiResult.contraindicatedMovements.map((c, i) => <li key={i}>{c}</li>)}
+                  </ul>
+                </div>
+              </div>
+
+              {/* 4-Week Phased Plan */}
+              <div className="bg-white border border-[#DDE7E2] rounded-2xl p-4 space-y-2.5">
+                <div className="text-xs font-bold uppercase text-[#3B665B]">4 Haftalık Fazlı Rehabilitasyon Planı</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="bg-[#F3F7F5] p-3 rounded-xl">
+                    <strong className="block text-[#25423B] mb-1">Faz 1 (Hafta 1–2)</strong>
+                    {aiResult.phasedPlan.phase1}
+                  </div>
+                  <div className="bg-[#F3F7F5] p-3 rounded-xl">
+                    <strong className="block text-[#25423B] mb-1">Faz 2 (Hafta 3–4)</strong>
+                    {aiResult.phasedPlan.phase2}
+                  </div>
+                  <div className="bg-[#FAF8F5] p-3 rounded-xl border border-[#E5E0D8]">
+                    <strong className="block text-[#1E2422] mb-1">İlerleme (Progresyon) Kriteri</strong>
+                    {aiResult.phasedPlan.progressionCriteria}
+                  </div>
+                </div>
+              </div>
+
+              {/* Auto-Prescription Draft */}
+              {aiResult.suggestedPrescription.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold uppercase text-[#3B665B]">
+                      Önerilen Kişiye Özel Reçete Taslağı ({aiResult.suggestedPrescription.length} Hareket)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => applyAiPrescription(aiResult.suggestedPrescription)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer shadow-sm"
+                    >
+                      <Plus className="w-4 h-4" /> Tüm Önerilen Reçeteyi Tek Tıkla Programa Aktar
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {aiResult.suggestedPrescription.map((item, idx) => {
+                      const ex = exercises.find((e) => e.id === item.exerciseId);
+                      if (!ex) return null;
+                      return (
+                        <div
+                          key={`${item.exerciseId}_${idx}`}
+                          className="border border-[#E5E0D8] rounded-2xl p-3.5 flex gap-3 bg-[#FAF8F5] items-center"
+                        >
+                          <ExerciseVisual
+                            gifUrl={ex.gifUrl}
+                            photoFrames={ex.photoFrames}
+                            name={ex.name}
+                            className="w-24 h-24 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="text-xs font-bold text-[#1E2422] line-clamp-1">{ex.name}</div>
+                            <div className="text-[11px] font-semibold text-[#3B665B]">
+                              {item.sets} Set × {item.reps} • {item.tempo} • {item.rpe}
+                            </div>
+                            {item.selectionReason && (
+                              <div className="text-[11px] text-[#8A4F2B] font-medium">
+                                Neden seçildi: {item.selectionReason}
+                              </div>
+                            )}
+                            <div className="text-[11px] text-[#5C6763] line-clamp-2">{item.customNote}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addExerciseToProgram(ex, item)}
+                            className="px-3 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold shrink-0 cursor-pointer"
+                          >
+                            + Ekle
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {/* Editable Patient-Facing Professional Report (Zero AI Traces) */}
+              <div className="bg-[#FAF8F5] border-2 border-[#3B665B]/30 rounded-3xl p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase text-[#3B665B]">
+                      Danışana Gönderilecek Profesyonel Değerlendirme Metni (PDF &amp; Portal)
+                    </div>
+                    <p className="text-[11px] text-[#5C6763]">
+                      Tamamen Fzt. Hilal Kaleli’nin kendi üslubuyla yazılır, hiçbir yapay zeka ibaresi içermez. Dilediğiniz gibi düzenleyip kaydedebilirsiniz.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveClinicianReport}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" /> Raporu Kaydet (PDF’e Ekle)
+                  </button>
+                </div>
+                <textarea
+                  rows={8}
+                  value={reportDraft}
+                  onChange={(e) => setReportDraft(e.target.value)}
+                  className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-white text-sm leading-relaxed text-[#1E2422]"
+                />
+                {reportSavedToast && (
+                  <div className="text-xs font-bold text-[#2E7D5B]">✓ {reportSavedToast}</div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= TAB 6: PAKET & ÖDEME ================= */}
+      {tab === 'odeme' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-2xl border border-[#E5E0D8] p-4">
+              <div className="text-xs text-[#5C6763]">Anlaşılan Toplam</div>
+              <div className="font-editorial text-2xl font-bold">{totalAgreed.toLocaleString('tr-TR')} TL</div>
+            </div>
+            <div className="bg-[#F3F7F5] rounded-2xl border border-[#DDE7E2] p-4">
+              <div className="text-xs text-[#3B665B]">Alınan Ödeme</div>
+              <div className="font-editorial text-2xl font-bold text-[#25423B]">{totalPaid.toLocaleString('tr-TR')} TL</div>
+            </div>
+            <div className="bg-[#FDF8F4] rounded-2xl border border-[#EEDACA] p-4">
+              <div className="text-xs text-[#8A4F2B]">Kalan Bakiye</div>
+              <div className="font-editorial text-2xl font-bold text-[#8A4F2B]">
+                {Math.max(0, totalAgreed - totalPaid).toLocaleString('tr-TR')} TL
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddOrUpdatePayment} className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="font-editorial text-xl font-bold text-[#3B665B]">
+                {editingPaymentId ? 'Ödeme Kaydını Düzenle' : 'Yeni Paket / Ödeme Kaydı Ekle'}
+              </h3>
+              {editingPaymentId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPaymentId(null);
+                    setPayNote('');
+                    setCustomPkgName('');
+                  }}
+                  className="text-xs font-semibold text-[#9E3223] cursor-pointer"
+                >
+                  Düzenlemeyi İptal Et
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <select
+                value={payPkgId}
+                onChange={(e) => {
+                  setPayPkgId(e.target.value);
+                  const found = packages.find((p) => p.id === e.target.value);
+                  if (found) setPayAgreed(String(found.price));
+                }}
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              >
+                <option value="custom">★ Kişiye Özel Paket Tanımla</option>
+                {packages.map((pkg) => (
+                  <option key={pkg.id} value={pkg.id}>
+                    {pkg.name} ({pkg.price.toLocaleString('tr-TR')} {pkg.currency})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                value={payAgreed}
+                onChange={(e) => setPayAgreed(e.target.value)}
+                placeholder="Söylenen Ücret (TL)"
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+              />
+              <input
+                type="number"
+                value={payPaid}
+                onChange={(e) => setPayPaid(e.target.value)}
+                placeholder="Alınan Tutar (TL)"
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+              />
+              <select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value as PaymentRecord['method'])}
+                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              >
+                <option value="Havale / EFT">Havale / EFT</option>
+                <option value="IBAN">IBAN</option>
+                <option value="Nakit">Nakit</option>
+                <option value="Diğer">Diğer</option>
+              </select>
+            </div>
+            {payPkgId === 'custom' && (
+              <input
+                required
+                value={customPkgName}
+                onChange={(e) => setCustomPkgName(e.target.value)}
+                placeholder="Kişiye Özel Paket Adı (Örn. 6 Haftalık Özel Menisküs + Pilates)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#3B665B] bg-[#F3F7F5] text-sm font-medium"
+              />
+            )}
+            <div className="flex flex-wrap gap-3">
+              <input
+                value={payNote}
+                onChange={(e) => setPayNote(e.target.value)}
+                placeholder="Not (Örn. 1. taksit alındı, kalan ay ortası)"
+                className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
+              <button type="submit" className="px-5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer">
+                {editingPaymentId ? 'Değişiklikleri Kaydet' : 'Ödeme Kaydet'}
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2.5">
+            {patient.payments.map((pay) => {
+              const rem = Math.max(0, pay.agreedAmount - pay.paidAmount);
+              return (
+                <div key={pay.id} className="bg-white rounded-2xl border border-[#E5E0D8] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-bold text-sm text-[#1E2422]">{pay.packageName}</div>
+                    <div className="text-[#5C6763]">
+                      {formatDateTr(pay.paymentDate)} • {pay.method} {pay.note ? `• ${pay.note}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="text-right">
+                      <div className="font-bold text-sm text-[#3B665B]">
+                        {pay.paidAmount.toLocaleString('tr-TR')} / {pay.agreedAmount.toLocaleString('tr-TR')} {pay.currency}
+                      </div>
+                      <div className="text-[11px] text-[#8A4F2B] font-semibold">
+                        {rem > 0 ? `Kalan: ${rem.toLocaleString('tr-TR')} ${pay.currency}` : 'Tamamı Ödendi'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {rem > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkPaymentFull(pay)}
+                          className="px-2.5 py-1.5 rounded-xl bg-[#EBF2EF] hover:bg-[#3B665B] text-[#25423B] hover:text-white font-bold cursor-pointer"
+                          title="Kalan bakiyeyi ödendi olarak kapat"
+                        >
+                          ✓ Tamamla
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleEditPayment(pay)}
+                        className="p-1.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EBF2EF] text-[#3B665B] cursor-pointer"
+                        title="Düzenle"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePayment(pay.id)}
+                        className="p-1.5 rounded-xl hover:bg-[#FDF4F2] text-[#9E3223] cursor-pointer"
+                        title="Sil"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox */}
+      {lightboxImg && (
+        <div
+          onClick={() => setLightboxImg(null)}
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <img src={lightboxImg} alt="Büyütülmüş görsel" className="max-h-[90vh] max-w-[90vw] rounded-2xl shadow-2xl" />
+        </div>
+      )}
+    </div>
+  );
+};
