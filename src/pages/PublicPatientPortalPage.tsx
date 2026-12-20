@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
+  Bell,
+  Check,
   CheckCircle2,
   ClipboardList,
   Dumbbell,
@@ -52,6 +54,16 @@ export const PublicPatientPortalPage: React.FC = () => {
       setLoading(false);
     })();
   }, [token]);
+
+  const handleMarkNotificationsRead = async (notifId?: string) => {
+    if (!patient || !patient.patientNotifications?.length) return;
+    const nextNotifs = patient.patientNotifications.map((n) =>
+      !notifId || n.id === notifId ? { ...n, read: true } : n
+    );
+    const next = { ...patient, patientNotifications: nextNotifs };
+    setPatient(next);
+    await savePatient(next);
+  };
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +126,8 @@ export const PublicPatientPortalPage: React.FC = () => {
   const homeServices = isFemale
     ? packages.filter((p) => p.active && p.category === 'evde_terapi')
     : [];
+  const notifications = patient.patientNotifications || [];
+  const unreadNotifs = notifications.filter((n) => !n.read);
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-14">
@@ -133,6 +147,96 @@ export const PublicPatientPortalPage: React.FC = () => {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
+        {/* Kişiye Özel Fzt. Hilal Kaleli Bildirimleri */}
+        {notifications.length > 0 && (
+          <section
+            className={`rounded-3xl border p-5 space-y-3 shadow-sm ${
+              unreadNotifs.length > 0
+                ? 'bg-gradient-to-br from-[#FFF9EE] to-[#FFFFFF] border-[#E0B77C]'
+                : 'bg-white border-[#E5E0D8]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="relative w-9 h-9 rounded-2xl bg-[#2B5046] text-white flex items-center justify-center">
+                  <Bell className="w-4 h-4" />
+                  {unreadNotifs.length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
+                      {unreadNotifs.length}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <h2 className="font-bold text-sm text-[#1E2422]">
+                    {settings?.clinicianName || 'Fzt. Hilal Kaleli'}’den Size Özel Bildirimler
+                  </h2>
+                  <p className="text-[11px] text-[#5C6763]">
+                    {unreadNotifs.length > 0
+                      ? `${unreadNotifs.length} yeni güncellemeniz var`
+                      : 'Tüm bildirimler okundu'}
+                  </p>
+                </div>
+              </div>
+              {unreadNotifs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleMarkNotificationsRead()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              {notifications.slice(0, 5).map((n) => (
+                <div
+                  key={n.id}
+                  className={`rounded-2xl border p-3.5 space-y-2 ${
+                    n.read
+                      ? 'bg-[#FAF8F5] border-[#EAE4DA]'
+                      : 'bg-white border-[#E2C290] shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {!n.read && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
+                            YENİ
+                          </span>
+                        )}
+                        <span className="text-xs font-bold text-[#1E2422]">{n.title}</span>
+                      </div>
+                      <div className="text-[11px] text-[#6C7773] mt-0.5">
+                        {formatDateTr(n.createdAt)} • {n.summary}
+                      </div>
+                    </div>
+                    {!n.read && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNotificationsRead(n.id)}
+                        className="shrink-0 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                      >
+                        Okundu ✓
+                      </button>
+                    )}
+                  </div>
+                  {n.changes?.length > 0 && (
+                    <ul className="space-y-1 pl-1 text-xs text-[#2B3D37] border-t border-[#F0EAE0] pt-2">
+                      {n.changes.map((ch, idx) => (
+                        <li key={idx} className="leading-relaxed">
+                          {ch}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* 3 Main Action Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Link

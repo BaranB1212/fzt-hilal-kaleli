@@ -71,3 +71,35 @@
     page-break-inside: avoid;
   }
 }
+
+/* ===== Klinik Ağrı Haritası: zonklama efektleri ===== */
+@keyframes bmRipple {
+  0% { transform: scale(0.45); opacity: 0.85; }
+  100% { transform: scale(2.7); opacity: 0; }
+}
+@keyframes bmBurst {
+  0% { transform: scale(0.3); opacity: 1; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+@keyframes bmThrob {
+  0%, 100% { fill-opacity: 0.78; }
+  50% { fill-opacity: 1; }
+}
+.bm-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bmRipple 1.5s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+  pointer-events: none;
+}
+.bm-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bmBurst 0.9s ease-out forwards;
+  pointer-events: none;
+}
+.bm-throb {
+  animation: bmThrob 1.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bm-ripple, .bm-burst, .bm-throb { animation: none; }
+}

@@ -32,7 +32,7 @@ import {
   savePatient,
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
-import { BodyMap } from '../components/BodyMap';
+import { BodyMap, type PainLevel } from '../components/BodyMap';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 const FOCUS_OPTIONS: { id: ClinicalFocus; label: string; desc: string }[] = [
@@ -75,6 +75,10 @@ function createEmptyAnamnesis(patientId: string): AnamnesisForm {
     chiefComplaint: '',
     symptomDuration: '',
     painAreas: [],
+    painIntensity: {},
+    noPainDeclared: false,
+    answered: {},
+    contactPhone: '',
     vasPainRest: 2,
     vasPainActivity: 5,
     painCharacter: [],
@@ -148,6 +152,8 @@ export const PublicAnamnesisPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [stepErrors, setStepErrors] = useState<string[]>([]);
+  const [missingKeys, setMissingKeys] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     (async () => {
@@ -160,7 +166,11 @@ export const PublicAnamnesisPage: React.FC = () => {
       setPackages(pkgs.filter((pk) => pk.active && pk.showInPatientForm));
       if (p) {
         setPatient(p);
-        setForm(p.anamnesis ? { ...p.anamnesis } : createEmptyAnamnesis(p.id));
+        const base = p.anamnesis ? { ...p.anamnesis } : createEmptyAnamnesis(p.id);
+        if (!base.contactPhone && p.phone) base.contactPhone = p.phone;
+        if (!base.answered) base.answered = {};
+        if (!base.painIntensity) base.painIntensity = {};
+        setForm(base);
       }
       setLoading(false);
     })();
@@ -251,15 +261,140 @@ export const PublicAnamnesisPage: React.FC = () => {
     }
   };
 
-  const handleSubmit = async () => {
-    if (!form.consentAccepted) {
-      alert('Lütfen formu göndermeden önce alt kısımdaki bilgilendirme onay kutusunu işaretleyiniz.');
+  const validateStep = (s: number): { errors: string[]; keys: Record<string, boolean> } => {
+    const errors: string[] = [];
+    const keys: Record<string, boolean> = {};
+    if (s === 1) {
+      const yr = Number((form.birthYear || '').trim());
+      if (!form.birthYear.trim() || Number.isNaN(yr) || yr < 1920 || yr > 2022) {
+        errors.push('Doğum yılınızı 4 haneli olarak giriniz (örn. 1991).');
+        keys.birthYear = true;
+      }
+      const digits = (form.contactPhone || '').replace(/\D/g, '');
+      if (digits.length < 10) {
+        errors.push('WhatsApp iletişim telefon numaranızı eksiksiz giriniz (en az 10 hane).');
+        keys.contactPhone = true;
+      }
+      if (!form.heightCm || form.heightCm < 100 || form.heightCm > 240) {
+        errors.push('Boy bilginizi cm cinsinden giriniz (100–240).');
+        keys.heightCm = true;
+      }
+      if (!form.weightKg || form.weightKg < 30 || form.weightKg > 250) {
+        errors.push('Kilo bilginizi kg cinsinden giriniz (30–250).');
+        keys.weightKg = true;
+      }
+      if (!form.occupation.trim()) {
+        errors.push('Meslek veya günlük aktivite durumunuzu belirtiniz.');
+        keys.occupation = true;
+      }
+      if (!form.focusAreas.length) {
+        errors.push('Destek almak istediğiniz en az bir konuyu seçiniz.');
+        keys.focusAreas = true;
+      }
+    } else if (s === 2) {
+      if (!form.noPainDeclared && form.painAreas.length === 0) {
+        errors.push('Vücut haritasından en az 1 ağrı bölgesi seçiniz veya "Şu an aktif ağrım yok" seçeneğini işaretleyiniz.');
+        keys.painAreas = true;
+      }
+      if (form.chiefComplaint.trim().length < 5) {
+        errors.push('Başlıca şikayetinizi veya hedefinizi kısaca yazınız (en az 5 karakter).');
+        keys.chiefComplaint = true;
+      }
+      if (!form.noPainDeclared && form.painCharacter.length === 0) {
+        errors.push('Ağrı karakterinizi seçiniz (örn. Batıcı, Sızlayıcı, Gerginlik...).');
+        keys.painCharacter = true;
+      }
+      if (!form.noPainDeclared && !form.symptomDuration.trim()) {
+        errors.push('Şikayetinizin ne kadardır devam ettiğini yazınız (örn. 3 aydır).');
+        keys.symptomDuration = true;
+      }
+    } else if (s === 3) {
+      if (form.imaging.hasMR) {
+        if (form.imaging.mrRecency === 'cekilmedi') {
+          errors.push('MR çekim zamanını seçiniz.');
+          keys.mrRecency = true;
+        }
+        if (!form.imaging.mrRegion.trim()) {
+          errors.push('MR çekilen bölgeyi yazınız (örn. Bel MR, Sağ Diz MR).');
+          keys.mrRegion = true;
+        }
+      }
+      if (form.imaging.hasXray && !form.imaging.xraySummary.trim()) {
+        errors.push('Röntgen çekilen bölge veya özet bilgisini yazınız.');
+        keys.xraySummary = true;
+      }
+    } else if (s === 4) {
+      const anyRedFlag = Object.values(form.redFlags).some(Boolean);
+      if (!anyRedFlag && !form.answered?.redFlagsNone) {
+        errors.push('Önemli güvenlik belirtilerinden sizde olanları işaretleyiniz veya "Yukarıdaki belirtilerin hiçbiri bende yok" kutusunu onaylayınız.');
+        keys.redFlags = true;
+      }
+      if (form.focusAreas.includes('hamilelik')) {
+        if (form.pregnancy.status === 'hamile' && !form.pregnancy.gestationalWeek) {
+          errors.push('Hamilelik haftanızı giriniz.');
+          keys.pregnancyWeek = true;
+        }
+        if (form.pregnancy.status === 'dogum_sonrasi' && !form.pregnancy.postpartumMonths) {
+          errors.push('Doğumdan bu yana geçen ay bilgisini giriniz.');
+          keys.pregnancyWeek = true;
+        }
+      }
+      if (form.fitness.primaryGoal.trim().length < 3) {
+        errors.push('Fizyoterapi / egzersiz sürecindeki ana hedefinizi yazınız.');
+        keys.primaryGoal = true;
+      }
+    } else if (s === 5) {
+      if (!form.consentAccepted) {
+        errors.push('Formu göndermeden önce bilgilendirme onay kutusunu işaretleyiniz.');
+        keys.consentAccepted = true;
+      }
+    }
+    return { errors, keys };
+  };
+
+  const goToStep = (target: number) => {
+    if (target <= step) {
+      setStepErrors([]);
+      setMissingKeys({});
+      setStep(target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    for (let s = step; s < target; s++) {
+      const res = validateStep(s);
+      if (res.errors.length > 0) {
+        setStep(s);
+        setStepErrors(res.errors);
+        setMissingKeys(res.keys);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    setStepErrors([]);
+    setMissingKeys({});
+    setStep(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async () => {
+    for (let s = 1; s <= 5; s++) {
+      const res = validateStep(s);
+      if (res.errors.length > 0) {
+        setStep(s);
+        setStepErrors(res.errors);
+        setMissingKeys(res.keys);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    setStepErrors([]);
+    setMissingKeys({});
     setSaving(true);
     const now = new Date().toISOString();
+    const cleanedPhone = (form.contactPhone || patient.phone || '').trim();
     const finalForm: AnamnesisForm = {
       ...form,
+      contactPhone: cleanedPhone,
       updatedAt: now,
       submittedAt: form.submittedAt || now,
       submittedBy: 'danisan',
@@ -267,6 +402,7 @@ export const PublicAnamnesisPage: React.FC = () => {
     const updatedPatient = appendActivity(
       {
         ...patient,
+        phone: cleanedPhone || patient.phone,
         focusAreas: finalForm.focusAreas.length ? finalForm.focusAreas : patient.focusAreas,
         assignedPackageId: finalForm.interestedPackageId || patient.assignedPackageId,
         hasUnreadSubmission: true,
@@ -309,7 +445,7 @@ export const PublicAnamnesisPage: React.FC = () => {
       {/* Progress Bar */}
       <div className="bg-white border-b border-[#E5E0D8] px-5 py-3 sticky top-0 z-20">
         <div className="max-w-3xl mx-auto">
-          <div className="flex items-center justify-between gap-1 overflow-x-auto">
+          <div className="flex items-center justify-between gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {STEPS.map((label, i) => {
               const idx = i + 1;
               const active = idx === step;
@@ -318,7 +454,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                 <button
                   key={label}
                   type="button"
-                  onClick={() => setStep(idx)}
+                  onClick={() => goToStep(idx)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#3B665B] text-white'
@@ -336,6 +472,23 @@ export const PublicAnamnesisPage: React.FC = () => {
       </div>
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {stepErrors.length > 0 && (
+          <div
+            role="alert"
+            className="bg-[#FDF4F2] border-2 border-[#D14334] rounded-2xl p-4 space-y-2 shadow-sm"
+          >
+            <div className="flex items-center gap-2 text-sm font-bold text-[#9E3223]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              Devam edebilmek için lütfen aşağıdaki zorunlu alanları tamamlayınız:
+            </div>
+            <ul className="list-disc pl-5 text-xs text-[#7A1C12] space-y-1">
+              {stepErrors.map((err, i) => (
+                <li key={i}>{err}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* ================= STEP 1 ================= */}
         {step === 1 && (
           <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
@@ -350,17 +503,24 @@ export const PublicAnamnesisPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Doğum Yılı</label>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Doğum Yılı <span className="text-[#D14334]">*</span>
+                </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   placeholder="Örn. 1991"
                   value={form.birthYear}
                   onChange={(e) => updateForm({ birthYear: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                  className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.birthYear ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Cinsiyet</label>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Cinsiyet <span className="text-[#D14334]">*</span>
+                </label>
                 <select
                   value={form.gender}
                   onChange={(e) => updateForm({ gender: e.target.value as AnamnesisForm['gender'] })}
@@ -371,34 +531,62 @@ export const PublicAnamnesisPage: React.FC = () => {
                   <option value="Belirtmek istemiyorum">Belirtmek istemiyorum</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Boy (cm)</label>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  WhatsApp Telefon Numaranız <span className="text-[#D14334]">*</span>
+                  <span className="font-normal text-[#6C7773] ml-1.5">(Program &amp; takip iletişimi için zorunludur)</span>
+                </label>
                 <input
-                  type="number"
-                  value={form.heightCm || ''}
-                  onChange={(e) => updateForm({ heightCm: Number(e.target.value) })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  placeholder="05XX XXX XX XX"
+                  value={form.contactPhone || ''}
+                  onChange={(e) => updateForm({ contactPhone: e.target.value })}
+                  className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.contactPhone ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
-                  Kilo (kg) <span className="text-[#3B665B] font-normal">• BKİ: {form.bmi}</span>
+                  Boy (cm) <span className="text-[#D14334]">*</span>
+                </label>
+                <input
+                  type="number"
+                  value={form.heightCm || ''}
+                  onChange={(e) => updateForm({ heightCm: Number(e.target.value) })}
+                  className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.heightCm ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Kilo (kg) <span className="text-[#D14334]">*</span>{' '}
+                  <span className="text-[#3B665B] font-normal">• BKİ: {form.bmi}</span>
                 </label>
                 <input
                   type="number"
                   value={form.weightKg || ''}
                   onChange={(e) => updateForm({ weightKg: Number(e.target.value) })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                  className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.weightKg ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Meslek / Günlük Aktivite</label>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Meslek / Günlük Aktivite <span className="text-[#D14334]">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="Örn. Masa başı, öğretmen, sağlık çalışanı..."
                   value={form.occupation}
                   onChange={(e) => updateForm({ occupation: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                  className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.occupation ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
                 />
               </div>
               <div>
@@ -505,22 +693,49 @@ export const PublicAnamnesisPage: React.FC = () => {
               </p>
             </div>
 
-            <BodyMap
-              selected={form.painAreas}
-              onChange={(painAreas) => updateForm({ painAreas })}
-            />
+            <div className={missingKeys.painAreas ? 'rounded-3xl ring-2 ring-[#D14334] p-2' : ''}>
+              <BodyMap
+                selected={form.painAreas}
+                onChange={(painAreas) =>
+                  updateForm({
+                    painAreas,
+                    noPainDeclared: painAreas.length > 0 ? false : form.noPainDeclared,
+                  })
+                }
+                intensities={form.painIntensity as Record<string, PainLevel> | undefined}
+                onIntensityChange={(painIntensity) => updateForm({ painIntensity })}
+                gender={form.gender}
+              />
+              <label className="mt-3 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] text-xs font-semibold text-[#25423B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.noPainDeclared)}
+                  onChange={(e) =>
+                    updateForm({
+                      noPainDeclared: e.target.checked,
+                      painAreas: e.target.checked ? [] : form.painAreas,
+                      painIntensity: e.target.checked ? {} : form.painIntensity,
+                    })
+                  }
+                  className="w-4 h-4 accent-[#3B665B]"
+                />
+                Şu an aktif bir ağrım yok (Koruyucu egzersiz, postür veya sağlıklı yaşam amaçlı başvuruyorum)
+              </label>
+            </div>
 
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
-                  Başlıca Şikayetiniz Nedir?
+                  Başlıca Şikayetiniz / Başvuru Sebebiniz Nedir? <span className="text-[#D14334]">*</span>
                 </label>
                 <textarea
                   rows={3}
                   placeholder="Örn. Merdiven inerken sağ dizimin iç kısmında batma oluyor, sabahları belimde tutukluk var..."
                   value={form.chiefComplaint}
                   onChange={(e) => updateForm({ chiefComplaint: e.target.value })}
-                  className="w-full px-4 py-3 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
+                  className={`w-full px-4 py-3 rounded-xl border bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm ${
+                    missingKeys.chiefComplaint ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                  }`}
                 />
               </div>
 
@@ -556,8 +771,10 @@ export const PublicAnamnesisPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ağrı Karakteri</label>
-                <div className="flex flex-wrap gap-2">
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                  Ağrı Karakteri {!form.noPainDeclared && <span className="text-[#D14334]">*</span>}
+                </label>
+                <div className={`flex flex-wrap gap-2 p-2 rounded-xl ${missingKeys.painCharacter ? 'ring-2 ring-[#D14334]/50 bg-[#FDF4F2]' : ''}`}>
                   {PAIN_CHARACTERS.map((ch) => {
                     const active = form.painCharacter.includes(ch);
                     return (
@@ -580,13 +797,17 @@ export const PublicAnamnesisPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Ne Kadardır Devam Ediyor?</label>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
+                    Ne Kadardır Devam Ediyor? {!form.noPainDeclared && <span className="text-[#D14334]">*</span>}
+                  </label>
                   <input
                     type="text"
                     placeholder="Örn. 3 aydır"
                     value={form.symptomDuration}
                     onChange={(e) => updateForm({ symptomDuration: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-[#FAF8F5] text-sm ${
+                      missingKeys.symptomDuration ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                    }`}
                   />
                 </div>
                 <div>
@@ -895,35 +1116,71 @@ export const PublicAnamnesisPage: React.FC = () => {
 
             {/* Red Flags */}
             <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-5 space-y-3">
-              <div className="flex items-center gap-2 text-[#9E3223] font-bold text-sm">
-                <AlertTriangle className="w-4 h-4" />
-                Önemli Güvenlik Belirtileri (Varsa İşaretleyiniz)
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                {[
-                  { key: 'geceAgrisi', label: 'Gece uykudan uyandıran şiddetli ağrı' },
-                  { key: 'uyusmaKarincalanma', label: 'Kol, el, bacak veya ayakta uyuşma/karıncalanma' },
-                  { key: 'gucKaybi', label: 'Ani güç kaybı, elden eşya düşürme veya ayak takılması' },
-                  { key: 'idrarDiskiKontrolKaybi', label: 'İdrar / dışkı kontrolünde yeni başlayan bozulma' },
-                  { key: 'dengeKaybiBasDonmesi', label: 'Sık baş dönmesi veya denge kaybı' },
-                  { key: 'travmaDusme', label: 'Yakın zamanda düşme, kaza veya darbe' },
-                ].map((rf) => {
-                  const k = rf.key as keyof AnamnesisForm['redFlags'];
-                  return (
-                    <label key={rf.key} className="flex items-start gap-2.5 bg-white p-2.5 rounded-xl border border-[#F5D9D4] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.redFlags[k]}
-                        onChange={(e) =>
-                          updateForm({ redFlags: { ...form.redFlags, [k]: e.target.checked } })
-                        }
-                        className="mt-0.5 accent-[#C94A38]"
-                      />
-                      <span className="text-[#4A2520]">{rf.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
+                <div className="flex items-center gap-2 text-[#9E3223] font-bold text-sm">
+                  <AlertTriangle className="w-4 h-4" />
+                  Önemli Güvenlik Belirtileri (Varsa İşaretleyiniz, Yoksa Alt Kutuyu Onaylayınız){' '}
+                  <span className="text-[#D14334]">*</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  {[
+                    { key: 'geceAgrisi', label: 'Gece uykudan uyandıran şiddetli ağrı' },
+                    { key: 'uyusmaKarincalanma', label: 'Kol, el, bacak veya ayakta uyuşma/karıncalanma' },
+                    { key: 'gucKaybi', label: 'Ani güç kaybı, elden eşya düşürme veya ayak takılması' },
+                    { key: 'idrarDiskiKontrolKaybi', label: 'İdrar / dışkı kontrolünde yeni başlayan bozulma' },
+                    { key: 'dengeKaybiBasDonmesi', label: 'Sık baş dönmesi veya denge kaybı' },
+                    { key: 'travmaDusme', label: 'Yakın zamanda düşme, kaza veya darbe' },
+                  ].map((rf) => {
+                    const k = rf.key as keyof AnamnesisForm['redFlags'];
+                    return (
+                      <label key={rf.key} className="flex items-start gap-2.5 bg-white p-2.5 rounded-xl border border-[#F5D9D4] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.redFlags[k]}
+                          onChange={(e) =>
+                            updateForm({
+                              redFlags: { ...form.redFlags, [k]: e.target.checked },
+                              answered: {
+                                ...(form.answered || {}),
+                                redFlagsNone: e.target.checked ? false : form.answered?.redFlagsNone || false,
+                              },
+                            })
+                          }
+                          className="mt-0.5 accent-[#C94A38]"
+                        />
+                        <span className="text-[#4A2520]">{rf.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <label
+                  className={`flex items-center gap-2.5 p-3 rounded-xl bg-white border text-xs font-bold text-[#25423B] cursor-pointer ${
+                    missingKeys.redFlags ? 'border-[#D14334] ring-2 ring-[#D14334]/25' : 'border-[#DDE7E2]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.answered?.redFlagsNone)}
+                    onChange={(e) =>
+                      updateForm({
+                        answered: { ...(form.answered || {}), redFlagsNone: e.target.checked },
+                        redFlags: e.target.checked
+                          ? {
+                              geceAgrisi: false,
+                              uyusmaKarincalanma: false,
+                              gucKaybi: false,
+                              idrarDiskiKontrolKaybi: false,
+                              dengeKaybiBasDonmesi: false,
+                              aciklanamayanKiloKaybi: false,
+                              atesEnfeksiyon: false,
+                              travmaDusme: false,
+                            }
+                          : form.redFlags,
+                      })
+                    }
+                    className="w-4 h-4 accent-[#3B665B]"
+                  />
+                  Yukarıdaki önemli güvenlik belirtilerinin hiçbiri bende yok <span className="text-[#D14334]">*</span>
+                </label>
             </div>
 
             {/* Chronic & Family */}
@@ -1135,13 +1392,17 @@ export const PublicAnamnesisPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Ana Hedefiniz Nedir?</label>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+                    Ana Hedefiniz Nedir? <span className="text-[#D14334]">*</span>
+                  </label>
                   <input
                     type="text"
                     placeholder="Örn. Ağrısız yürüyüş, dik duruş, güçlenme..."
                     value={form.fitness.primaryGoal}
                     onChange={(e) => updateForm({ fitness: { ...form.fitness, primaryGoal: e.target.value } })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                    className={`w-full px-3 py-2 rounded-xl border bg-white text-sm ${
+                      missingKeys.primaryGoal ? 'border-[#D14334] ring-2 ring-[#D14334]/20' : 'border-[#DDD6CC]'
+                    }`}
                   />
                 </div>
               </div>
@@ -1339,7 +1600,7 @@ export const PublicAnamnesisPage: React.FC = () => {
           <button
             type="button"
             disabled={step === 1}
-            onClick={() => setStep((s) => Math.max(1, s - 1))}
+            onClick={() => goToStep(Math.max(1, step - 1))}
             className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl bg-white border border-[#DDD6CC] text-sm font-semibold text-[#4A5551] disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" /> Geri
@@ -1348,7 +1609,7 @@ export const PublicAnamnesisPage: React.FC = () => {
           {step < 5 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.min(5, s + 1))}
+              onClick={() => goToStep(Math.min(5, step + 1))}
               className="inline-flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold shadow-sm cursor-pointer"
             >
               Devam Et <ChevronRight className="w-4 h-4" />

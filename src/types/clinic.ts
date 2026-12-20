@@ -93,6 +93,10 @@ export interface AnamnesisForm {
   chiefComplaint: string;
   symptomDuration: string;
   painAreas: string[]; // body map region IDs
+  painIntensity?: Record<string, 1 | 2 | 3>; // bölge bazlı şiddet: 1 hafif, 2 orta, 3 şiddetli
+  noPainDeclared?: boolean; // "Ağrım yok" (fitness / hamilelik amaçlı başvuru)
+  answered?: Record<string, boolean>; // açıkça yanıtlanan zorunlu Evet/Hayır soruları
+  contactPhone?: string; // danışanın formda doğruladığı WhatsApp numarası
   vasPainRest: number; // 0-10
   vasPainActivity: number; // 0-10
   painCharacter: string[]; // batıcı, yanıcı, sızlayıcı, zonklayıcı, yayılan
@@ -298,6 +302,16 @@ export interface PatientMessage {
   read?: boolean;
 }
 
+export interface PatientNotification {
+  id: string;
+  createdAt: string;
+  type: 'program_update' | 'report_update' | 'clinician_note';
+  title: string;
+  summary: string;
+  changes: string[];
+  read: boolean;
+}
+
 export interface Patient {
   id: string;
   token: string; // paylaşılabilir link token'ı
@@ -322,6 +336,7 @@ export interface Patient {
   workoutLogs?: WorkoutSessionLog[];
   scaleResults?: ClinicalScaleResult[];
   messages?: PatientMessage[];
+  patientNotifications?: PatientNotification[]; // Fzt. Hilal değişiklik yaptığında danışana özel bildirimler
   payments: PaymentRecord[];
   activities: ActivityLog[];
 }

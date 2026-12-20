@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -41,6 +41,7 @@ import {
   ExerciseProgram,
   FollowUpEntry,
   Patient,
+  PatientNotification,
   PaymentRecord,
   ProgramExercise,
   ServicePackage,
@@ -56,7 +57,7 @@ import {
   generateId,
   getShareLink,
 } from '../lib/storage';
-import { BodyMap } from '../components/BodyMap';
+import { BodyMap, type PainLevel } from '../components/BodyMap';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { ReportMode } from '../components/PrintableReport';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
@@ -93,12 +94,86 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [quickNote, setQuickNote] = useState(patient.quickClinicianNote || '');
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
-  // Program editor state
-  const activeProgram = patient.programs[0];
+  // Program editor state (Taslak / Draft Modu: Kaydet & Yayınla butonuna basılmadan danışana gitmez!)
+  const liveProgram = patient.programs[0];
+  const [draftProgram, setDraftProgram] = useState<ExerciseProgram | undefined>(liveProgram);
+  const [programSaving, setProgramSaving] = useState(false);
+  const [lastPublishedChanges, setLastPublishedChanges] = useState<string[] | null>(null);
   const [exSearch, setExSearch] = useState('');
   const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
   const [showPicker, setShowPicker] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+
+  // Danışan değiştiğinde taslak programı ve lokal alanları senkronla
+  useEffect(() => {
+    setDraftProgram(patient.programs[0]);
+    setLastPublishedChanges(null);
+    setQuickNote(patient.quickClinicianNote || '');
+    setReportDraft(patient.clinicianReport || '');
+    setCredUser(patient.username || '');
+    setCredPass(patient.password || '');
+  }, [patient.id]);
+
+  // Canlı program ile taslak program arasındaki farkları çıkar
+  const programDiffs = useMemo<string[]>(() => {
+    if (!draftProgram) return [];
+    const changes: string[] = [];
+    if (!liveProgram) {
+      if (draftProgram.exercises.length > 0) {
+        changes.push(`Yeni egzersiz programı oluşturuldu (${draftProgram.exercises.length} egzersiz).`);
+        draftProgram.exercises.forEach((e) => {
+          changes.push(`+ Eklendi: ${e.exerciseName} (${e.sets} set × ${e.reps} tekrar)`);
+        });
+      }
+      return changes;
+    }
+    if (draftProgram.title !== liveProgram.title) {
+      changes.push(`Program başlığı güncellendi: "${draftProgram.title}"`);
+    }
+    if (draftProgram.phase !== liveProgram.phase) {
+      changes.push(`Program fazı güncellendi: "${draftProgram.phase}"`);
+    }
+    if (draftProgram.generalNotes !== liveProgram.generalNotes) {
+      changes.push('Genel uygulama notları güncellendi.');
+    }
+    if (draftProgram.warnings !== liveProgram.warnings) {
+      changes.push('Önemli güvenlik uyarıları ve kısıtlar güncellendi.');
+    }
+    const prevMap = new Map(liveProgram.exercises.map((r) => [r.id, r]));
+    const nextMap = new Map(draftProgram.exercises.map((r) => [r.id, r]));
+    for (const r of draftProgram.exercises) {
+      const old = prevMap.get(r.id);
+      if (!old) {
+        changes.push(`+ Yeni egzersiz eklendi: ${r.exerciseName} (${r.sets} set × ${r.reps} tekrar)`);
+      } else {
+        const parts: string[] = [];
+        if (old.sets !== r.sets || old.reps !== r.reps) parts.push(`${r.sets} set × ${r.reps} tekrar`);
+        if (old.holdSeconds !== r.holdSeconds) parts.push(`tutma: ${r.holdSeconds}`);
+        if (old.restSeconds !== r.restSeconds) parts.push(`dinlenme: ${r.restSeconds}`);
+        if (old.frequency !== r.frequency) parts.push(r.frequency);
+        if (old.customNote !== r.customNote) parts.push('özel not güncellendi');
+        if ((old.block || 'ana') !== (r.block || 'ana')) parts.push('bölüm değiştirildi');
+        if (parts.length > 0) {
+          changes.push(`✎ Güncellendi: ${r.exerciseName} (${parts.join(', ')})`);
+        }
+      }
+    }
+    for (const old of liveProgram.exercises) {
+      if (!nextMap.has(old.id)) {
+        changes.push(`- Programdan çıkarıldı: ${old.exerciseName}`);
+      }
+    }
+    if (
+      changes.length === 0 &&
+      liveProgram.exercises.map((e) => e.id).join(',') !== draftProgram.exercises.map((e) => e.id).join(',')
+    ) {
+      changes.push('Egzersiz uygulama sırası yeniden düzenlendi.');
+    }
+    return changes;
+  }, [draftProgram, liveProgram]);
+
+  const isProgramDirty = programDiffs.length > 0;
+  const activeProgram = draftProgram;
 
   // Follow-up clinician add state
   const [fuType, setFuType] = useState<'haftalik' | 'aylik'>('haftalik');
@@ -179,9 +254,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     await onUpdatePatient(next);
   };
 
-  // Ensure a program exists
+  // Ensure a draft program exists
   const ensureProgram = (): ExerciseProgram => {
-    if (activeProgram) return activeProgram;
+    if (draftProgram) return draftProgram;
     const now = new Date().toISOString();
     return {
       id: generateId('prg'),
@@ -198,18 +273,56 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     };
   };
 
-  const saveActiveProgram = async (updatedPrg: ExerciseProgram, logAction?: string) => {
-    const exists = patient.programs.some((p) => p.id === updatedPrg.id);
-    const nextPrograms = exists
-      ? patient.programs.map((p) => (p.id === updatedPrg.id ? { ...updatedPrg, updatedAt: new Date().toISOString() } : p))
-      : [{ ...updatedPrg, updatedAt: new Date().toISOString() }, ...patient.programs];
-    const next = logAction
-      ? appendActivity({ ...patient, programs: nextPrograms }, 'fizyoterapist', logAction)
-      : { ...patient, programs: nextPrograms, lastClinicianTouchAt: new Date().toISOString() };
-    await onUpdatePatient(next);
+  // Taslak güncellemesi (Buluta / Danışana anında YAZMAZ!)
+  const updateDraftProgram = (updatedPrg: ExerciseProgram) => {
+    setDraftProgram(updatedPrg);
+    setLastPublishedChanges(null);
   };
 
-  const addExerciseToProgram = async (ex: ExerciseItem, preset?: Partial<ProgramExercise>) => {
+  // Taslak değişikliklerini buluta kaydet ve danışana özel bildirim gönder
+  const publishDraftProgram = async () => {
+    if (!draftProgram || programDiffs.length === 0) return;
+    setProgramSaving(true);
+    const now = new Date().toISOString();
+    const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
+    const exists = patient.programs.some((p) => p.id === stamped.id);
+    const nextPrograms = exists
+      ? patient.programs.map((p) => (p.id === stamped.id ? stamped : p))
+      : [stamped, ...patient.programs];
+
+    const notif: PatientNotification = {
+      id: generateId('ntf'),
+      createdAt: now,
+      type: 'program_update',
+      title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} egzersiz programınızda değişiklik yaptı`,
+      summary: `${programDiffs.length} güncelleme yapıldı ve programınız yenilendi.`,
+      changes: [...programDiffs],
+      read: false,
+    };
+
+    const next = appendActivity(
+      {
+        ...patient,
+        programs: nextPrograms,
+        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+      },
+      'fizyoterapist',
+      `Egzersiz programı kaydedildi & danışana yayınlandı (${programDiffs.length} değişiklik)`,
+      programDiffs.slice(0, 3).join(' • ')
+    );
+
+    await onUpdatePatient(next);
+    setDraftProgram(stamped);
+    setLastPublishedChanges([...programDiffs]);
+    setProgramSaving(false);
+  };
+
+  const discardDraftProgram = () => {
+    setDraftProgram(liveProgram);
+    setLastPublishedChanges(null);
+  };
+
+  const addExerciseToProgram = (ex: ExerciseItem, preset?: Partial<ProgramExercise>) => {
     const prg = ensureProgram();
     const row: ProgramExercise = {
       id: generateId('pe'),
@@ -233,13 +346,10 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       cautions: ex.cautions,
       customNote: preset?.customNote || ex.instructions[0] || ex.cautions || '',
     };
-    await saveActiveProgram(
-      { ...prg, exercises: [...prg.exercises, row] },
-      `Programa egzersiz eklendi: ${ex.name}`
-    );
+    updateDraftProgram({ ...prg, exercises: [...prg.exercises, row] });
   };
 
-  const applyClinicalTemplate = async (tpl: ClinicalTemplate) => {
+  const applyClinicalTemplate = (tpl: ClinicalTemplate) => {
     const now = new Date().toISOString();
     const rows: ProgramExercise[] = tpl.items
       .map((item) => {
@@ -270,25 +380,22 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       .filter((x): x is ProgramExercise => x !== null);
 
     const base = ensureProgram();
-    await saveActiveProgram(
-      {
-        ...base,
-        title: `${patient.fullName} — ${tpl.title}`,
-        phase: tpl.phase,
-        validWeeks: tpl.validWeeks,
-        generalNotes: tpl.generalNotes,
-        warnings: patient.anamnesis?.doctorRestrictions
-          ? `${tpl.warnings} | Hekim Kısıtı: ${patient.anamnesis.doctorRestrictions}`
-          : tpl.warnings,
-        updatedAt: now,
-        exercises: rows,
-      },
-      `Hazır klinik protokol yüklendi: ${tpl.title}`
-    );
+    updateDraftProgram({
+      ...base,
+      title: `${patient.fullName} — ${tpl.title}`,
+      phase: tpl.phase,
+      validWeeks: tpl.validWeeks,
+      generalNotes: tpl.generalNotes,
+      warnings: patient.anamnesis?.doctorRestrictions
+        ? `${tpl.warnings} | Hekim Kısıtı: ${patient.anamnesis.doctorRestrictions}`
+        : tpl.warnings,
+      updatedAt: now,
+      exercises: rows,
+    });
     setShowTemplates(false);
   };
 
-  const applyAiPrescription = async (items: SuggestedPrescriptionItem[]) => {
+  const applyAiPrescription = (items: SuggestedPrescriptionItem[]) => {
     const base = ensureProgram();
     const rows: ProgramExercise[] = items
       .map((item) => {
@@ -318,36 +425,33 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       })
       .filter((x): x is ProgramExercise => x !== null);
 
-    await saveActiveProgram(
-      { ...base, exercises: [...base.exercises, ...rows] },
-      `AI önerilen ${rows.length} egzersiz reçeteye aktarıldı`
-    );
+    updateDraftProgram({ ...base, exercises: [...base.exercises, ...rows] });
     setTab('program');
   };
 
-  const moveProgramRow = async (idx: number, dir: -1 | 1) => {
-    if (!activeProgram) return;
+  const moveProgramRow = (idx: number, dir: -1 | 1) => {
+    if (!draftProgram) return;
     const target = idx + dir;
-    if (target < 0 || target >= activeProgram.exercises.length) return;
-    const copy = [...activeProgram.exercises];
+    if (target < 0 || target >= draftProgram.exercises.length) return;
+    const copy = [...draftProgram.exercises];
     const [moved] = copy.splice(idx, 1);
     copy.splice(target, 0, moved);
-    await saveActiveProgram({ ...activeProgram, exercises: copy });
+    updateDraftProgram({ ...draftProgram, exercises: copy });
   };
 
-  const updateProgramRow = async (rowId: string, patch: Partial<ProgramExercise>) => {
-    if (!activeProgram) return;
-    await saveActiveProgram({
-      ...activeProgram,
-      exercises: activeProgram.exercises.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+  const updateProgramRow = (rowId: string, patch: Partial<ProgramExercise>) => {
+    if (!draftProgram) return;
+    updateDraftProgram({
+      ...draftProgram,
+      exercises: draftProgram.exercises.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
     });
   };
 
-  const removeProgramRow = async (rowId: string) => {
-    if (!activeProgram) return;
-    await saveActiveProgram({
-      ...activeProgram,
-      exercises: activeProgram.exercises.filter((r) => r.id !== rowId),
+  const removeProgramRow = (rowId: string) => {
+    if (!draftProgram) return;
+    updateDraftProgram({
+      ...draftProgram,
+      exercises: draftProgram.exercises.filter((r) => r.id !== rowId),
     });
   };
 
@@ -485,13 +589,26 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   };
 
   const handleSaveClinicianReport = async () => {
+    const notif: PatientNotification = {
+      id: generateId('ntf'),
+      createdAt: new Date().toISOString(),
+      type: 'report_update',
+      title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} değerlendirme raporunuzu güncelledi`,
+      summary: 'Kişiye özel klinik değerlendirme ve önerileriniz portalınızda yenilendi.',
+      changes: ['Kişisel fizyoterapi değerlendirme metni güncellendi.'],
+      read: false,
+    };
     const next = appendActivity(
-      { ...patient, clinicianReport: reportDraft },
+      {
+        ...patient,
+        clinicianReport: reportDraft,
+        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+      },
       'fizyoterapist',
       'Danışana özel klinik değerlendirme raporu kaydedildi'
     );
     await onUpdatePatient(next);
-    setReportSavedToast('Değerlendirme raporu kaydedildi — artık PDF çıktılarında ve Danışan Portalında Fzt. Hilal Kaleli imzasıyla görünür!');
+    setReportSavedToast('Değerlendirme raporu kaydedildi ve danışana bildirim gönderildi ✓');
     setTimeout(() => setReportSavedToast(''), 4000);
   };
 
@@ -1015,7 +1132,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               {/* Right Column: Body Map */}
               <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm h-fit">
                 <h3 className="font-editorial text-lg font-bold text-[#1E2422]">Ağrı Haritası</h3>
-                <BodyMap selected={patient.anamnesis.painAreas} readOnly />
+                <BodyMap
+                  selected={patient.anamnesis.painAreas}
+                  intensities={patient.anamnesis.painIntensity as Record<string, PainLevel> | undefined}
+                  gender={patient.anamnesis.gender}
+                  readOnly
+                />
               </div>
               {/* Editable Patient-Facing Professional Report (Zero AI Traces) */}
               <div className="bg-[#FAF8F5] border-2 border-[#3B665B]/30 rounded-3xl p-5 space-y-3">
@@ -1054,6 +1176,81 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       {/* ================= TAB 3: EGZERSİZ PROGRAMI (REÇETE STÜDYOSU) ================= */}
       {tab === 'program' && (
         <div className="space-y-5">
+          {/* Sticky Draft Banner — Kaydet & Yayınla butonuna basılmadan danışanda değişmez! */}
+          {isProgramDirty && (
+            <div className="sticky top-3 z-30 rounded-3xl bg-[#FFF8EB] border-2 border-[#D9822B] p-4 shadow-lg space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 text-sm font-extrabold text-[#7C3E00]">
+                    <AlertTriangle className="w-4 h-4 text-[#D9822B]" />
+                    Kaydedilmemiş Program Değişiklikleri ({programDiffs.length})
+                  </div>
+                  <p className="text-xs text-[#8A5A2B]">
+                    Şu an taslak üzerinde çalışıyorsunuz — <strong>“Programı Kaydet &amp; Danışana Yayınla”</strong> butonuna basana kadar danışanın ekranında hiçbir şey değişmez.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={discardDraftProgram}
+                    className="px-3.5 py-2 rounded-xl bg-white border border-[#E5C9A8] text-xs font-bold text-[#7C3E00] hover:bg-[#FFF2DF] cursor-pointer"
+                  >
+                    Değişiklikleri İptal Et
+                  </button>
+                  <button
+                    type="button"
+                    disabled={programSaving}
+                    onClick={publishDraftProgram}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-extrabold shadow-md cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    {programSaving ? 'Yayınlanıyor...' : 'Programı Kaydet & Danışana Yayınla'}
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F0D9BC]">
+                {programDiffs.slice(0, 6).map((d, i) => (
+                  <span key={i} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#EAD0B3] text-[#5C340C]">
+                    {d}
+                  </span>
+                ))}
+                {programDiffs.length > 6 && (
+                  <span className="text-[11px] font-bold text-[#8A5A2B]">+{programDiffs.length - 6} diğer değişiklik</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {lastPublishedChanges && !isProgramDirty && (
+            <div className="rounded-3xl bg-[#EBF7F0] border border-[#A6D8BC] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#1C5C3A]">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Program buluta kaydedildi ve danışan portalına özel bildirim gönderildi!
+                </div>
+                <div className="text-xs text-[#2E6B4B]">
+                  {lastPublishedChanges.slice(0, 3).join(' • ')}
+                </div>
+              </div>
+              {patient.phone && (
+                <a
+                  href={buildWhatsAppUrl(
+                    patient.phone,
+                    `Merhaba ${patient.fullName}, ${settings.clinicianName || 'Fzt. Hilal Kaleli'} olarak egzersiz programınızda güncellemeler yaptım:\n${lastPublishedChanges
+                      .slice(0, 5)
+                      .map((c) => `• ${c}`)
+                      .join('\n')}\n\nGüncel programınızı portalınızdan hemen inceleyebilirsiniz: ${getShareLink('program', patient.token)}`
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white text-xs font-bold shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4" /> WhatsApp ile Danışana Bildir
+                </a>
+              )}
+            </div>
+          )}
+
           <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1124,27 +1321,27 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <input
                   value={activeProgram.title}
-                  onChange={(e) => saveActiveProgram({ ...activeProgram, title: e.target.value })}
+                  onChange={(e) => updateDraftProgram({ ...activeProgram, title: e.target.value })}
                   placeholder="Program Başlığı"
                   className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
                 />
                 <input
                   value={activeProgram.phase}
-                  onChange={(e) => saveActiveProgram({ ...activeProgram, phase: e.target.value })}
+                  onChange={(e) => updateDraftProgram({ ...activeProgram, phase: e.target.value })}
                   placeholder="Faz (Örn. Faz 1 — Mobilite)"
                   className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                 />
                 <textarea
                   rows={2}
                   value={activeProgram.generalNotes}
-                  onChange={(e) => saveActiveProgram({ ...activeProgram, generalNotes: e.target.value })}
+                  onChange={(e) => updateDraftProgram({ ...activeProgram, generalNotes: e.target.value })}
                   placeholder="Genel program notları..."
                   className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
                 />
                 <textarea
                   rows={2}
                   value={activeProgram.warnings}
-                  onChange={(e) => saveActiveProgram({ ...activeProgram, warnings: e.target.value })}
+                  onChange={(e) => updateDraftProgram({ ...activeProgram, warnings: e.target.value })}
                   placeholder="Önemli uyarılar & kısıtlar..."
                   className="px-3.5 py-2 rounded-xl border border-[#F2CFC9] bg-[#FDF8F7] text-xs"
                 />

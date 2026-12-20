@@ -71,7 +71,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const { prompt } = req.body || {};
-  if (!prompt || typeof prompt !== 'string' || prompt.length > 35000) {
+  if (!prompt || typeof prompt !== 'string' || prompt.length > 45000) {
     return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
   }
 
@@ -87,7 +87,7 @@ export default async function handler(req: any, res: any) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
           }),
         }
       );

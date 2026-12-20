@@ -1,7 +1,7 @@
 import React from 'react';
 import { ClinicSettings, ExerciseProgram, Patient } from '../types/clinic';
 import { BrandLogo } from './BrandLogo';
-import { BodyMap, getRegionLabel } from './BodyMap';
+import { BodyMap, describePainAreas } from './BodyMap';
 import { formatDateTr } from '../lib/storage';
 
 export type ReportMode = 'anamnez_dolu' | 'anamnez_bos' | 'egzersiz_programi' | 'aylik_rapor';
@@ -151,10 +151,10 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                     <p><strong>Ağrı Karakteri:</strong> {anm.painCharacter.join(', ') || '—'}</p>
                     <p><strong>Artıran Durumlar:</strong> {anm.aggravatingFactors || '—'}</p>
                     <p><strong>Azaltan Durumlar:</strong> {anm.relievingFactors || '—'}</p>
-                    <p><strong>Ağrılı Bölgeler:</strong> {anm.painAreas.map(getRegionLabel).join(', ') || '—'}</p>
+                    <p><strong>Ağrılı Bölgeler:</strong> {describePainAreas(anm.painAreas, anm.painIntensity) || (anm.noPainDeclared ? 'Ağrı bildirilmedi' : '—')}</p>
                   </div>
                   <div className="flex justify-center">
-                    <BodyMap selected={anm.painAreas} readOnly compact />
+                    <BodyMap selected={anm.painAreas} intensities={anm.painIntensity} gender={anm.gender} readOnly compact />
                   </div>
                 </div>
               </section>

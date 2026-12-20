@@ -198,6 +198,21 @@ export const PublicProgramPage: React.FC = () => {
   }
 
   const latestProgram = patient?.programs?.[0];
+  const unreadProgramNotifs = (patient?.patientNotifications || []).filter(
+    (n) => !n.read && n.type === 'program_update'
+  );
+
+  const dismissProgramNotifs = async () => {
+    if (!patient) return;
+    const next = {
+      ...patient,
+      patientNotifications: (patient.patientNotifications || []).map((n) =>
+        n.type === 'program_update' ? { ...n, read: true } : n
+      ),
+    };
+    setPatient(next);
+    await savePatient(next);
+  };
 
   if (!patient || !latestProgram) {
     return (
@@ -233,6 +248,27 @@ export const PublicProgramPage: React.FC = () => {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+        {unreadProgramNotifs.length > 0 && (
+          <div className="rounded-3xl bg-[#FFF9EE] border-2 border-[#E0B77C] p-4 space-y-2 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-[#7C3E00]">
+                ✨ {unreadProgramNotifs[0].title}
+              </div>
+              <button
+                type="button"
+                onClick={dismissProgramNotifs}
+                className="text-[11px] font-bold px-3 py-1 rounded-full bg-[#2B5046] text-white cursor-pointer"
+              >
+                Anladım, Okundu ✓
+              </button>
+            </div>
+            <ul className="space-y-1 text-xs text-[#4A2E1B]">
+              {unreadProgramNotifs[0].changes.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Link
           to={`/danisan/${patient.token}`}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3B665B] hover:underline"

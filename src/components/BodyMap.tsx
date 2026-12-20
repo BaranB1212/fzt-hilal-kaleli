@@ -1,596 +1,745 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Search, X } from 'lucide-react';
+import { BODY_ANATOMY, type AnatomyGroup, type AnatomyView } from '../data/bodyAnatomy';
 
-export interface BodyZone {
+/* =====================================================================
+ * Fzt. Hilal Kaleli — Klinik Ağrı Haritası
+ * Anatomik kas çizimleri: react-native-body-highlighter (MIT) yolları
+ * + klinik eklem / omurga seviyesi noktaları (TME, menisküs, L4-L5, SI...)
+ * ===================================================================== */
+
+type View = 'front' | 'back';
+type Sex = 'male' | 'female';
+export type PainLevel = 1 | 2 | 3;
+
+interface Hotspot {
   id: string;
   label: string;
-  group: 'Baş & Boyun' | 'Omuz & Kol' | 'Gövde & Sırt & Bel' | 'Kalça & Bacak & Diz & Ayak';
-  side: 'front' | 'back';
-  d: string; // SVG anatomical path
-  cx: number;
-  cy: number;
+  group: AnatomyGroup;
+  side: View;
+  x: number;
+  y: number;
 }
 
-export const BODY_REGIONS: BodyZone[] = [
-  // ================= ÖN GÖRÜNÜM (FRONT — 22 BÖLGE) =================
-  {
-    id: 'bas_sakak',
-    label: 'Baş / Şakak',
-    group: 'Baş & Boyun',
-    side: 'front',
-    d: 'M82 14 C82 6 118 6 118 14 C121 24 118 36 114 41 L86 41 C82 36 79 24 82 14 Z',
-    cx: 100,
-    cy: 24,
-  },
-  {
-    id: 'cene_tme',
-    label: 'Çene (TME)',
-    group: 'Baş & Boyun',
-    side: 'front',
-    d: 'M86 41 L114 41 C111 49 106 53 100 53 C94 53 89 49 86 41 Z',
-    cx: 100,
-    cy: 47,
-  },
-  {
-    id: 'boyun',
-    label: 'Boyun (Ön)',
-    group: 'Baş & Boyun',
-    side: 'front',
-    d: 'M90 53 L110 53 L113 69 L87 69 Z',
-    cx: 100,
-    cy: 61,
-  },
-  {
-    id: 'sag_omuz',
-    label: 'Sağ Omuz',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M87 69 L65 73 C56 76 52 84 51 96 L67 98 L73 84 Z',
-    cx: 65,
-    cy: 84,
-  },
-  {
-    id: 'sol_omuz',
-    label: 'Sol Omuz',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M113 69 L135 73 C144 76 148 84 149 96 L133 98 L127 84 Z',
-    cx: 135,
-    cy: 84,
-  },
-  {
-    id: 'gogus',
-    label: 'Göğüs / Kaburga',
-    group: 'Gövde & Sırt & Bel',
-    side: 'front',
-    d: 'M73 84 L87 69 L113 69 L127 84 L128 118 L72 118 Z',
-    cx: 100,
-    cy: 98,
-  },
-  {
-    id: 'ust_karin',
-    label: 'Üst Karın',
-    group: 'Gövde & Sırt & Bel',
-    side: 'front',
-    d: 'M72 118 L128 118 L126 150 L74 150 Z',
-    cx: 100,
-    cy: 134,
-  },
-  {
-    id: 'karin_pelvis',
-    label: 'Alt Karın / Pelvis',
-    group: 'Gövde & Sırt & Bel',
-    side: 'front',
-    d: 'M74 150 L126 150 L130 176 L70 176 Z',
-    cx: 100,
-    cy: 163,
-  },
-  {
-    id: 'kasik_simfizis',
-    label: 'Kasık / Simfizis Pubis',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M70 176 L130 176 L124 196 L100 202 L76 196 Z',
-    cx: 100,
-    cy: 188,
-  },
-  {
-    id: 'sag_ust_kol',
-    label: 'Sağ Üst Kol',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M51 96 L67 98 L62 138 L46 136 Z',
-    cx: 56,
-    cy: 117,
-  },
-  {
-    id: 'sol_ust_kol',
-    label: 'Sol Üst Kol',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M133 98 L149 96 L154 136 L138 138 Z',
-    cx: 144,
-    cy: 117,
-  },
-  {
-    id: 'sag_dirsek',
-    label: 'Sağ Dirsek',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M46 136 L62 138 L59 156 L43 154 Z',
-    cx: 52,
-    cy: 146,
-  },
-  {
-    id: 'sol_dirsek',
-    label: 'Sol Dirsek',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M138 138 L154 136 L157 154 L141 156 Z',
-    cx: 148,
-    cy: 146,
-  },
-  {
-    id: 'sag_el_bilek',
-    label: 'Sağ Önkol / Bilek / El',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M43 154 L59 156 L51 208 C47 215 36 213 35 204 Z',
-    cx: 47,
-    cy: 184,
-  },
-  {
-    id: 'sol_el_bilek',
-    label: 'Sol Önkol / Bilek / El',
-    group: 'Omuz & Kol',
-    side: 'front',
-    d: 'M141 156 L157 154 L165 204 C164 213 153 215 149 208 Z',
-    cx: 153,
-    cy: 184,
-  },
-  {
-    id: 'sag_uyluk',
-    label: 'Sağ Ön Uyluk (Kuadriseps)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M70 196 L97 202 L94 268 L71 268 Z',
-    cx: 83,
-    cy: 234,
-  },
-  {
-    id: 'sol_uyluk',
-    label: 'Sol Ön Uyluk (Kuadriseps)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M103 202 L130 196 L129 268 L106 268 Z',
-    cx: 117,
-    cy: 234,
-  },
-  {
-    id: 'sag_diz',
-    label: 'Sağ Diz',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M71 268 L94 268 L93 298 L72 298 Z',
-    cx: 83,
-    cy: 283,
-  },
-  {
-    id: 'sol_diz',
-    label: 'Sol Diz',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M106 268 L129 268 L128 298 L107 298 Z',
-    cx: 117,
-    cy: 283,
-  },
-  {
-    id: 'sag_alt_bacak',
-    label: 'Sağ Alt Bacak (Kaval)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M72 298 L93 298 L90 356 L74 356 Z',
-    cx: 83,
-    cy: 327,
-  },
-  {
-    id: 'sol_alt_bacak',
-    label: 'Sol Alt Bacak (Kaval)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M107 298 L128 298 L126 356 L110 356 Z',
-    cx: 117,
-    cy: 327,
-  },
-  {
-    id: 'sag_ayak',
-    label: 'Sağ Ayak Bileği & Ayak',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M74 356 L90 356 L92 384 C88 390 68 390 66 382 Z',
-    cx: 80,
-    cy: 372,
-  },
-  {
-    id: 'sol_ayak',
-    label: 'Sol Ayak Bileği & Ayak',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'front',
-    d: 'M110 356 L126 356 L134 382 C132 390 112 390 108 384 Z',
-    cx: 120,
-    cy: 372,
-  },
+const LEVELS: Record<PainLevel, { label: string; fill: string; stroke: string; dur: string }> = {
+  1: { label: 'Hafif', fill: '#F08A6C', stroke: '#B4553C', dur: '2.4s' },
+  2: { label: 'Orta', fill: '#DE4A36', stroke: '#8F2617', dur: '1.5s' },
+  3: { label: 'Şiddetli', fill: '#B01E14', stroke: '#5E0E08', dur: '0.85s' },
+};
 
-  // ================= ARKA GÖRÜNÜM (BACK — 18 BÖLGE) =================
-  {
-    id: 'ense',
-    label: 'Ense / Baş Arkası',
-    group: 'Baş & Boyun',
-    side: 'back',
-    d: 'M82 14 C82 6 118 6 118 14 C121 26 117 44 111 49 L89 49 C83 44 79 26 82 14 Z',
-    cx: 100,
-    cy: 29,
-  },
-  {
-    id: 'boyun_arka',
-    label: 'Boyun Arka (Servikal)',
-    group: 'Baş & Boyun',
-    side: 'back',
-    d: 'M89 49 L111 49 L115 69 L85 69 Z',
-    cx: 100,
-    cy: 59,
-  },
-  {
-    id: 'sag_trapez',
-    label: 'Sol Trapez / Omuz Arka',
-    group: 'Omuz & Kol',
-    side: 'back',
-    d: 'M85 69 L63 74 C55 77 51 86 51 98 L72 98 L76 82 Z',
-    cx: 65,
-    cy: 85,
-  },
-  {
-    id: 'sol_trapez',
-    label: 'Sağ Trapez / Omuz Arka',
-    group: 'Omuz & Kol',
-    side: 'back',
-    d: 'M115 69 L137 74 C145 77 149 86 149 98 L128 98 L124 82 Z',
-    cx: 135,
-    cy: 85,
-  },
-  {
-    id: 'ust_sirt',
-    label: 'Üst Sırt & Kürek Kemikleri',
-    group: 'Gövde & Sırt & Bel',
-    side: 'back',
-    d: 'M76 82 L85 69 L115 69 L124 82 L128 118 L72 118 Z',
-    cx: 100,
-    cy: 98,
-  },
-  {
-    id: 'orta_sirt',
-    label: 'Orta Sırt (Torakal)',
-    group: 'Gövde & Sırt & Bel',
-    side: 'back',
-    d: 'M72 118 L128 118 L126 146 L74 146 Z',
-    cx: 100,
-    cy: 132,
-  },
-  {
-    id: 'bel',
-    label: 'Bel (Lomber Omurga)',
-    group: 'Gövde & Sırt & Bel',
-    side: 'back',
-    d: 'M74 146 L126 146 L128 172 L72 172 Z',
-    cx: 100,
-    cy: 159,
-  },
-  {
-    id: 'sakroiliak',
-    label: 'Sakroiliak / Kuyruk Sokumu',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M86 172 L114 172 L110 198 L90 198 Z',
-    cx: 100,
-    cy: 185,
-  },
-  {
-    id: 'kalca',
-    label: 'Sol Kalça (Gluteal)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M72 172 L86 172 L90 206 L69 206 Z',
-    cx: 79,
-    cy: 189,
-  },
-  {
-    id: 'sag_kalca',
-    label: 'Sağ Kalça (Gluteal)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M114 172 L128 172 L131 206 L110 206 Z',
-    cx: 121,
-    cy: 189,
-  },
-  {
-    id: 'arka_bacak',
-    label: 'Sol Arka Uyluk (Hamstring)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M69 206 L96 206 L94 268 L71 268 Z',
-    cx: 83,
-    cy: 237,
-  },
-  {
-    id: 'sag_arka_bacak',
-    label: 'Sağ Arka Uyluk (Hamstring)',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M104 206 L131 206 L129 268 L106 268 Z',
-    cx: 117,
-    cy: 237,
-  },
-  {
-    id: 'sol_diz_arkasi',
-    label: 'Sol Diz Arkası',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M71 268 L94 268 L93 296 L72 296 Z',
-    cx: 83,
-    cy: 282,
-  },
-  {
-    id: 'sag_diz_arkasi',
-    label: 'Sağ Diz Arkası',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M106 268 L129 268 L128 296 L107 296 Z',
-    cx: 117,
-    cy: 282,
-  },
-  {
-    id: 'baldir',
-    label: 'Sol Baldır & Aşil',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M72 296 L93 296 L90 356 L74 356 Z',
-    cx: 83,
-    cy: 326,
-  },
-  {
-    id: 'sag_baldir',
-    label: 'Sağ Baldır & Aşil',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M107 296 L128 296 L126 356 L110 356 Z',
-    cx: 117,
-    cy: 326,
-  },
-  {
-    id: 'sol_topuk',
-    label: 'Sol Topuk / Taban',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M74 356 L90 356 L91 384 C86 389 72 389 70 382 Z',
-    cx: 81,
-    cy: 372,
-  },
-  {
-    id: 'sag_topuk',
-    label: 'Sağ Topuk / Taban',
-    group: 'Kalça & Bacak & Diz & Ayak',
-    side: 'back',
-    d: 'M110 356 L126 356 L130 382 C128 389 114 389 109 384 Z',
-    cx: 119,
-    cy: 372,
-  },
-];
+/* ---------- Eski (v1) bölge kimlikleri: geriye dönük uyumluluk ---------- */
+const LEGACY: Record<string, { label: string; maps: string[] }> = {
+  bas_sakak: { label: 'Baş / Şakak', maps: ['on_head'] },
+  cene_tme: { label: 'Çene (TME)', maps: ['hs_tme_sag', 'hs_tme_sol'] },
+  boyun: { label: 'Boyun (Ön)', maps: ['on_neck'] },
+  sag_omuz: { label: 'Sağ Omuz', maps: ['on_deltoids_sag'] },
+  sol_omuz: { label: 'Sol Omuz', maps: ['on_deltoids_sol'] },
+  gogus: { label: 'Göğüs / Kaburga', maps: ['on_chest_sag', 'on_chest_sol'] },
+  ust_karin: { label: 'Üst Karın', maps: ['on_abs_sag', 'on_abs_sol'] },
+  karin_pelvis: { label: 'Alt Karın / Pelvis', maps: ['on_obliques_sag', 'on_obliques_sol'] },
+  kasik_simfizis: { label: 'Kasık / Simfizis Pubis', maps: ['hs_pubis'] },
+  sag_ust_kol: { label: 'Sağ Üst Kol', maps: ['on_biceps_sag'] },
+  sol_ust_kol: { label: 'Sol Üst Kol', maps: ['on_biceps_sol'] },
+  sag_dirsek: { label: 'Sağ Dirsek', maps: ['hs_dirsek_on_sag'] },
+  sol_dirsek: { label: 'Sol Dirsek', maps: ['hs_dirsek_on_sol'] },
+  sag_el_bilek: { label: 'Sağ Önkol / Bilek / El', maps: ['on_forearm_sag', 'on_hands_sag'] },
+  sol_el_bilek: { label: 'Sol Önkol / Bilek / El', maps: ['on_forearm_sol', 'on_hands_sol'] },
+  sag_uyluk: { label: 'Sağ Ön Uyluk (Kuadriseps)', maps: ['on_quadriceps_sag'] },
+  sol_uyluk: { label: 'Sol Ön Uyluk (Kuadriseps)', maps: ['on_quadriceps_sol'] },
+  sag_diz: { label: 'Sağ Diz', maps: ['on_knees_sag'] },
+  sol_diz: { label: 'Sol Diz', maps: ['on_knees_sol'] },
+  sag_alt_bacak: { label: 'Sağ Alt Bacak (Kaval)', maps: ['on_tibialis_sag'] },
+  sol_alt_bacak: { label: 'Sol Alt Bacak (Kaval)', maps: ['on_tibialis_sol'] },
+  sag_ayak: { label: 'Sağ Ayak Bileği & Ayak', maps: ['on_ankles_sag', 'on_feet_sag'] },
+  sol_ayak: { label: 'Sol Ayak Bileği & Ayak', maps: ['on_ankles_sol', 'on_feet_sol'] },
+  ense: { label: 'Ense / Baş Arkası', maps: ['arka_head'] },
+  boyun_arka: { label: 'Boyun Arka (Servikal)', maps: ['arka_neck_sol', 'arka_neck_sag', 'hs_servikal'] },
+  sag_trapez: { label: 'Sol Trapez / Omuz Arka', maps: ['arka_trapezius_sol'] },
+  sol_trapez: { label: 'Sağ Trapez / Omuz Arka', maps: ['arka_trapezius_sag'] },
+  ust_sirt: { label: 'Üst Sırt & Kürek Kemikleri', maps: ['arka_upper-back_sol', 'arka_upper-back_sag'] },
+  orta_sirt: { label: 'Orta Sırt (Torakal)', maps: ['hs_torakal_alt'] },
+  bel: { label: 'Bel (Lomber Omurga)', maps: ['arka_lower-back_sol', 'arka_lower-back_sag'] },
+  sakroiliak: { label: 'Sakroiliak / Kuyruk Sokumu', maps: ['hs_sakrum'] },
+  kalca: { label: 'Sol Kalça (Gluteal)', maps: ['arka_gluteal_sol'] },
+  sag_kalca: { label: 'Sağ Kalça (Gluteal)', maps: ['arka_gluteal_sag'] },
+  arka_bacak: { label: 'Sol Arka Uyluk (Hamstring)', maps: ['arka_hamstring_sol'] },
+  sag_arka_bacak: { label: 'Sağ Arka Uyluk (Hamstring)', maps: ['arka_hamstring_sag'] },
+  sol_diz_arkasi: { label: 'Sol Diz Arkası', maps: ['hs_popliteal_sol'] },
+  sag_diz_arkasi: { label: 'Sağ Diz Arkası', maps: ['hs_popliteal_sag'] },
+  baldir: { label: 'Sol Baldır & Aşil', maps: ['arka_calves_sol'] },
+  sag_baldir: { label: 'Sağ Baldır & Aşil', maps: ['arka_calves_sag'] },
+  sol_topuk: { label: 'Sol Topuk / Taban', maps: ['arka_feet_sol'] },
+  sag_topuk: { label: 'Sağ Topuk / Taban', maps: ['arka_feet_sag'] },
+};
+
+/* ---------- Klinik eklem / omurga noktaları (kas yollarına göre konumlanır) ---------- */
+type BBox = [number, number, number, number];
+function computeHotspots(view: AnatomyView, side: View): Hotspot[] {
+  const B = (id: string): BBox | undefined => view.zones.find((z) => z.id === id)?.bbox as BBox | undefined;
+  const U = (ids: string[]): BBox | undefined => {
+    const bs = ids.map(B).filter(Boolean) as BBox[];
+    if (!bs.length) return undefined;
+    return bs.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+  };
+  const cx = (b: BBox) => (b[0] + b[2]) / 2;
+  const cy = (b: BBox) => (b[1] + b[3]) / 2;
+  const h = (b: BBox) => b[3] - b[1];
+  const mid = view.mid;
+  // f=0 dış kenar, f=1 orta hatta bakan iç kenar
+  const toward = (b: BBox, f: number) => {
+    const outerLeft = cx(b) < mid;
+    const outer = outerLeft ? b[0] : b[2];
+    const inner = outerLeft ? b[2] : b[0];
+    return outer + (inner - outer) * f;
+  };
+  const out: Hotspot[] = [];
+  const push = (id: string, label: string, group: AnatomyGroup, x: number | undefined, y: number | undefined) => {
+    if (x === undefined || y === undefined || Number.isNaN(x) || Number.isNaN(y)) return;
+    out.push({ id, label, group, side, x, y });
+  };
+  const SIDES = [
+    { s: 'sag', tr: 'Sağ' },
+    { s: 'sol', tr: 'Sol' },
+  ] as const;
+
+  if (side === 'front') {
+    const head = B('on_head');
+    const chest = U(['on_chest_sag', 'on_chest_sol']);
+    const abs = U(['on_abs_sag', 'on_abs_sol']);
+    const add = U(['on_adductors_sag', 'on_adductors_sol']);
+    if (chest) push('hs_sternum', 'Göğüs Kemiği (Sternum)', 'Gövde & Sırt & Bel', mid, cy(chest) - h(chest) * 0.05);
+    if (abs) push('hs_diastaz', 'Göbek Çevresi (Diastazis Rekti)', 'Gövde & Sırt & Bel', mid, abs[1] + h(abs) * 0.42);
+    if (add) push('hs_pubis', 'Kasık Ortası (Simfizis Pubis)', 'Kalça & Bacak & Diz & Ayak', mid, add[1] + 10);
+    for (const { s, tr } of SIDES) {
+      const sign = s === 'sag' ? -1 : 1; // önden bakışta danışanın sağı ekranın solunda
+      if (head) push(`hs_tme_${s}`, `${tr} Çene Eklemi (TME)`, 'Baş & Boyun', mid + sign * (head[2] - head[0]) * 0.33, head[1] + h(head) * 0.74);
+      const del = B(`on_deltoids_${s}`);
+      if (del) push(`hs_omuz_on_${s}`, `${tr} Omuz Ön Eklem (Bisipital Oluk)`, 'Omuz & Kol', toward(del, 0.62), del[1] + h(del) * 0.42);
+      const bic = B(`on_biceps_${s}`);
+      const fore = B(`on_forearm_${s}`);
+      if (bic && fore) push(`hs_dirsek_on_${s}`, `${tr} Dirsek İç / Ön`, 'Omuz & Kol', cx(bic), (bic[3] + fore[1]) / 2);
+      const hand = B(`on_hands_${s}`);
+      if (hand) push(`hs_bilek_${s}`, `${tr} El Bileği (Karpal Tünel)`, 'Omuz & Kol', toward(hand, 0.6), hand[1] + 10);
+      const quad = B(`on_quadriceps_${s}`);
+      if (quad) push(`hs_kalca_on_${s}`, `${tr} Kalça Eklemi Ön / Kasık Yanı`, 'Kalça & Bacak & Diz & Ayak', toward(quad, 0.45), quad[1] + h(quad) * 0.07);
+      const knee = B(`on_knees_${s}`);
+      if (knee) {
+        push(`hs_diz_medial_${s}`, `${tr} Diz İç Yan (Medial Menisküs)`, 'Kalça & Bacak & Diz & Ayak', toward(knee, 1.02), cy(knee) + h(knee) * 0.08);
+        push(`hs_diz_lateral_${s}`, `${tr} Diz Dış Yan (Lateral / IT Bant)`, 'Kalça & Bacak & Diz & Ayak', toward(knee, -0.02), cy(knee) + h(knee) * 0.08);
+      }
+    }
+  } else {
+    const neck = U(['arka_neck_sol', 'arka_neck_sag']);
+    const ub = U(['arka_upper-back_sol', 'arka_upper-back_sag']);
+    const lb = U(['arka_lower-back_sol', 'arka_lower-back_sag']);
+    const gl = U(['arka_gluteal_sol', 'arka_gluteal_sag']);
+    if (neck) push('hs_servikal', 'Boyun Omurgası (C1–C7)', 'Baş & Boyun', mid, cy(neck) + h(neck) * 0.1);
+    if (ub) {
+      push('hs_torakal_ust', 'Üst Sırt Omurgası (T1–T6)', 'Gövde & Sırt & Bel', mid, ub[1] + h(ub) * 0.22);
+      push('hs_torakal_alt', 'Orta Sırt Omurgası (T7–T12)', 'Gövde & Sırt & Bel', mid, ub[1] + h(ub) * 0.62);
+    }
+    if (lb) {
+      push('hs_lomber_ust', 'Bel Omurgası (L1–L3)', 'Gövde & Sırt & Bel', mid, lb[1] + h(lb) * 0.3);
+      push('hs_lomber_alt', 'Bel Alt Omurga (L4–L5 / S1)', 'Gövde & Sırt & Bel', mid, lb[1] + h(lb) * 0.78);
+    }
+    if (gl) {
+      push('hs_sakrum', 'Sakrum', 'Gövde & Sırt & Bel', mid, gl[1] + h(gl) * 0.17);
+      push('hs_koksiks', 'Kuyruk Sokumu (Koksiks)', 'Gövde & Sırt & Bel', mid, gl[1] + h(gl) * 0.4);
+    }
+    for (const { s, tr } of SIDES) {
+      const ubs = B(`arka_upper-back_${s}`);
+      if (ubs) push(`hs_skapula_${s}`, `${tr} Kürek Kemiği İç Kenarı (Rhomboid)`, 'Gövde & Sırt & Bel', toward(ubs, 0.8), ubs[1] + h(ubs) * 0.28);
+      const g = B(`arka_gluteal_${s}`);
+      if (g) {
+        push(`hs_si_${s}`, `${tr} Sakroiliak Eklem`, 'Kalça & Bacak & Diz & Ayak', toward(g, 0.74), g[1] + h(g) * 0.15);
+        push(`hs_siyatik_${s}`, `${tr} Siyatik Hattı / Piriformis`, 'Kalça & Bacak & Diz & Ayak', cx(g), g[1] + h(g) * 0.5);
+        push(`hs_trokanter_${s}`, `${tr} Kalça Dış Yanı (Trokanter)`, 'Kalça & Bacak & Diz & Ayak', toward(g, 0.04), g[1] + h(g) * 0.66);
+      }
+      const tri = B(`arka_triceps_${s}`);
+      const fa = B(`arka_forearm_${s}`);
+      if (tri && fa) push(`hs_dirsek_arka_${s}`, `${tr} Dirsek Dış / Arka (Lateral Epikondil)`, 'Omuz & Kol', cx(tri), (tri[3] + fa[1]) / 2);
+      const ham = B(`arka_hamstring_${s}`);
+      const cal = B(`arka_calves_${s}`);
+      if (ham && cal) push(`hs_popliteal_${s}`, `${tr} Diz Arkası (Popliteal)`, 'Kalça & Bacak & Diz & Ayak', cx(cal), (ham[3] + cal[1]) / 2);
+      if (cal && !B(`arka_ankles_${s}`)) push(`hs_asil_${s}`, `${tr} Aşil Tendonu`, 'Kalça & Bacak & Diz & Ayak', cx(cal), cal[3] - 18);
+    }
+  }
+  return out;
+}
+
+const HOTSPOTS: Record<Sex, Record<View, Hotspot[]>> = {
+  male: { front: computeHotspots(BODY_ANATOMY.male.front, 'front'), back: computeHotspots(BODY_ANATOMY.male.back, 'back') },
+  female: { front: computeHotspots(BODY_ANATOMY.female.front, 'front'), back: computeHotspots(BODY_ANATOMY.female.back, 'back') },
+};
+
+/* ---------- Etiket sözlüğü (tüm cinsiyet/görünüm + eski kimlikler) ---------- */
+const LABEL_MAP: Record<string, string> = {};
+const GROUP_MAP: Record<string, AnatomyGroup> = {};
+(['male', 'female'] as Sex[]).forEach((sx) =>
+  (['front', 'back'] as View[]).forEach((v) => {
+    BODY_ANATOMY[sx][v].zones.forEach((z) => {
+      LABEL_MAP[z.id] = z.label;
+      GROUP_MAP[z.id] = z.group;
+    });
+    HOTSPOTS[sx][v].forEach((hs) => {
+      LABEL_MAP[hs.id] = hs.label;
+      GROUP_MAP[hs.id] = hs.group;
+    });
+  })
+);
+Object.entries(LEGACY).forEach(([id, v]) => {
+  if (!LABEL_MAP[id]) LABEL_MAP[id] = v.label;
+});
 
 export function getRegionLabel(id: string): string {
-  return BODY_REGIONS.find((r) => r.id === id)?.label || id;
+  return LABEL_MAP[id] || id;
+}
+
+/** Bölge + şiddet açıklaması (rapor / analiz metinleri için) */
+export function describePainAreas(ids: string[], intensity?: Record<string, number>): string {
+  return ids
+    .map((id) => {
+      const lvl = intensity?.[id] as PainLevel | undefined;
+      return lvl ? `${getRegionLabel(id)} (${LEVELS[lvl].label})` : getRegionLabel(id);
+    })
+    .join(', ');
+}
+
+/** Egzersiz eşleştirme için klinik kategori çıkarımı (yeni + eski kimlikler) */
+export function painCategorySet(ids: string[]): Set<'diz' | 'bel' | 'kalca' | 'boyun' | 'sirt' | 'omuz' | 'kol' | 'ayak'> {
+  const out = new Set<'diz' | 'bel' | 'kalca' | 'boyun' | 'sirt' | 'omuz' | 'kol' | 'ayak'>();
+  const expanded = ids.flatMap((id) => [id, ...(LEGACY[id]?.maps || [])]);
+  for (const id of expanded) {
+    if (/knees|diz_|popliteal|quadriceps|hamstring|tibialis|_diz$|uyluk/.test(id)) out.add('diz');
+    if (/lower-back|lomber|sakrum|koksiks|hs_si_|^bel$|sakroiliak/.test(id)) out.add('bel');
+    if (/gluteal|trokanter|kalca|siyatik|adductors|pubis/.test(id)) out.add('kalca');
+    if (/neck|servikal|tme|head|boyun|ense/.test(id)) out.add('boyun');
+    if (/upper-back|torakal|skapula|sirt|arka_trapezius/.test(id)) out.add('sirt');
+    if (/deltoids|omuz|trapezius|trapez/.test(id)) out.add('omuz');
+    if (/biceps|triceps|forearm|hands|dirsek|bilek|ust_kol/.test(id)) out.add('kol');
+    if (/ankles|feet|calves|asil|ayak|topuk|baldir/.test(id)) out.add('ayak');
+  }
+  return out;
 }
 
 interface BodyMapProps {
   selected: string[];
   onChange?: (next: string[]) => void;
+  intensities?: Record<string, PainLevel>;
+  onIntensityChange?: (next: Record<string, PainLevel>) => void;
   readOnly?: boolean;
   compact?: boolean;
+  gender?: string; // 'Kadin' | 'Erkek' | ...
 }
 
 export const BodyMap: React.FC<BodyMapProps> = ({
   selected,
   onChange,
+  intensities,
+  onIntensityChange,
   readOnly = false,
   compact = false,
+  gender,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const [sex, setSex] = useState<Sex>(gender === 'Erkek' ? 'male' : 'female');
+  const [mobileView, setMobileView] = useState<View>('front');
   const [hovered, setHovered] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [taps, setTaps] = useState<Record<string, { x: number; y: number; t: number; view: View }>>({});
+  const svgRefs = useRef<Record<View, SVGSVGElement | null>>({ front: null, back: null });
 
-  const toggle = (id: string) => {
-    if (readOnly || !onChange) return;
+  // Cinsiyet prop'u değişirse silueti senkronla
+  const lastGender = useRef(gender);
+  if (lastGender.current !== gender) {
+    lastGender.current = gender;
+    const next: Sex = gender === 'Erkek' ? 'male' : 'female';
+    if (next !== sex) setSex(next);
+  }
+
+  // Eski kimlikleri yeni anatomik bölgelere yansıt (yalnızca görselleştirme)
+  const highlighted = useMemo(() => {
+    const set = new Set<string>();
+    selected.forEach((id) => {
+      set.add(id);
+      LEGACY[id]?.maps.forEach((m) => set.add(m));
+    });
+    return set;
+  }, [selected]);
+
+  const levelOf = (id: string): PainLevel => {
+    const direct = intensities?.[id];
+    if (direct) return direct;
+    const legacyOwner = selected.find((s) => LEGACY[s]?.maps.includes(id));
+    return (legacyOwner && intensities?.[legacyOwner]) || 2;
+  };
+
+  const interactive = !readOnly && !!onChange;
+
+  const toggle = (id: string, view?: View, evt?: React.MouseEvent) => {
+    if (!interactive || !onChange) return;
     if (selected.includes(id)) {
-      onChange(selected.filter((item) => item !== id));
-    } else {
-      onChange([...selected, id]);
+      onChange(selected.filter((s) => s !== id));
+      if (intensities?.[id] && onIntensityChange) {
+        const next = { ...intensities };
+        delete next[id];
+        onIntensityChange(next);
+      }
+      if (active === id) setActive(null);
+      return;
+    }
+    onChange([...selected, id]);
+    if (onIntensityChange) onIntensityChange({ ...(intensities || {}), [id]: 2 });
+    setActive(id);
+    // Dokunulan noktayı SVG koordinatına çevir → zonklama halkası tam parmağın altında
+    const svg = view ? svgRefs.current[view] : null;
+    if (view && svg && evt && typeof svg.createSVGPoint === 'function') {
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX;
+      pt.y = evt.clientY;
+      const ctm = svg.getScreenCTM();
+      if (ctm) {
+        const p = pt.matrixTransform(ctm.inverse());
+        setTaps((prev) => ({ ...prev, [id]: { x: p.x, y: p.y, t: Date.now(), view } }));
+      }
     }
   };
 
-  const renderBody = (side: 'front' | 'back', title: string, leftHint: string, rightHint: string) => {
-    const zones = BODY_REGIONS.filter((z) => z.side === side);
+  const setLevel = (id: string, lvl: PainLevel) => {
+    if (!onIntensityChange) return;
+    onIntensityChange({ ...(intensities || {}), [id]: lvl });
+  };
+
+  const clearAll = () => {
+    if (!onChange) return;
+    onChange([]);
+    onIntensityChange?.({});
+    setActive(null);
+    setTaps({});
+  };
+
+  const animate = !compact;
+
+  const renderBody = (view: View) => {
+    const data = BODY_ANATOMY[sex][view];
+    const hotspots = HOTSPOTS[sex][view];
+    const [, , vbW, vbH] = data.viewBox.split(' ').map(Number);
+    const title = view === 'front' ? 'Ön Görünüm' : 'Arka Görünüm';
+    const leftHint = view === 'front' ? 'SAĞ' : 'SOL';
+    const rightHint = view === 'front' ? 'SOL' : 'SAĞ';
+    const hsR = 15;
+    const hideOnMobile = !compact && view !== mobileView ? 'hidden sm:flex' : 'flex';
+
+    // Seçili bölgeler için zonklama merkezi (dokunulan nokta yoksa bölge merkezi)
+    const pulseCenters: { id: string; x: number; y: number; lvl: PainLevel }[] = [];
+    data.zones.forEach((z) => {
+      if (!highlighted.has(z.id)) return;
+      const tap = taps[z.id];
+      const x = tap && tap.view === view ? tap.x : (z.bbox[0] + z.bbox[2]) / 2;
+      const y = tap && tap.view === view ? tap.y : (z.bbox[1] + z.bbox[3]) / 2;
+      pulseCenters.push({ id: z.id, x, y, lvl: levelOf(z.id) });
+    });
+
     return (
-      <div className="flex flex-col items-center">
-        <div className="text-xs font-bold uppercase tracking-wider text-[#25423B] mb-1">
-          {title}
-        </div>
-        <div className="relative">
-          <span className="absolute top-14 left-0 text-[10px] font-bold text-[#7C8A85]">
-            {leftHint}
-          </span>
-          <span className="absolute top-14 right-0 text-[10px] font-bold text-[#7C8A85]">
-            {rightHint}
-          </span>
-
+      <div key={view} className={`${hideOnMobile} flex-col items-center w-full`}>
+        <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#25423B] mb-1.5">{title}</div>
+        <div className="relative w-full flex justify-center">
+          <span className="absolute top-[18%] left-1 sm:left-2 text-[10px] font-bold text-[#9AA6A1] tracking-wider">{leftHint}</span>
+          <span className="absolute top-[18%] right-1 sm:right-2 text-[10px] font-bold text-[#9AA6A1] tracking-wider">{rightHint}</span>
           <svg
-            viewBox="0 0 200 400"
-            className={compact ? 'w-36 h-64' : 'w-52 sm:w-60 h-[360px] sm:h-[400px]'}
-            fill="none"
+            ref={(el) => {
+              svgRefs.current[view] = el;
+            }}
+            viewBox={data.viewBox}
+            style={{ aspectRatio: `${vbW} / ${vbH}` }}
+            className={compact ? 'w-32 h-auto' : 'w-full max-w-[300px] sm:max-w-[250px] lg:max-w-[270px] h-auto select-none touch-manipulation'}
+            role="img"
+            aria-label={`Ağrı haritası – ${title}`}
           >
-            {/* Subtle non-clickable arm backdrop on back view so silhouette looks complete */}
-            {side === 'back' && (
-              <g fill="#EEF3F0" stroke="#B6C9C1" strokeWidth="1.2">
-                <path d="M51 98 L67 98 L51 208 C47 215 36 213 35 204 Z" />
-                <path d="M133 98 L149 98 L165 204 C164 213 153 215 149 208 Z" />
-              </g>
-            )}
+            <defs>
+              <radialGradient id={`${uid}-bg-${view}`} cx="50%" cy="40%" r="65%">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="100%" stopColor="#F4EFE8" />
+              </radialGradient>
+              <filter id={`${uid}-glow`} x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="7" result="b" />
+                <feMerge>
+                  <feMergeNode in="b" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
 
-            {/* Spine dashed guide on back view */}
-            {side === 'back' && (
+            {/* Siluet arka planı */}
+            {data.outline && (
+              <path d={data.outline} fill={`url(#${uid}-bg-${view})`} stroke="#CBBFAE" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+            )}
+            {data.decor.map((d, i) => (
+              <path key={`decor-${i}`} d={d} fill="#D8CCBC" pointerEvents="none" />
+            ))}
+
+            {/* Anatomik kas bölgeleri */}
+            {data.zones.map((z) => {
+              const isSel = highlighted.has(z.id);
+              const isHover = hovered === z.id;
+              const lvl = levelOf(z.id);
+              const fill = isSel ? LEVELS[lvl].fill : isHover ? '#F5CDBF' : '#E7E1D7';
+              const stroke = isSel ? LEVELS[lvl].stroke : isHover ? '#C94A38' : '#FFFFFF';
+              return (
+                <g
+                  key={z.id}
+                  onClick={(e) => toggle(z.id, view, e)}
+                  onMouseEnter={() => interactive && setHovered(z.id)}
+                  onMouseLeave={() => interactive && setHovered(null)}
+                  className={interactive ? 'cursor-pointer' : ''}
+                  filter={isSel && animate ? `url(#${uid}-glow)` : undefined}
+                >
+                  <title>{z.label}</title>
+                  {z.paths.map((d, i) => (
+                    <path
+                      key={i}
+                      d={d}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={isSel ? 1.6 : 1.1}
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      className={isSel && animate ? 'bm-throb' : 'transition-[fill] duration-150'}
+                      style={isSel && animate ? { animationDuration: LEVELS[lvl].dur } : undefined}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* Omurga kılavuz çizgisi (arka) */}
+            {view === 'back' && hotspots.some((h) => h.id === 'hs_servikal') && (
               <line
-                x1="100"
-                y1="52"
-                x2="100"
-                y2="195"
+                x1={data.mid}
+                x2={data.mid}
+                y1={hotspots.find((h) => h.id === 'hs_servikal')!.y}
+                y2={hotspots.find((h) => h.id === 'hs_koksiks')?.y || 0}
                 stroke="#3B665B"
-                strokeOpacity="0.25"
-                strokeWidth="2"
-                strokeDasharray="4 4"
+                strokeOpacity={0.35}
+                strokeWidth={2}
+                strokeDasharray="6 7"
+                vectorEffect="non-scaling-stroke"
                 pointerEvents="none"
               />
             )}
 
-            {/* Interactive anatomical zones */}
-            {zones.map((zone) => {
-              const isSelected = selected.includes(zone.id);
-              const isHover = hovered === zone.id;
+            {/* Zonklama halkaları (seçili kas bölgeleri) */}
+            {animate &&
+              pulseCenters.map((p) => (
+                <g key={`pulse-${p.id}`} pointerEvents="none">
+                  <circle cx={p.x} cy={p.y} r={22} fill="none" stroke={LEVELS[p.lvl].fill} strokeWidth={5} className="bm-ripple" style={{ animationDuration: LEVELS[p.lvl].dur }} />
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={22}
+                    fill="none"
+                    stroke={LEVELS[p.lvl].fill}
+                    strokeWidth={4}
+                    className="bm-ripple"
+                    style={{ animationDuration: LEVELS[p.lvl].dur, animationDelay: `calc(${LEVELS[p.lvl].dur} / 2)` }}
+                  />
+                  <circle cx={p.x} cy={p.y} r={9} fill="#FFFFFF" stroke={LEVELS[p.lvl].stroke} strokeWidth={4} />
+                </g>
+              ))}
+            {!animate &&
+              pulseCenters.map((p) => (
+                <circle key={`dot-${p.id}`} cx={p.x} cy={p.y} r={10} fill="#FFFFFF" stroke={LEVELS[p.lvl].stroke} strokeWidth={4} pointerEvents="none" />
+              ))}
+
+            {/* Klinik eklem & omurga noktaları */}
+            {hotspots.map((hs) => {
+              const isSel = highlighted.has(hs.id);
+              if (!interactive && !isSel) return null;
+              const isHover = hovered === hs.id;
+              const lvl = levelOf(hs.id);
+              const tap = taps[hs.id];
               return (
                 <g
-                  key={zone.id}
-                  onClick={() => toggle(zone.id)}
-                  onMouseEnter={() => !readOnly && setHovered(zone.id)}
-                  onMouseLeave={() => !readOnly && setHovered(null)}
-                  className={readOnly ? '' : 'cursor-pointer'}
+                  key={hs.id}
+                  onClick={(e) => toggle(hs.id, view, e)}
+                  onMouseEnter={() => interactive && setHovered(hs.id)}
+                  onMouseLeave={() => interactive && setHovered(null)}
+                  className={interactive ? 'cursor-pointer' : ''}
                 >
-                  <path
-                    d={zone.d}
-                    fill={
-                      isSelected
-                        ? '#D14334'
-                        : isHover
-                          ? '#F3C7BF'
-                          : '#E6F0EC'
-                    }
-                    fillOpacity={isSelected ? 0.92 : 1}
-                    stroke={isSelected ? '#7A1C12' : isHover ? '#C94A38' : '#7FA195'}
-                    strokeWidth={isSelected ? 2.2 : 1.3}
-                    strokeLinejoin="round"
+                  <title>{hs.label}</title>
+                  {isSel && animate && (
+                    <>
+                      <circle cx={hs.x} cy={hs.y} r={hsR} fill={LEVELS[lvl].fill} className="bm-ripple" style={{ animationDuration: LEVELS[lvl].dur }} />
+                      <circle
+                        cx={hs.x}
+                        cy={hs.y}
+                        r={hsR}
+                        fill={LEVELS[lvl].fill}
+                        className="bm-ripple"
+                        style={{ animationDuration: LEVELS[lvl].dur, animationDelay: `calc(${LEVELS[lvl].dur} / 2)` }}
+                      />
+                    </>
+                  )}
+                  {tap && isSel && animate && Date.now() - tap.t < 1500 && (
+                    <circle cx={hs.x} cy={hs.y} r={hsR} fill="none" stroke={LEVELS[lvl].fill} strokeWidth={6} className="bm-burst" />
+                  )}
+                  {/* geniş, görünmez dokunma alanı */}
+                  <circle cx={hs.x} cy={hs.y} r={hsR + 6} fill="transparent" />
+                  <circle
+                    cx={hs.x}
+                    cy={hs.y}
+                    r={isSel ? hsR : isHover ? hsR + 2 : hsR - 3}
+                    fill={isSel ? LEVELS[lvl].fill : '#FFFFFF'}
+                    fillOpacity={isSel ? 1 : 0.92}
+                    stroke={isSel ? '#FFFFFF' : isHover ? '#C94A38' : '#C8A97E'}
+                    strokeWidth={isSel ? 4 : 3.2}
+                    strokeDasharray={isSel ? undefined : '5 4'}
                     className="transition-all duration-150"
                   />
-                  {isSelected && (
-                    <circle
-                      cx={zone.cx}
-                      cy={zone.cy}
-                      r="5"
-                      fill="#FFFFFF"
-                      stroke="#7A1C12"
-                      strokeWidth="2"
-                      pointerEvents="none"
-                    />
-                  )}
-                  <title>{zone.label}</title>
+                  {!isSel && <circle cx={hs.x} cy={hs.y} r={3.5} fill={isHover ? '#C94A38' : '#B08F62'} pointerEvents="none" />}
                 </g>
               );
             })}
+
+            {/* Dokunma anı patlama efekti (kas bölgeleri) */}
+            {animate &&
+              Object.entries(taps)
+                .filter(([id, t]) => t.view === view && highlighted.has(id) && Date.now() - t.t < 1500 && !id.startsWith('hs_'))
+                .map(([id, t]) => (
+                  <circle key={`burst-${id}-${t.t}`} cx={t.x} cy={t.y} r={18} fill="none" stroke={LEVELS[levelOf(id)].fill} strokeWidth={6} className="bm-burst" pointerEvents="none" />
+                ))}
           </svg>
         </div>
       </div>
     );
   };
 
+  /* -------- Listeden seçim için tüm bölgeler (seçili cinsiyet) -------- */
+  const allOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { id: string; label: string; group: AnatomyGroup; kind: 'kas' | 'nokta' }[] = [];
+    (['front', 'back'] as View[]).forEach((v) => {
+      BODY_ANATOMY[sex][v].zones.forEach((z) => {
+        if (seen.has(z.id)) return;
+        seen.add(z.id);
+        list.push({ id: z.id, label: `${z.label}${v === 'back' ? '' : ''}`, group: z.group, kind: 'kas' });
+      });
+      HOTSPOTS[sex][v].forEach((hs) => {
+        if (seen.has(hs.id)) return;
+        seen.add(hs.id);
+        list.push({ id: hs.id, label: hs.label, group: hs.group, kind: 'nokta' });
+      });
+    });
+    return list;
+  }, [sex]);
+
+  const normalize = (s: string) =>
+    s
+      .toLocaleLowerCase('tr-TR')
+      .replace(/ı/g, 'i')
+      .replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u')
+      .replace(/ş/g, 's')
+      .replace(/ö/g, 'o')
+      .replace(/ç/g, 'c');
+  const filtered = query.trim() ? allOptions.filter((o) => normalize(o.label).includes(normalize(query.trim()))) : allOptions;
+
+  const groups: AnatomyGroup[] = ['Baş & Boyun', 'Omuz & Kol', 'Gövde & Sırt & Bel', 'Kalça & Bacak & Diz & Ayak'];
+  const activeId = active && selected.includes(active) ? active : null;
+
   return (
     <div className="space-y-4">
-      {/* Live hover / instruction banner */}
-      {!readOnly && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl px-4 py-2.5 text-xs">
-          <span className="text-[#25423B] font-medium">
-            {hovered
-              ? `Seçmek için dokunun: `
-              : 'Vücut haritasında ağrı hissettiğiniz tüm bölgelere doğrudan dokunun:'}
-            {hovered && <strong className="text-[#C94A38]">{getRegionLabel(hovered)}</strong>}
-          </span>
-          <span className="font-bold text-[#3B665B]">
-            {selected.length} bölge seçildi
-          </span>
+      {/* Üst kontrol çubuğu */}
+      {interactive && (
+        <div className="rounded-2xl bg-gradient-to-r from-[#F3F7F5] to-[#FAF8F5] border border-[#DDE7E2] px-4 py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-[#25423B] font-medium leading-relaxed min-h-[18px]">
+              {hovered ? (
+                <>
+                  Dokunun: <strong className="text-[#C94A38]">{getRegionLabel(hovered)}</strong>
+                </>
+              ) : activeId ? (
+                <>
+                  ✓ <strong className="text-[#B01E14]">{getRegionLabel(activeId)}</strong> işaretlendi — aşağıdan şiddetini seçin
+                </>
+              ) : (
+                <>Ağrı, sızı, uyuşma veya gerginlik hissettiğiniz <strong>tüm kas bölgelerine ve eklem noktalarına</strong> dokunun.</>
+              )}
+            </div>
+            <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#DDE7E2] text-[11px] font-bold text-[#3B665B]">
+              <span className="w-2 h-2 rounded-full bg-[#DE4A36] animate-pulse" /> {selected.length} bölge
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full bg-white border border-[#DDD6CC] p-0.5 text-[11px] font-bold">
+              {(['female', 'male'] as Sex[]).map((sx) => (
+                <button
+                  key={sx}
+                  type="button"
+                  onClick={() => setSex(sx)}
+                  className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${sex === sx ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'}`}
+                >
+                  {sx === 'female' ? 'Kadın Siluet' : 'Erkek Siluet'}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex sm:hidden rounded-full bg-white border border-[#DDD6CC] p-0.5 text-[11px] font-bold">
+              {(['front', 'back'] as View[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setMobileView(v)}
+                  className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${mobileView === v ? 'bg-[#C8A97E] text-white' : 'text-[#5C6763]'}`}
+                >
+                  {v === 'front' ? 'Önden' : 'Arkadan'}
+                </button>
+              ))}
+            </div>
+            {selected.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAll}
+                className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" /> Temizle
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Dual Anatomical Views */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF8F5] rounded-3xl p-4 sm:p-5 border border-[#E5E0D8] justify-items-center">
-        {renderBody('front', 'Ön Görünüm', 'SAĞ', 'SOL')}
-        {renderBody('back', 'Arka Görünüm', 'SOL', 'SAĞ')}
+      {/* Anatomik görünümler */}
+      <div
+        className={`grid ${compact ? 'grid-cols-2 gap-2 p-2' : 'grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-5'} bg-[#FAF8F5] rounded-3xl border border-[#E5E0D8] justify-items-center`}
+      >
+        {renderBody('front')}
+        {renderBody('back')}
       </div>
 
-      {/* Selected Zones Highlight Bar */}
-      {selected.length > 0 && (
-        <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-3.5 space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#9E3223]">
-            Seçili Ağrı Bölgeleri ({selected.length})
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {selected.map((id) => (
-              <span
-                key={id}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#D14334] text-white shadow-xs"
-              >
-                {getRegionLabel(id)}
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => toggle(id)}
-                    className="hover:bg-white/20 rounded-full p-0.5 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
+      {/* Lejant */}
+      {!compact && (
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-[#5C6763]">
+          {([1, 2, 3] as PainLevel[]).map((l) => (
+            <span key={l} className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full" style={{ background: LEVELS[l].fill }} /> {LEVELS[l].label}
+            </span>
+          ))}
+          {interactive && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full border-2 border-dashed border-[#C8A97E] bg-white" /> Eklem / omurga noktası
+            </span>
+          )}
         </div>
       )}
 
-      {/* Grouped Quick-Select Buttons for fast touch selection */}
-      {!readOnly && (
-        <details className="bg-white rounded-2xl border border-[#E5E0D8] p-3.5">
+      {/* Seçili bölgeler + şiddet */}
+      {selected.length > 0 && (
+        <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-3.5 space-y-3">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#9E3223]">Seçili Ağrı Bölgeleri ({selected.length})</div>
+          <div className="flex flex-wrap gap-1.5">
+            {selected.map((id) => {
+              const lvl = levelOf(id);
+              const isActive = activeId === id;
+              return (
+                <span
+                  key={id}
+                  onClick={() => interactive && setActive(id)}
+                  className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-xs font-bold text-white shadow-xs ${interactive ? 'cursor-pointer' : ''} ${isActive ? 'ring-2 ring-offset-1 ring-[#1C352E]' : ''}`}
+                  style={{ background: LEVELS[lvl].fill }}
+                >
+                  {getRegionLabel(id)}
+                  {intensities?.[id] && <span className="text-[10px] font-semibold opacity-90">• {LEVELS[lvl].label}</span>}
+                  {interactive && (
+                    <button
+                      type="button"
+                      aria-label="Kaldır"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggle(id);
+                      }}
+                      className="hover:bg-white/25 rounded-full p-0.5 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+          {interactive && onIntensityChange && activeId && (
+            <div className="flex flex-wrap items-center gap-2 bg-white rounded-xl border border-[#F2CFC9] px-3 py-2">
+              <span className="text-[11px] font-bold text-[#4A2520]">{getRegionLabel(activeId)} – ağrı şiddeti:</span>
+              {([1, 2, 3] as PainLevel[]).map((l) => {
+                const on = levelOf(activeId) === l;
+                return (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLevel(activeId, l)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer transition-all ${on ? 'text-white shadow-sm' : 'bg-white text-[#4A5551]'}`}
+                    style={on ? { background: LEVELS[l].fill, borderColor: LEVELS[l].fill } : { borderColor: '#E7C9C2' }}
+                  >
+                    {LEVELS[l].label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Listeden arama & hızlı seçim */}
+      {interactive && (
+        <details className="bg-white rounded-2xl border border-[#E5E0D8] p-3.5 group">
           <summary className="text-xs font-bold text-[#3B665B] cursor-pointer select-none">
-            Tüm 41 Bölgeyi Listeden Hızlı Seç / Düzenle
+            Bölgeyi bulamadınız mı? Listeden ara & seç ({allOptions.length} bölge)
           </summary>
           <div className="mt-3 space-y-3">
-            {(
-              ['Baş & Boyun', 'Omuz & Kol', 'Gövde & Sırt & Bel', 'Kalça & Bacak & Diz & Ayak'] as const
-            ).map((grp) => (
-              <div key={grp} className="space-y-1.5">
-                <div className="text-[11px] font-bold text-[#5C6763]">{grp}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {BODY_REGIONS.filter((r) => r.group === grp).map((r) => {
-                    const active = selected.includes(r.id);
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => toggle(r.id)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#D14334] text-white border-[#D14334]'
-                            : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC] hover:border-[#C94A38]'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    );
-                  })}
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5]">
+              <Search className="w-4 h-4 text-[#7C8A85]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Ara: diz, bel, L4, kürek, çene..."
+                className="flex-1 bg-transparent outline-none text-sm"
+              />
+            </label>
+            {groups.map((grp) => {
+              const items = filtered.filter((o) => o.group === grp);
+              if (!items.length) return null;
+              return (
+                <div key={grp} className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#5C6763]">{grp}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((o) => {
+                      const on = selected.includes(o.id);
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onClick={() => toggle(o.id)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                            on ? 'bg-[#DE4A36] text-white border-[#DE4A36]' : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC] hover:border-[#C94A38]'
+                          }`}
+                        >
+                          {o.kind === 'nokta' ? '◎ ' : ''}
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </details>
+      )}
+
+      {!compact && (
+        <p className="text-[10px] text-center text-[#A3ACA8]">
+          Anatomik çizim: react-native-body-highlighter (MIT) • Klinik bölge haritalaması: Fzt. Hilal Kaleli
+        </p>
       )}
     </div>
   );

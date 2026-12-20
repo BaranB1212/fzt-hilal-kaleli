@@ -1,5 +1,5 @@
 import { ExerciseItem, Patient } from '../types/clinic';
-import { getRegionLabel } from '../components/BodyMap';
+import { describePainAreas, painCategorySet } from '../components/BodyMap';
 import { getSessionToken } from './security';
 
 export interface SuggestedPrescriptionItem {
@@ -163,14 +163,14 @@ export function runRuleBasedAnalysis(
     contraindicated.push('20. haftadan sonra uzun sırtüstü düz yatış, Valsalva (nefes tutma), yüksek darbeli zıplama ve derin karın sıkıştırmaları.');
   }
 
-  const painSet = new Set(anm.painAreas);
-  if (painSet.has('sag_diz') || painSet.has('sol_diz')) {
+  const painCat = painCategorySet(anm.painAreas);
+  if (painCat.has('diz')) {
     contraindicated.push('90° altı derin squat, diz üzerine ani dönme (pivot) ve yüksek darbeli sıçramalar.');
   }
-  if (painSet.has('bel') || painSet.has('sakroiliak')) {
+  if (painCat.has('bel')) {
     contraindicated.push('Ağır yükle belden öne bükülme, kontrolsüz ani omurga rotasyonları.');
   }
-  if (painSet.has('sag_omuz') || painSet.has('sol_omuz')) {
+  if (painCat.has('omuz')) {
     contraindicated.push('Ağrılı açıda baş üstü pres ve omuz başını öne iten dar tutuş itişler.');
   }
 
@@ -191,16 +191,16 @@ export function runRuleBasedAnalysis(
   const physioOnly = catalog.filter((e) => e.domain !== 'fitness');
   const matched = physioOnly.filter((ex) => {
     if (anm.pregnancy.isApplicable && !ex.pregnancySafe) return false;
-    if (painSet.has('sag_diz') || painSet.has('sol_diz') || painSet.has('sag_uyluk') || painSet.has('sol_uyluk')) {
+    if (painCat.has('diz')) {
       if (ex.region === 'Bacak & Diz' || ex.region === 'Kalça') return true;
     }
-    if (painSet.has('bel') || painSet.has('kalca') || painSet.has('sag_kalca') || painSet.has('sakroiliak')) {
+    if (painCat.has('bel') || painCat.has('kalca')) {
       if (ex.region === 'Bel & Omurga' || ex.region === 'Kalça') return true;
     }
-    if (painSet.has('boyun') || painSet.has('boyun_arka') || painSet.has('ust_sirt') || painSet.has('orta_sirt')) {
+    if (painCat.has('boyun') || painCat.has('sirt')) {
       if (ex.region === 'Boyun' || ex.region === 'Sırt & Postür') return true;
     }
-    if (painSet.has('sag_omuz') || painSet.has('sol_omuz') || painSet.has('sag_trapez') || painSet.has('sol_trapez')) {
+    if (painCat.has('omuz')) {
       if (ex.region === 'Omuz' || ex.region === 'Sırt & Postür') return true;
     }
     if (anm.pregnancy.isApplicable && ex.domain === 'hamilelik') return true;
@@ -228,7 +228,7 @@ export function runRuleBasedAnalysis(
     selectionReason: `${ex.region} bölgesi için eklem koruyucu stabilizasyon ve ağrısız mobilite desteği.`,
   }));
 
-  const areaNames = anm.painAreas.map(getRegionLabel).join(', ') || 'Genel';
+  const areaNames = describePainAreas(anm.painAreas, anm.painIntensity) || 'Genel';
   const summary = `${patient.fullName} (${anm.heightCm} cm, ${anm.weightKg} kg, BKİ ${anm.bmi}) için birincil şikayet bölgeleri: ${areaNames}. İstirahat VAS: ${anm.vasPainRest}/10, Aktivite VAS: ${anm.vasPainActivity}/10. ${anm.doctorDiagnosis ? `Hekim tanısı: ${anm.doctorDiagnosis}.` : ''} Kısıtlarına ve hedefine uygun ${suggestedPrescription.length} hareketlik fazlı klinik reçete taslağı oluşturuldu.`;
 
   const biomechanicalInsight = `Meslek (${anm.occupation || 'Belirtilmedi'}) ve günlük ${anm.dailySittingHours} saat oturma paterni göz önüne alındığında, ilgili eklem çevresi stabilizatör kasların aktive edilmesi ve ağrısız hareket açıklığının korunması temel önceliktir.`;
@@ -336,27 +336,57 @@ export async function runGeminiAnalysis(
   const baseline = runRuleBasedAnalysis(patient, catalog);
   if (!patient.anamnesis) return baseline;
 
-  const physioCatalogSummary = catalog
-    .filter((e) => e.domain !== 'fitness')
-    .slice(0, 60)
-    .map((e) => `${e.id} | ${e.name} | Bölge:${e.region} | Ekipman:${e.equipment} | HamilelikGüvenli:${e.pregnancySafe ? 'Evet' : 'Hayır'}`)
+  const anm = patient.anamnesis;
+  const painCats = painCategorySet(anm.painAreas);
+  const scoredCatalog = [...catalog]
+    .filter((e) => !anm.pregnancy.isApplicable || e.pregnancySafe)
+    .filter((e) => e.domain !== 'fitness' || anm.focusAreas.includes('fitness'))
+    .sort((a, b) => {
+      const score = (e: ExerciseItem) => {
+        let s = e.domain === 'fizyoterapi' ? 3 : e.domain === 'postur' ? 2 : 1;
+        if (painCats.has('diz') && (e.region === 'Bacak & Diz' || e.region === 'Kalça')) s += 5;
+        if ((painCats.has('bel') || painCats.has('kalca')) && (e.region === 'Bel & Omurga' || e.region === 'Kalça')) s += 5;
+        if ((painCats.has('boyun') || painCats.has('sirt')) && (e.region === 'Boyun' || e.region === 'Sırt & Postür')) s += 5;
+        if (painCats.has('omuz') && (e.region === 'Omuz' || e.region === 'Sırt & Postür')) s += 5;
+        if (anm.pregnancy.isApplicable && e.domain === 'hamilelik') s += 6;
+        return s;
+      };
+      return score(b) - score(a);
+    })
+    .slice(0, 75);
+
+  const physioCatalogSummary = scoredCatalog
+    .map(
+      (e) =>
+        `${e.id} | ${e.name} | Bölge:${e.region} | Alan:${e.domain} | Ekipman:${e.equipment} | HamilelikGüvenli:${
+          e.pregnancySafe ? 'Evet' : 'Hayır'
+        }`
+    )
     .join('\n');
 
-  const prompt = `Sen Fizyoterapist Hilal Kaleli'ye destek veren kıdemli bir Ortopedik & Kadın Sağlığı Fizyoterapistisin.
-Aşağıdaki danışanın anamnezini, MR/röntgen geçmişini, doktor kısıtlarını, boy/kilo/BKİ'sini ve kırmızı bayraklarını derinlemesine analiz et.
-YALNIZCA geçerli bir JSON objesi döndür (markdown bloğu olmadan):
+  const prompt = `Sen Fizyoterapist Hilal Kaleli'nin kliniğinde 15+ yıl deneyimli, kanıta dayalı çalışan kıdemli bir Ortopedik, Omurga, Spor & Kadın Sağlığı Uzman Fizyoterapistisin (MSc PT).
+Görevin: Fzt. Hilal Kaleli'nin klinik iş yükünün %85'ini üstlenmek — danışanın tüm anamnezini, ağrı haritasını (bölge + hafif/orta/şiddetli yoğunluğu), MR/röntgen bulgularını, doktor tanısını ve yasaklarını, kırmızı bayrakları, kronik hastalıklarını/ilaçlarını, hamilelik durumunu, mesleğini, oturma süresini ve evdeki ekipmanlarını derinlemesine analiz ederek doğrudan uygulanabilir, kusursuz bir klinik değerlendirme, 5-7 hareketlik fazlandırılmış egzersiz reçetesi ve danışana gönderilmeye hazır profesyonel rapor üretmek.
+
+KLİNİK ALTIN KURALLAR:
+1. Hamilelik/doğum sonrası varsa SADECE HamilelikGüvenli:Evet egzersizleri seç; 20. haftadan sonra uzun sırtüstü düz yatış ve Valsalva'yı kontrendike listesine yaz.
+2. Doktorun yasakladığı hareketlerle çelişen hiçbir egzersizi reçeteye koyma.
+3. Kırmızı bayrak (gece ağrısı, uyuşma/karıncalanma, güç kaybı, idrar/dışkı kontrol kaybı, denge kaybı, yakın travma) varsa riskAlerts içine en başa hekim yönlendirme uyarısı ekle.
+4. Egzersiz reçetesini danışanın haftalık müsait gün sayısına (${anm.fitness.weeklyDaysAvailable || 3} gün) ve evdeki ekipmanlarına (${anm.fitness.availableEquipment.join(', ') || 'Ekipmansız'}) göre 1-2 ısınma/mobilite ("isinma"), 3-4 ana kuvvet/stabilizasyon ("ana"), 1 soğuma/esneme ("soguma") olacak şekilde 5-7 hareketten oluştur.
+5. Danışana gönderilecek "patientFacingReport" metninde ASLA "yapay zeka", "AI", "sistem", "algoritma", "otomatik" gibi kelimeler geçmesin; tamamen Fzt. Hilal Kaleli'nin kendi kaleminden çıkmış gibi 1. tekil şahısla ("inceledim", "planladım", "öneriyorum") sıcak, güven verici, tıbbi açıdan doyurucu ve "Sağlıklı ve ağrısız günler dilerim,\nFzt. Hilal Kaleli" imzasıyla bitsin.
+
+YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
 {
-  "summary": "4-5 cümlelik kapsamlı Türkçe klinik değerlendirme özeti (sadece fizyoterapist görür)",
-  "biomechanicalInsight": "2-3 cümlelik biyomekanik ve postür/yaşam tarzı ilişkisi yorumu",
-  "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi kaleminden çıkmış gibi son derece sıcak, doğal, güven veren ve profesyonel 3-4 paragraflık Türkçe değerlendirme mektubu. ASLA yapay zeka, sistem, algoritma veya otomatik analiz kelimesi geçmesin; tamamen 1. tekil şahıs ('inceledim', 'hazırladım', 'öneriyorum') ile yazılsın ve 'Fzt. Hilal Kaleli' imzasıyla bitsin.",
-  "riskAlerts": ["kırmızı bayraklar, MR güncelliği, doktor kısıtları"],
-  "contraindicatedMovements": ["bu danışanın kesinlikle kaçınması gereken 2-4 hareket/durum"],
+  "summary": "5-6 cümlelik derin klinik değerlendirme ve olası biyomekanik/doku kaynağı yorumu (yalnızca Fzt. Hilal Kaleli görür; MR/tanı, VAS, ağrı karakteri ve kırmızı bayrak korelasyonuyla)",
+  "biomechanicalInsight": "3-4 cümlelik postür, mesleki yüklenme, oturma süresi, BKİ ve kinetik zincir ilişkisi analizi",
+  "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı, anlaşılır ve güven veren Türkçe değerlendirme raporu.",
+  "riskAlerts": ["kırmızı bayraklar, MR güncelliği, doktor kısıtları, ilaç/kronik hastalık dikkat noktaları"],
+  "contraindicatedMovements": ["bu danışanın kesinlikle kaçınması gereken 3-5 spesifik hareket veya günlük yaşam alışkanlığı"],
   "phasedPlan": {
-    "phase1": "Hafta 1-2 hedefi ve yükleme stratejisi",
-    "phase2": "Hafta 3-4 progresyon hedefi",
-    "progressionCriteria": "Faz geçiş kriteri (VAS / uyum)"
+    "phase1": "Hafta 1-2: Somut hedef, yükleme stratejisi (RPE/VAS sınırı) ve günlük yaşam ergonomisi",
+    "phase2": "Hafta 3-4: Progresyon hedefleri, direnç/tekrar artışı ve fonksiyonel geçiş",
+    "progressionCriteria": "Faz geçiş için objektif klinik kriterler (VAS, ertesi gün reaksiyonu, uyum %)"
   },
-  "recommendedPrinciples": ["3-4 net fizyoterapi prensibi"],
+  "recommendedPrinciples": ["4-5 somut, bu vakaya özel fizyoterapi ve ergonomi prensibi"],
   "packageRecommendations": [
     {
       "packageTitle": "Önerilen paket adı (örn: 3 Aylık Kapsamlı Omurga Paketi veya Evde Manuel Terapi 5'li Paket)",
@@ -378,40 +408,59 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown bloğu olmadan):
       "rpe": "RPE 6/10",
       "frequency": "Haftada 4 gün",
       "daysOfWeek": ["Pzt", "Çar", "Cum", "Paz"],
-      "customNote": "Bu danışana özel Türkçe yapılış, nefes ve dikkat notu",
-      "selectionReason": "Fizyoterapiste bu hareketin neden bu danışan için seçildiğini açıklayan 1 cümlelik klinik gerekçe"
+      "customNote": "Bu danışana özel Türkçe yapılış, nefes, ağrı sınırı ve form ipucu",
+      "selectionReason": "Fizyoterapiste bu hareketin neden bu vakada seçildiğini açıklayan 1 cümlelik klinik gerekçe"
     }
   ]
 }
 
-DANIŞAN DOSYASI:
+DANIŞAN DOSYASI (TAM ANAMNEZ):
 ${JSON.stringify({
     ad: patient.fullName,
-    cinsiyet: patient.anamnesis.gender,
-    boyCm: patient.anamnesis.heightCm,
-    kiloKg: patient.anamnesis.weightKg,
-    bki: patient.anamnesis.bmi,
-    meslek: patient.anamnesis.occupation,
-    gunlukOturmaSaat: patient.anamnesis.dailySittingHours,
-    sikayet: patient.anamnesis.chiefComplaint,
-    bolgeler: patient.anamnesis.painAreas.map(getRegionLabel),
-    vasIstirahat: patient.anamnesis.vasPainRest,
-    vasAktivite: patient.anamnesis.vasPainActivity,
-    mr: patient.anamnesis.imaging.hasMR
-      ? `${patient.anamnesis.imaging.mrRecency} (${patient.anamnesis.imaging.mrDate}) - ${patient.anamnesis.imaging.mrRegion}: ${patient.anamnesis.imaging.mrSummary}`
+    dogumYili: anm.birthYear,
+    cinsiyet: anm.gender,
+    boyCm: anm.heightCm,
+    kiloKg: anm.weightKg,
+    bki: anm.bmi,
+    meslek: anm.occupation,
+    gunlukOturmaSaat: anm.dailySittingHours,
+    uykuKalitesi: anm.sleepQuality,
+    sigara: anm.smoking,
+    odakAlanlari: anm.focusAreas,
+    sikayet: anm.chiefComplaint,
+    sure: anm.symptomDuration,
+    aktifAgriYokBeyani: Boolean(anm.noPainDeclared),
+    bolgelerVeSiddet: describePainAreas(anm.painAreas, anm.painIntensity),
+    vasIstirahat: anm.vasPainRest,
+    vasAktivite: anm.vasPainActivity,
+    agriKarakteri: anm.painCharacter,
+    artiranDurumlar: anm.aggravatingFactors,
+    azaltanDurumlar: anm.relievingFactors,
+    mr: anm.imaging.hasMR
+      ? `${anm.imaging.mrRecency} (${anm.imaging.mrDate}) - ${anm.imaging.mrRegion}: ${anm.imaging.mrSummary}`
       : 'Yok',
-    doktorTanisi: patient.anamnesis.doctorDiagnosis,
-    ameliyat: `${patient.anamnesis.surgeryRecommended} - ${patient.anamnesis.surgeryDetails}`,
-    doktorKisitlari: patient.anamnesis.doctorRestrictions,
-    doktorOnerileri: patient.anamnesis.doctorRecommendedActivities,
-    kirmiziBayraklar: patient.anamnesis.redFlags,
-    hamilelik: patient.anamnesis.pregnancy,
-    ekipman: patient.anamnesis.fitness.availableEquipment,
-    hedef: patient.anamnesis.fitness.primaryGoal,
-    ekNot: patient.anamnesis.additionalNotes,
+    rontgen: anm.imaging.hasXray
+      ? `${anm.imaging.xrayRecency} (${anm.imaging.xrayDate}): ${anm.imaging.xraySummary}`
+      : 'Yok',
+    doktorTanisi: anm.doctorDiagnosis,
+    ameliyat: `${anm.surgeryRecommended} - ${anm.surgeryDetails}`,
+    doktorKisitlari: anm.doctorRestrictions,
+    doktorOnerileri: anm.doctorRecommendedActivities,
+    kronikHastaliklar: anm.chronicDiseases,
+    gecmisAmeliyatlar: anm.pastSurgeries,
+    ilaclar: anm.medications,
+    aileOykusu: anm.familyHistory,
+    oncekiFizyoterapi: anm.previousPhysio,
+    kirmiziBayraklar: anm.redFlags,
+    hamilelik: anm.pregnancy,
+    haftalikMusaitGun: anm.fitness.weeklyDaysAvailable,
+    seansSuresiDk: anm.fitness.sessionMinutes,
+    ekipman: anm.fitness.availableEquipment,
+    hedef: anm.fitness.primaryGoal,
+    ekNot: anm.additionalNotes,
   })}
 
-EGZERSİZ KATALOĞU (Yalnızca bu ID'lerden 4-6 adet seç):
+EGZERSİZ KATALOĞU (YALNIZCA bu listedeki TAM exerciseId değerlerinden 5-7 adet seç):
 ${physioCatalogSummary}`;
 
   const mapParsedResult = (parsed: any): ClinicalAnalysisResult => {
@@ -494,7 +543,7 @@ ${physioCatalogSummary}`;
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
           }),
         }
       );
