@@ -146,7 +146,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {pendingLeads.map((lead) => {
                   const welcomeMsg = `Merhaba ${lead.fullName}, ben Fzt. Hilal Kaleli. Web sitemizden ilettiğiniz ön değerlendirme talebinizi aldım! Size özel danışan portalınızı hemen açtım:\n\n🌐 Giriş: ${window.location.origin}/giris\n👤 Kullanıcı Adı: ${lead.username}\n🔑 Şifre: ${lead.password}\n\nGiriş yapıp detaylı anamnez ve varsa MR/röntgen bilgilerinizi doldurabilirsiniz, ardından size özel programınızı hazırlayacağım.`;
                   const igTarget = lead.email?.startsWith('@')
-                    ? `https://ig.me/m/${lead.email.replace(/^@/, '')}`
+                    ? `https://ig.me/m/${lead.email.replace(/^@/, '')}?text=${encodeURIComponent(welcomeMsg)}`
                     : 'https://www.instagram.com/direct/inbox/';
                   return (
                     <div

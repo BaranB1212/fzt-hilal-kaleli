@@ -43,8 +43,10 @@ function getInstagramHandle(raw?: string): string {
   return clean || 'fzt.hilalkaleli';
 }
 
-function getInstagramDmUrl(raw?: string): string {
-  return `https://ig.me/m/${getInstagramHandle(raw)}`;
+function getInstagramDmUrl(raw?: string, prefillText?: string): string {
+  const base = `https://ig.me/m/${getInstagramHandle(raw)}`;
+  if (!prefillText) return base;
+  return `${base}?text=${encodeURIComponent(prefillText)}`;
 }
 
 function getInstagramProfileUrl(raw?: string): string {
@@ -264,7 +266,7 @@ export const LandingPage: React.FC = () => {
     navigator.clipboard?.writeText(submittedInfo.summaryMsg).catch(() => {});
     setCopiedMsg(true);
     setTimeout(() => setCopiedMsg(false), 3000);
-    window.open(igDmUrl, '_blank', 'noopener,noreferrer');
+    window.open(getInstagramDmUrl(settings?.instagram, submittedInfo.summaryMsg), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -616,7 +618,10 @@ export const LandingPage: React.FC = () => {
                       Bu Paket İçin Talep Oluştur
                     </button>
                     <a
-                      href={igDmUrl}
+                      href={getInstagramDmUrl(
+                        settings?.instagram,
+                        `Merhaba Fzt. Hilal Kaleli, "${pkg.name}" (${pkg.price.toLocaleString('tr-TR')} ${pkg.currency}) paketi hakkında bilgi almak istiyorum.`
+                      )}
                       target="_blank"
                       rel="noreferrer"
                       className="w-full py-2 rounded-xl bg-white border border-[#DDD6CC] hover:border-[#C13584] text-[#4A5551] text-xs font-bold inline-flex items-center justify-center gap-1.5"
@@ -667,7 +672,10 @@ export const LandingPage: React.FC = () => {
                         Bu Hizmeti Talep Et
                       </button>
                       <a
-                        href={igDmUrl}
+                        href={getInstagramDmUrl(
+                          settings?.instagram,
+                          `Merhaba Fzt. Hilal Kaleli, kadın danışanlara özel "${srv.name}" (${srv.price.toLocaleString('tr-TR')} ${srv.currency}) hizmeti hakkında bilgi almak istiyorum.`
+                        )}
                         target="_blank"
                         rel="noreferrer"
                         className="w-full py-2 rounded-xl bg-white border border-[#E6CBB5] text-[#6E4429] text-xs font-bold inline-flex items-center justify-center gap-1.5"
@@ -726,7 +734,7 @@ export const LandingPage: React.FC = () => {
                     className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#833AB4] via-[#C13584] to-[#E1306C] text-white text-sm font-bold shadow-md cursor-pointer"
                   >
                     <Instagram className="w-4 h-4" />
-                    {copiedMsg ? 'Mesaj Kopyalandı! Instagram Açılıyor...' : 'Mesajı Kopyala & Instagram DM’den Gönder'}
+                    {copiedMsg ? 'Instagram DM Hazır Mesajla Açılıyor...' : 'Instagram DM ile Tek Tıkla Gönder'}
                   </button>
                   <button
                     type="button"

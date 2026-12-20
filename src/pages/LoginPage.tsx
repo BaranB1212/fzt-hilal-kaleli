@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Lock, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { ClinicSettings, Patient } from '../types/clinic';
 import { authenticatePatient } from '../lib/storage';
 import {
   getLoginLockStatus,
+  getRememberedPatient,
   recordFailedLoginAttempt,
   resetLoginAttempts,
+  setRememberedAdmin,
+  setRememberedPatient,
   setSessionToken,
   sha256Hex,
 } from '../lib/security';
@@ -14,7 +17,7 @@ import { BrandLogo } from '../components/BrandLogo';
 
 interface LoginPageProps {
   settings: ClinicSettings;
-  onAdminLogin: () => void;
+  onAdminLogin: (rememberMe: boolean) => void;
   onPatientLogin: (patient: Patient) => void;
 }
 
@@ -29,6 +32,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [role, setRole] = useState<'danisan' | 'admin'>('danisan');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberedPatient, setRememberedPatientState] = useState(() => getRememberedPatient());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [lockSec, setLockSec] = useState(() => getLoginLockStatus().remainingSec);
@@ -70,9 +76,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           if (resp.ok) {
             const data = await resp.json();
             if (data?.ok && data?.token) {
-              setSessionToken(data.token);
+              setSessionToken(data.token, rememberMe);
+              setRememberedAdmin(rememberMe);
               resetLoginAttempts();
-              onAdminLogin();
+              onAdminLogin(rememberMe);
               return;
             }
           } else if (resp.status === 401 || resp.status === 429) {
@@ -95,8 +102,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           const expectedHash = customPlain ? await sha256Hex(customPlain) : DEFAULT_ADMIN_HASH;
 
           if (username.trim().toLowerCase() === expectedUser && inputHash === expectedHash) {
+            setRememberedAdmin(rememberMe);
             resetLoginAttempts();
-            onAdminLogin();
+            onAdminLogin(rememberMe);
             return;
           }
           await new Promise((r) => setTimeout(r, 650));
@@ -112,6 +120,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         const found = await authenticatePatient(username, password);
         if (found) {
           resetLoginAttempts();
+          if (rememberMe) {
+            setRememberedPatient({
+              token: found.token,
+              fullName: found.fullName,
+              username: found.username,
+            });
+          } else {
+            setRememberedPatient(null);
+          }
           onPatientLogin(found);
         } else {
           await new Promise((r) => setTimeout(r, 650));
@@ -198,6 +215,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           )}
 
+          {role === 'danisan' && rememberedPatient && (
+            <div className="bg-[#F3F7F5] border border-[#CFE0D9] rounded-2xl p-3.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#25423B]">Kayıtlı Oturumunuz Bulundu</div>
+                <div className="text-xs text-[#4A5551] truncate">{rememberedPatient.fullName}</div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Link
+                  to={`/danisan/${rememberedPatient.token}`}
+                  className="px-3 py-1.5 rounded-xl bg-[#2B5046] text-white text-xs font-bold"
+                >
+                  Devam Et →
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRememberedPatient(null);
+                    setRememberedPatientState(null);
+                  }}
+                  className="text-[11px] text-[#6C7773] hover:text-[#9E3223] px-1.5 cursor-pointer"
+                  title="Kayıtlı oturumu unut"
+                >
+                  Unut
+                </button>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">
@@ -216,17 +261,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#4A5551] mb-1.5">Şifre</label>
-              <input
-                required
-                disabled={lockSec > 0}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#2B5046] outline-none text-sm disabled:opacity-50"
-              />
+              <div className="relative">
+                <input
+                  required
+                  disabled={lockSec > 0}
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-4 pr-11 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#2B5046] outline-none text-sm disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#5C6763] hover:text-[#1E2422] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#4A5551] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 accent-[#2B5046] rounded"
+              />
+              Beni hatırla (Bu cihazda tekrar şifre sorma)
+            </label>
 
             {error && (
               <div className="text-xs font-semibold text-[#9E3223] bg-[#FDF4F2] border border-[#F2CFC9] rounded-xl p-3">

@@ -102,14 +102,76 @@ export function generateStrongPassword(length = 10): string {
   return Array.from(arr, (n) => chars[n % chars.length]).join('');
 }
 
-// Signed session token storage (sessionStorage clears automatically on browser close)
+// Signed session token storage (supports both sessionStorage and Remember-Me localStorage)
 const TOKEN_KEY = 'fzt_hilal_session_token_v1';
+const REMEMBER_ADMIN_KEY = 'fzt_hilal_remember_admin_v1';
+const REMEMBER_PATIENT_KEY = 'fzt_hilal_remember_patient_v1';
 
 export function getSessionToken(): string {
-  return sessionStorage.getItem(TOKEN_KEY) || '';
+  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
 }
 
-export function setSessionToken(token: string): void {
-  if (token) sessionStorage.setItem(TOKEN_KEY, token);
-  else sessionStorage.removeItem(TOKEN_KEY);
+export function setSessionToken(token: string, remember = false): void {
+  if (!token) {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    return;
+  }
+  sessionStorage.setItem(TOKEN_KEY, token);
+  if (remember) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function setRememberedAdmin(remember: boolean): void {
+  try {
+    if (remember) {
+      const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 days
+      localStorage.setItem(REMEMBER_ADMIN_KEY, JSON.stringify({ expiresAt }));
+    } else {
+      localStorage.removeItem(REMEMBER_ADMIN_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function isRememberedAdminValid(): boolean {
+  try {
+    const raw = localStorage.getItem(REMEMBER_ADMIN_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { expiresAt: number };
+    if (Date.now() > parsed.expiresAt) {
+      localStorage.removeItem(REMEMBER_ADMIN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function setRememberedPatient(info: { token: string; fullName: string; username: string } | null): void {
+  try {
+    if (!info) {
+      localStorage.removeItem(REMEMBER_PATIENT_KEY);
+    } else {
+      localStorage.setItem(REMEMBER_PATIENT_KEY, JSON.stringify(info));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getRememberedPatient(): { token: string; fullName: string; username: string } | null {
+  try {
+    const raw = localStorage.getItem(REMEMBER_PATIENT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }

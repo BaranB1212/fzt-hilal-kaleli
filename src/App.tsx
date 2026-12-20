@@ -35,7 +35,7 @@ import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
 import { BrandLogo } from './components/BrandLogo';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
-import { setSessionToken } from './lib/security';
+import { isRememberedAdminValid, setRememberedAdmin, setSessionToken } from './lib/security';
 import { DashboardPage } from './pages/DashboardPage';
 import { PatientsListPage } from './pages/PatientsListPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
@@ -68,17 +68,20 @@ const ClinicianApp: React.FC = () => {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Admin auth state (sessionStorage clears on browser close + 45 min inactivity auto-logout)
+  // Admin auth state (supports both Remember-Me 7-day localStorage and standard sessionStorage)
   const [isAdminAuth, setIsAdminAuth] = useState<boolean>(() => {
     try {
-      return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+      return (
+        sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true' ||
+        isRememberedAdminValid()
+      );
     } catch {
       return false;
     }
   });
 
   useEffect(() => {
-    if (!isAdminAuth) return;
+    if (!isAdminAuth || isRememberedAdminValid()) return;
     const expire = () => {
       try {
         sessionStorage.removeItem(ADMIN_SESSION_KEY);
@@ -171,8 +174,9 @@ const ClinicianApp: React.FC = () => {
     return (
       <LoginPage
         settings={settings}
-        onAdminLogin={() => {
+        onAdminLogin={(rememberMe) => {
           sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+          setRememberedAdmin(rememberMe);
           setIsAdminAuth(true);
         }}
         onPatientLogin={(p) => {
@@ -355,7 +359,10 @@ const ClinicianApp: React.FC = () => {
 
             <button
               onClick={() => {
+                sessionStorage.removeItem(ADMIN_SESSION_KEY);
                 localStorage.removeItem(ADMIN_SESSION_KEY);
+                setRememberedAdmin(false);
+                setSessionToken('');
                 setIsAdminAuth(false);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FDF4F2] hover:bg-[#FCE2DC] border border-[#F2CFC9] text-xs font-semibold text-[#9E3223] cursor-pointer"
