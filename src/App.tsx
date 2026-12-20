@@ -130,6 +130,15 @@ const ClinicianApp: React.FC = () => {
       .catch(() => setFreePhotoExercises([]));
   }, []);
 
+  // Auto-sync live patient activity every 30 seconds while Admin panel is open
+  useEffect(() => {
+    if (!isAdminAuth) return;
+    const poll = window.setInterval(() => {
+      refreshAll().catch(() => {});
+    }, 30000);
+    return () => window.clearInterval(poll);
+  }, [isAdminAuth]);
+
   const allExercises = useMemo(
     () => [...customExercises, ...PHYSIO_EXERCISES, ...freePhotoExercises],
     [customExercises, freePhotoExercises]

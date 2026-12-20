@@ -16,6 +16,7 @@ import {
   findPatientByToken,
   formatDateTr,
   generateId,
+  recordPatientPresence,
   savePatient,
 } from '../lib/storage';
 import { triggerFreePushNotification } from '../lib/notifications';
@@ -45,6 +46,7 @@ export const PublicProgramPage: React.FC = () => {
         const p = await findPatientByToken(token);
         if (p) {
           setPatient(p);
+          recordPatientPresence(p, 'Egzersiz programını açtı').then(setPatient).catch(() => {});
         }
       }
       setLoading(false);
@@ -254,7 +256,18 @@ export const PublicProgramPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setGuidedOpen(true)}
+                  onClick={() => {
+                    setGuidedOpen(true);
+                    if (patient) {
+                      recordPatientPresence(
+                        patient,
+                        'Canlı rehberli egzersiz seansını başlattı',
+                        latestProgram.title
+                      )
+                        .then(setPatient)
+                        .catch(() => {});
+                    }
+                  }}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#2B5046] to-[#3B665B] hover:from-[#1C352E] hover:to-[#2B5046] text-white text-sm font-bold shadow-md cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-[#E7D3B0]" /> Canlı Rehberli Başlat (Sesli + Ayna)

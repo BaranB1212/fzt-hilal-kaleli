@@ -126,6 +126,20 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   // Clinician reply message state
   const [replyText, setReplyText] = useState('');
 
+  // Local credential edit state (prevents async Supabase race condition on keystroke!)
+  const [credUser, setCredUser] = useState(patient.username || '');
+  const [credPass, setCredPass] = useState(patient.password || '');
+  const [credSavedMsg, setCredSavedMsg] = useState('');
+
+  const handleSaveCredentials = async () => {
+    const cleanUser = credUser.trim();
+    const cleanPass = credPass.trim();
+    if (!cleanUser || !cleanPass) return;
+    await onUpdatePatient({ ...patient, username: cleanUser, password: cleanPass });
+    setCredSavedMsg('Giriş bilgileri buluta kaydedildi ✓');
+    setTimeout(() => setCredSavedMsg(''), 3000);
+  };
+
   const handleSendClinicianReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!replyText.trim()) return;
@@ -656,7 +670,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <a
                   href={buildWhatsAppUrl(
                     patient.phone,
-                    `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel online fizyoterapi portal hesabınız oluşturuldu.\n\n🌐 Giriş Adresi: ${window.location.origin}\n👤 Kullanıcı Adı: ${patient.username || 'danisan'}\n🔑 Şifre: ${patient.password || '123456'}\n\nBu bilgilerle "Danışan Girişi" sekmesinden girerek anamnez & MR formunuzu doldurabilir, egzersiz seanslarınızı başlatıp takip edebilirsiniz.`
+                    `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel online fizyoterapi portal hesabınız oluşturuldu.\n\n🌐 Giriş Adresi: ${window.location.origin}\n👤 Kullanıcı Adı: ${credUser.trim() || patient.username || 'danisan'}\n🔑 Şifre: ${credPass.trim() || patient.password || '123456'}\n\nBu bilgilerle "Danışan Girişi" sekmesinden girerek anamnez & MR formunuzu doldurabilir, egzersiz seanslarınızı başlatıp takip edebilirsiniz.`
                   )}
                   target="_blank"
                   rel="noreferrer"
@@ -670,19 +684,29 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <div>
                   <label className="block text-[11px] font-bold text-[#25423B] mb-1">Kullanıcı Adı</label>
                   <input
-                    value={patient.username || ''}
-                    onChange={(e) => onUpdatePatient({ ...patient, username: e.target.value })}
+                    value={credUser}
+                    onChange={(e) => setCredUser(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm font-mono font-semibold"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-[#25423B] mb-1">Şifre</label>
                   <input
-                    value={patient.password || ''}
-                    onChange={(e) => onUpdatePatient({ ...patient, password: e.target.value })}
+                    value={credPass}
+                    onChange={(e) => setCredPass(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm font-mono font-semibold"
                   />
                 </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#2E7D5B]">{credSavedMsg}</span>
+                <button
+                  type="button"
+                  onClick={handleSaveCredentials}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" /> Giriş Bilgilerini Buluta Kaydet
+                </button>
               </div>
               {/* Quick 2-Way Messages with Patient */}
               <div className="pt-4 border-t border-[#F0ECE4] space-y-3">

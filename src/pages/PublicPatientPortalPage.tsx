@@ -20,6 +20,7 @@ import {
   generateId,
   loadPackages,
   loadSettings,
+  recordPatientPresence,
   savePatient,
 } from '../lib/storage';
 import { triggerFreePushNotification } from '../lib/notifications';
@@ -42,7 +43,10 @@ export const PublicPatientPortalPage: React.FC = () => {
         loadPackages(),
         loadSettings(),
       ]);
-      if (p) setPatient(p);
+      if (p) {
+        setPatient(p);
+        recordPatientPresence(p, 'Danışan portalını görüntüledi').then(setPatient).catch(() => {});
+      }
       setPackages(pkgs);
       setSettings(setts);
       setLoading(false);

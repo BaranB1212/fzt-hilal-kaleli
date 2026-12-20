@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   Clock,
@@ -24,7 +25,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNewPatient,
   onPrintBlankAnamnesis,
 }) => {
+  const [activityFilter, setActivityFilter] = useState<'danisan' | 'tumu'>('danisan');
   const activeCount = patients.filter((p) => p.status === 'aktif').length;
+  const onlineNowCount = patients.filter(
+    (p) =>
+      p.lastPatientActivityAt &&
+      Date.now() - new Date(p.lastPatientActivityAt).getTime() <= 15 * 60 * 1000
+  ).length;
   const needsAttention = patients.filter(
     (p) => p.status === 'aktif' && daysSince(p.lastClinicianTouchAt) >= 7
   );
@@ -37,9 +44,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     .reduce((s, pay) => s + Math.max(0, pay.agreedAmount - pay.paidAmount), 0);
 
   const recentActivities = patients
-    .flatMap((p) => p.activities.map((a) => ({ ...a, patientName: p.fullName })))
+    .flatMap((p) =>
+      (p.activities || []).map((a) => ({ ...a, patientName: p.fullName }))
+    )
+    .filter((a) => (activityFilter === 'danisan' ? a.actor === 'danisan' : true))
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-    .slice(0, 8);
+    .slice(0, 15);
 
   return (
     <div className="space-y-6">
@@ -147,6 +157,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 const latestVas =
                   p.followUps[p.followUps.length - 1]?.vasPainCurrent ??
                   p.anamnesis?.vasPainActivity;
+                const isRecentlyActive =
+                  p.lastPatientActivityAt &&
+                  Date.now() - new Date(p.lastPatientActivityAt).getTime() <= 15 * 60 * 1000;
+                const lastPatientAct = (p.activities || []).find((a) => a.actor === 'danisan');
                 return (
                   <div
                     key={p.id}
@@ -154,8 +168,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     className="p-4 rounded-2xl border border-[#EAE5DC] hover:border-[#3B665B] bg-[#FAF8F5] hover:bg-white transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-base text-[#1E2422]">{p.fullName}</span>
+                        {isRecentlyActive && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse" />
+                            Az Önce Aktif
+                          </span>
+                        )}
+                        {p.hasUnreadSubmission && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#991B1B]">
+                            Yeni Hareket
+                          </span>
+                        )}
                         {p.focusAreas.map((f) => (
                           <span key={f} className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B]">
                             {f}
@@ -166,6 +191,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         Son giriş: <strong>{formatRelativeTr(p.lastPatientActivityAt)}</strong> • Son ilgilenme:{' '}
                         <strong>{formatRelativeTr(p.lastClinicianTouchAt)}</strong>
                       </div>
+                      {lastPatientAct && (
+                        <div className="text-[11px] text-[#3B665B] font-medium">
+                          Son işlem: {lastPatientAct.action}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       {latestVas !== undefined && (
@@ -183,23 +213,69 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         {/* Live Activity Feed */}
-        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm h-fit">
-          <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">Son Aktiviteler</h2>
-          <div className="space-y-3">
-            {recentActivities.map((act) => (
-              <div
-                key={act.id}
-                onClick={() => onSelectPatient(act.patientId)}
-                className="p-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F3F7F5] border border-[#EAE5DC] cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-[#3B665B]">{act.patientName}</span>
-                  <span className="text-[#6C7773]">{formatRelativeTr(act.timestamp)}</span>
-                </div>
-                <div className="text-xs font-medium text-[#1E2422]">{act.action}</div>
-                {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
+        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-4 shadow-sm h-fit">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#1E2422] flex items-center gap-2">
+                <Activity className="w-5 h-5 text-[#3B665B]" /> Canlı Danışan Takibi
+              </h2>
+              <p className="text-[11px] text-[#5C6763]">
+                {onlineNowCount > 0
+                  ? `${onlineNowCount} danışan son 15 dk içinde aktif`
+                  : 'Danışan hareketleri 30 sn’de bir otomatik güncellenir'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC] text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setActivityFilter('danisan')}
+              className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
+                activityFilter === 'danisan' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
+              }`}
+            >
+              Danışan Hareketleri
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivityFilter('tumu')}
+              className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
+                activityFilter === 'tumu' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
+              }`}
+            >
+              Tüm Kayıtlar
+            </button>
+          </div>
+
+          <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+            {recentActivities.length === 0 ? (
+              <div className="text-xs text-[#6C7773] text-center py-6 bg-[#FAF8F5] rounded-2xl">
+                Henüz kayıtlı danışan hareketi yok.
               </div>
-            ))}
+            ) : (
+              recentActivities.map((act) => (
+                <div
+                  key={act.id}
+                  onClick={() => onSelectPatient(act.patientId)}
+                  className="p-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F3F7F5] border border-[#EAE5DC] cursor-pointer space-y-0.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[#3B665B] flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          act.actor === 'danisan' ? 'bg-[#D97706]' : 'bg-[#3B665B]'
+                        }`}
+                      />
+                      {act.patientName}
+                    </span>
+                    <span className="text-[#6C7773] shrink-0">{formatRelativeTr(act.timestamp)}</span>
+                  </div>
+                  <div className="text-xs font-semibold text-[#1E2422]">{act.action}</div>
+                  {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

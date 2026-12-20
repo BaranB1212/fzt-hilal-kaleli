@@ -35,15 +35,30 @@ export function generateToken(name: string): string {
   return `${slug || 'danisan'}-${rand}`;
 }
 
-export function generateUsername(fullName: string): string {
-  const base = fullName
-    .toLowerCase()
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ş/g, 's')
+export function normalizeUsername(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
     .replace(/ı/g, 'i')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ö/g, 'o')
     .replace(/ö/g, 'o')
+    .replace(/Ç/g, 'c')
     .replace(/ç/g, 'c')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, '');
+}
+
+export function generateUsername(fullName: string): string {
+  const base = normalizeUsername(fullName)
     .replace(/[^a-z0-9]+/g, '.')
     .replace(/^\.|\.$/g, '')
     .slice(0, 20);
@@ -174,8 +189,35 @@ export async function savePackages(packages: ServicePackage[]): Promise<void> {
 }
 
 // ================= PATIENTS =================
+async function upsertPatientRowToSupabase(patient: Patient): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (!sb) return false;
+  try {
+    const { error } = await sb.from('patients').upsert({
+      id: patient.id,
+      token: patient.token,
+      full_name: patient.fullName,
+      phone: patient.phone,
+      status: patient.status,
+      data: patient,
+      last_patient_activity_at: patient.lastPatientActivityAt || null,
+      last_clinician_touch_at: patient.lastClinicianTouchAt,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      console.warn('Supabase patient upsert error:', error.message);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn('Supabase patient sync error:', e);
+    return false;
+  }
+}
+
 export async function loadPatients(): Promise<Patient[]> {
   let local = readLocal<Patient[] | null>(KEYS.PATIENTS, null);
+  const hadLocalCustom = Boolean(local && local.length > 0);
   if (!local) {
     local = DEMO_PATIENTS;
     writeLocal(KEYS.PATIENTS, local);
@@ -188,9 +230,28 @@ export async function loadPatients(): Promise<Patient[]> {
       .select('data')
       .order('updated_at', { ascending: false });
     if (data && data.length > 0) {
-      const list = data.map((r) => r.data as Patient);
-      writeLocal(KEYS.PATIENTS, list);
-      return list;
+      const remoteList = data.map((r) => r.data as Patient);
+      const remoteIds = new Set(remoteList.map((p) => p.id));
+      // Merge any locally created non-demo patients that weren't synced yet
+      const unsyncedLocal = (local || []).filter(
+        (p) => !remoteIds.has(p.id) && !p.id.startsWith('pat_demo_')
+      );
+      if (unsyncedLocal.length > 0) {
+        for (const p of unsyncedLocal) {
+          await upsertPatientRowToSupabase(p);
+        }
+        const merged = [...unsyncedLocal, ...remoteList];
+        writeLocal(KEYS.PATIENTS, merged);
+        return merged;
+      }
+      writeLocal(KEYS.PATIENTS, remoteList);
+      return remoteList;
+    } else if (hadLocalCustom && local) {
+      // Cloud table is empty — automatically push existing local patients to cloud!
+      for (const p of local) {
+        await upsertPatientRowToSupabase(p);
+      }
+      return local;
     }
   } catch {
     // fallback
@@ -203,25 +264,7 @@ export async function savePatient(patient: Patient): Promise<Patient[]> {
   const idx = current.findIndex((p) => p.id === patient.id);
   const next = idx >= 0 ? current.map((p) => (p.id === patient.id ? patient : p)) : [patient, ...current];
   writeLocal(KEYS.PATIENTS, next);
-
-  const sb = getSupabaseClient();
-  if (sb) {
-    try {
-      await sb.from('patients').upsert({
-        id: patient.id,
-        token: patient.token,
-        full_name: patient.fullName,
-        phone: patient.phone,
-        status: patient.status,
-        data: patient,
-        last_patient_activity_at: patient.lastPatientActivityAt || null,
-        last_clinician_touch_at: patient.lastClinicianTouchAt,
-        updated_at: new Date().toISOString(),
-      });
-    } catch (e) {
-      console.warn('Supabase patient sync error:', e);
-    }
-  }
+  await upsertPatientRowToSupabase(patient);
   return next;
 }
 
@@ -258,17 +301,51 @@ export async function authenticatePatient(
   username: string,
   password: string
 ): Promise<Patient | null> {
-  const u = username.trim().toLowerCase();
+  const u = normalizeUsername(username);
   const pw = password.trim();
   if (!u || !pw) return null;
+
+  // Always check live Supabase first so newly created patients work from ANY phone/device immediately
   const all = await loadPatients();
-  return (
+  const found =
     all.find(
       (p) =>
-        (p.username || '').trim().toLowerCase() === u &&
+        normalizeUsername(p.username || '') === u &&
         (p.password || '').trim() === pw
-    ) || null
-  );
+    ) || null;
+
+  if (found) {
+    // Record live login activity so Fzt. Hilal Kaleli sees when the patient logs in!
+    const logged = appendActivity(
+      found,
+      'danisan',
+      'Danışan portalına giriş yaptı',
+      `Kullanıcı: ${found.username}`
+    );
+    await savePatient(logged);
+    return logged;
+  }
+  return null;
+}
+
+export async function recordPatientPresence(
+  patient: Patient,
+  action: string,
+  detail?: string
+): Promise<Patient> {
+  // Throttle duplicate presence pings within 5 minutes
+  const lastAct = patient.activities?.[0];
+  if (
+    lastAct &&
+    lastAct.actor === 'danisan' &&
+    lastAct.action === action &&
+    Date.now() - new Date(lastAct.timestamp).getTime() < 5 * 60 * 1000
+  ) {
+    return patient;
+  }
+  const updated = appendActivity(patient, 'danisan', action, detail);
+  await savePatient(updated);
+  return updated;
 }
 
 export function appendActivity(
