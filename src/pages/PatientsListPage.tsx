@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Plus, Search, X } from 'lucide-react';
 import { ClinicalFocus, Patient, ServicePackage } from '../types/clinic';
-import { daysSince, formatRelativeTr, generateId, generateToken } from '../lib/storage';
+import { daysSince, formatRelativeTr, generateId, generatePassword, generateToken, generateUsername } from '../lib/storage';
 
 interface PatientsListPageProps {
   patients: Patient[];
@@ -45,6 +45,8 @@ export const PatientsListPage: React.FC<PatientsListPageProps> = ({
     const newPatient: Patient = {
       id,
       token: generateToken(fullName),
+      username: generateUsername(fullName),
+      password: generatePassword(),
       fullName: fullName.trim(),
       phone: phone.trim(),
       email: email.trim(),

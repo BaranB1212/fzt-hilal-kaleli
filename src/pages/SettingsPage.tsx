@@ -105,14 +105,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">
-              Panel Giriş PIN Kodu (Boşsa şifresiz)
+              Fizyoterapist (Admin) Kullanıcı Adı
             </label>
             <input
-              type="password"
-              placeholder="Örn. 1995"
-              value={form.adminPasscode}
-              onChange={(e) => setForm({ ...form, adminPasscode: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              value={form.adminUsername || 'hilalkaleli'}
+              onChange={(e) => setForm({ ...form, adminUsername: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+              Fizyoterapist (Admin) Giriş Şifresi
+            </label>
+            <input
+              type="text"
+              value={form.adminPassword || 'FztHilal2026!'}
+              onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
             />
           </div>
         </div>

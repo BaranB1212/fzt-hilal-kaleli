@@ -16,8 +16,18 @@ export interface SuggestedPrescriptionItem {
   selectionReason?: string; // Fizyoterapiste neden bu hareketin seçildiğini açıklayan not
 }
 
+export interface ClinicalScoreBreakdown {
+  overallScore: number; // 0-100
+  riskLevel: 'Düşük Risk' | 'Orta Risk' | 'Yüksek Klinik Dikkat';
+  painControlScore: number; // 0-100
+  adherenceScore: number; // 0-100
+  safetyScore: number; // 0-100
+  diagnosticClarityScore: number; // 0-100
+}
+
 export interface ClinicalAnalysisResult {
   source: 'gemini' | 'local';
+  clinicalScore: ClinicalScoreBreakdown;
   summary: string;
   biomechanicalInsight: string;
   patientFacingReport: string; // Danışana gönderilecek, 1. tekil şahıs Fzt. Hilal Kaleli imzalı profesyonel rapor
@@ -32,10 +42,68 @@ export interface ClinicalAnalysisResult {
   suggestedPrescription: SuggestedPrescriptionItem[];
 }
 
+export function computeClinicalScore(patient: Patient): ClinicalScoreBreakdown {
+  const anm = patient.anamnesis;
+  if (!anm) {
+    return {
+      overallScore: 40,
+      riskLevel: 'Orta Risk',
+      painControlScore: 50,
+      adherenceScore: 50,
+      safetyScore: 50,
+      diagnosticClarityScore: 10,
+    };
+  }
+
+  const latestVas =
+    patient.followUps[patient.followUps.length - 1]?.vasPainCurrent ?? anm.vasPainActivity;
+  const painControlScore = Math.max(10, Math.min(100, Math.round((10 - latestVas) * 10)));
+
+  const avgAdherence =
+    patient.followUps.length > 0
+      ? Math.round(
+          patient.followUps.reduce((s, f) => s + f.adherencePercent, 0) / patient.followUps.length
+        )
+      : 75;
+
+  const rfCount = Object.values(anm.redFlags).filter(Boolean).length;
+  const safetyScore = Math.max(15, 100 - rfCount * 22 - (anm.pregnancy.isApplicable && anm.pregnancy.doctorApproval !== 'evet' ? 25 : 0));
+
+  let clarity = 55;
+  if (anm.doctorDiagnosis) clarity += 20;
+  if (anm.imaging.hasMR && anm.imaging.mrRecency !== '1_yildan_eski') clarity += 25;
+  else if (anm.imaging.hasXray) clarity += 15;
+  const diagnosticClarityScore = Math.min(100, clarity);
+
+  const overallScore = Math.round(
+    painControlScore * 0.35 +
+      avgAdherence * 0.25 +
+      safetyScore * 0.25 +
+      diagnosticClarityScore * 0.15
+  );
+
+  const riskLevel: ClinicalScoreBreakdown['riskLevel'] =
+    rfCount >= 2 || safetyScore < 55 || latestVas >= 8
+      ? 'Yüksek Klinik Dikkat'
+      : rfCount === 1 || latestVas >= 5
+        ? 'Orta Risk'
+        : 'Düşük Risk';
+
+  return {
+    overallScore,
+    riskLevel,
+    painControlScore,
+    adherenceScore: avgAdherence,
+    safetyScore,
+    diagnosticClarityScore,
+  };
+}
+
 export function runRuleBasedAnalysis(
   patient: Patient,
   catalog: ExerciseItem[]
 ): ClinicalAnalysisResult {
+  const clinicalScore = computeClinicalScore(patient);
   const anm = patient.anamnesis;
   const riskAlerts: string[] = [];
   const contraindicated: string[] = [];
@@ -44,6 +112,7 @@ export function runRuleBasedAnalysis(
   if (!anm) {
     return {
       source: 'local',
+      clinicalScore,
       summary:
         'Danışan henüz anamnez formunu doldurmamış. Önce kişiye özel anamnez linkini paylaşmanız önerilir.',
       biomechanicalInsight: 'Biyomekanik değerlendirme için boy, kilo, ağrı haritası ve MR bilgisi bekleniyor.',
@@ -167,6 +236,7 @@ Fzt. Hilal Kaleli`;
 
   return {
     source: 'local',
+    clinicalScore,
     summary,
     biomechanicalInsight,
     patientFacingReport,
@@ -285,6 +355,7 @@ ${physioCatalogSummary}`;
 
     return {
       source: 'gemini',
+      clinicalScore: baseline.clinicalScore,
       summary: parsed.summary || baseline.summary,
       biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
       patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,

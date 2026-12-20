@@ -1,8 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Circle } from 'lucide-react';
-import { Patient } from '../types/clinic';
-import { appendActivity, findPatientByToken, formatDateTr, savePatient } from '../lib/storage';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Play,
+  Square,
+  Timer,
+  XCircle,
+} from 'lucide-react';
+import { Patient, WorkoutExerciseLog, WorkoutSessionLog } from '../types/clinic';
+import {
+  appendActivity,
+  findPatientByToken,
+  formatDateTr,
+  generateId,
+  savePatient,
+} from '../lib/storage';
+import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 
@@ -10,47 +25,126 @@ export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
-  const today = new Date().toISOString().slice(0, 10);
+
+  // Live Workout Session State
+  const [sessionActive, setSessionActive] = useState(false);
+  const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [statuses, setStatuses] = useState<
+    Record<string, { status: 'yaptim' | 'zorlandim' | 'yapamadim'; note: string }>
+  >({});
+  const [painAfter, setPainAfter] = useState(2);
+  const [sessionSavedMsg, setSessionSavedMsg] = useState('');
 
   useEffect(() => {
     (async () => {
       if (token) {
         const p = await findPatientByToken(token);
         if (p) {
-          // Record that patient opened their program
-          const updated = appendActivity(p, 'danisan', 'Egzersiz programını görüntüledi');
-          await savePatient(updated);
-          setPatient(updated);
+          setPatient(p);
         }
       }
       setLoading(false);
     })();
   }, [token]);
 
-  const toggleDoneToday = async (programId: string, exerciseRowId: string) => {
-    if (!patient) return;
-    const nextPrograms = patient.programs.map((prg) => {
-      if (prg.id !== programId) return prg;
-      return {
-        ...prg,
-        exercises: prg.exercises.map((ex) => {
-          if (ex.id !== exerciseRowId) return ex;
-          const dates = ex.completedDates || [];
-          const exists = dates.includes(today);
-          return {
-            ...ex,
-            completedDates: exists ? dates.filter((d) => d !== today) : [...dates, today],
-          };
-        }),
-      };
-    });
-    const next = { ...patient, programs: nextPrograms, lastPatientActivityAt: new Date().toISOString() };
-    setPatient(next);
+  useEffect(() => {
+    if (!sessionActive) return;
+    const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [sessionActive]);
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60)
+      .toString()
+      .padStart(2, '0');
+    const s = (sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  };
+
+  const startSession = async () => {
+    const now = new Date().toISOString();
+    setStartedAt(now);
+    setElapsedSec(0);
+    setSessionActive(true);
+    setSessionSavedMsg('');
+    if (patient) {
+      const updated = appendActivity(patient, 'danisan', 'Egzersiz seansını başlattı');
+      setPatient(updated);
+      await savePatient(updated);
+    }
+  };
+
+  const setExerciseStatus = (
+    exId: string,
+    status: 'yaptim' | 'zorlandim' | 'yapamadim'
+  ) => {
+    setStatuses((prev) => ({
+      ...prev,
+      [exId]: { status, note: prev[exId]?.note || '' },
+    }));
+  };
+
+  const setExerciseNote = (exId: string, note: string) => {
+    setStatuses((prev) => ({
+      ...prev,
+      [exId]: { status: prev[exId]?.status || 'zorlandim', note },
+    }));
+  };
+
+  const finishSession = async () => {
+    if (!patient || !patient.programs[0]) return;
+    const prg = patient.programs[0];
+    const items: WorkoutExerciseLog[] = prg.exercises.map((ex) => ({
+      exerciseId: ex.id,
+      exerciseName: ex.exerciseName,
+      status: statuses[ex.id]?.status || 'yapamadim',
+      note: statuses[ex.id]?.note || undefined,
+    }));
+    const doneCount = items.filter((i) => i.status === 'yaptim').length;
+    const hardCount = items.filter((i) => i.status === 'zorlandim').length;
+    const skippedCount = items.filter((i) => i.status === 'yapamadim').length;
+    const durationMinutes = Math.max(1, Math.round(elapsedSec / 60));
+
+    const log: WorkoutSessionLog = {
+      id: generateId('ws'),
+      patientId: patient.id,
+      programId: prg.id,
+      startedAt: startedAt || new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+      durationMinutes,
+      overallPainAfter: painAfter,
+      items,
+    };
+
+    const next = appendActivity(
+      {
+        ...patient,
+        hasUnreadSubmission: true,
+        workoutLogs: [log, ...(patient.workoutLogs || [])].slice(0, 50),
+      },
+      'danisan',
+      `Egzersiz seansını tamamladı (${durationMinutes} dk)`,
+      `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Seans sonrası ağrı: ${painAfter}/10`
+    );
     await savePatient(next);
+    setPatient(next);
+    setSessionActive(false);
+    setSessionSavedMsg(
+      `Tebrikler! ${durationMinutes} dakikalık seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
+    );
+    triggerFreePushNotification(
+      `Seans Tamamlandı: ${patient.fullName}`,
+      `${durationMinutes} dk çalıştı • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${painAfter}/10`
+    );
   };
 
   if (loading) {
-    return <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center text-[#3B665B]">Program yükleniyor...</div>;
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center text-[#3B665B]">
+        Program yükleniyor...
+      </div>
+    );
   }
 
   const latestProgram = patient?.programs?.[0];
@@ -58,19 +152,27 @@ export const PublicProgramPage: React.FC = () => {
   if (!patient || !latestProgram) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-2">
+        <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-3">
           <h1 className="font-editorial text-2xl font-bold">Henüz Aktif Program Yok</h1>
           <p className="text-sm text-[#5C6763]">
-            Fzt. Hilal Kaleli egzersiz programınızı hazırladığında buradan animasyonlu olarak görebileceksiniz.
+            Fzt. Hilal Kaleli egzersiz programınızı hazırladığında buradan gerçek görseller ve videolarla takip edebileceksiniz.
           </p>
+          {token && (
+            <Link
+              to={`/danisan/${token}`}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3B665B]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Danışan Portalına Dön
+            </Link>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-14">
-      <header className="bg-[#3B665B] text-white px-5 py-5">
+    <div className="min-h-screen bg-[#FAF8F5] pb-16">
+      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-5 py-5">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <BrandLogo size="sm" light subtitle="Kişiye Özel Egzersiz Programı" />
           <div className="text-right text-xs text-[#E4EEEB]">
@@ -80,36 +182,104 @@ export const PublicProgramPage: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
-        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm">
-          <span className="inline-block px-3 py-1 rounded-full bg-[#EBF2EF] text-[#3B665B] text-xs font-bold">
-            {latestProgram.phase} • {latestProgram.validWeeks} Hafta
-          </span>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E2422]">
-            {latestProgram.title}
-          </h1>
+      <main className="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+        <Link
+          to={`/danisan/${patient.token}`}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3B665B] hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Danışan Portalına Dön
+        </Link>
+
+        {/* Live Workout Session Control Bar */}
+        <div className="bg-white rounded-3xl border-2 border-[#3B665B]/30 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="inline-block px-3 py-0.5 rounded-full bg-[#EBF2EF] text-[#2B5046] text-[11px] font-bold">
+                {latestProgram.phase} • {latestProgram.validWeeks} Hafta
+              </span>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E2422] mt-1">
+                {latestProgram.title}
+              </h1>
+            </div>
+
+            {!sessionActive ? (
+              <button
+                type="button"
+                onClick={startSession}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-sm font-bold shadow-md cursor-pointer"
+              >
+                <Play className="w-4 h-4" /> Egzersiz Seansını Başlat
+              </button>
+            ) : (
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#FDF8F4] border border-[#EEDACA] text-[#8A4F2B] font-mono font-bold text-sm">
+                  <Timer className="w-4 h-4 animate-pulse" /> {formatTimer(elapsedSec)}
+                </div>
+                <button
+                  type="button"
+                  onClick={finishSession}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#C94A38] hover:bg-[#A63525] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5" /> Seansı Bitir &amp; Kaydet
+                </button>
+              </div>
+            )}
+          </div>
+
+          {sessionActive && (
+            <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="font-semibold text-[#25423B]">
+                Seans aktif! Her hareketi yaptıktan sonra aşağıdan <strong>Yaptım / Zorlandım / Yapamadım</strong> işaretleyin.
+              </span>
+              <div className="flex items-center gap-2">
+                <span>Seans sonrası ağrı (0–10):</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={painAfter}
+                  onChange={(e) => setPainAfter(Number(e.target.value))}
+                  className="w-14 px-2 py-1 rounded-lg border border-[#CBD8D3] bg-white font-bold text-center"
+                />
+              </div>
+            </div>
+          )}
+
+          {sessionSavedMsg && (
+            <div className="bg-[#EBF2EF] border border-[#3B665B]/30 text-[#1C352E] rounded-2xl p-3.5 text-xs font-bold">
+              ✓ {sessionSavedMsg}
+            </div>
+          )}
+
           {latestProgram.generalNotes && (
             <p className="text-sm text-[#4A5551] leading-relaxed">{latestProgram.generalNotes}</p>
           )}
           {latestProgram.warnings && (
             <div className="flex items-start gap-2.5 bg-[#FDF4F2] border border-[#F2CFC9] text-[#8E2A1D] p-3.5 rounded-2xl text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span><strong>Dikkat:</strong> {latestProgram.warnings}</span>
+              <span>
+                <strong>Genel Uyarı:</strong> {latestProgram.warnings}
+              </span>
             </div>
           )}
         </div>
 
+        {/* Exercise Cards */}
         <div className="space-y-4">
           {latestProgram.exercises.map((ex, idx) => {
-            const done = (ex.completedDates || []).includes(today);
+            const st = statuses[ex.id]?.status;
             return (
               <div
                 key={ex.id}
                 className={`bg-white rounded-3xl border p-5 transition-all shadow-sm ${
-                  done ? 'border-[#3B665B] bg-[#F7FBF9]' : 'border-[#E5E0D8]'
+                  st === 'yaptim'
+                    ? 'border-[#3B665B] bg-[#F7FBF9]'
+                    : st === 'yapamadim'
+                      ? 'border-[#C94A38] bg-[#FDF8F7]'
+                      : 'border-[#E5E0D8]'
                 }`}
               >
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                   <ExerciseVisual
                     videoUrl={ex.videoUrl}
                     gifUrl={ex.gifUrl}
@@ -119,25 +289,11 @@ export const PublicProgramPage: React.FC = () => {
                     className="w-full h-52"
                   />
                   <div className="sm:col-span-2 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase text-[#3B665B]">
-                          Hareket {idx + 1} • {ex.region}
-                        </span>
-                        <h3 className="font-bold text-lg text-[#1E2422]">{ex.exerciseName}</h3>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleDoneToday(latestProgram.id, ex.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                          done
-                            ? 'bg-[#3B665B] text-white'
-                            : 'bg-[#FAF8F5] text-[#4A5551] border border-[#DDD6CC]'
-                        }`}
-                      >
-                        {done ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
-                        {done ? 'Bugün Yapıldı' : 'Yaptım'}
-                      </button>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-[#3B665B]">
+                        Hareket {idx + 1} • {ex.region}
+                      </span>
+                      <h3 className="font-bold text-lg text-[#1E2422]">{ex.exerciseName}</h3>
                     </div>
 
                     <div className="flex flex-wrap gap-2 text-xs">
@@ -154,6 +310,11 @@ export const PublicProgramPage: React.FC = () => {
                           Dinlenme: {ex.restSeconds}
                         </span>
                       )}
+                      {ex.tempo && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E5E0D8] font-medium">
+                          Tempo: {ex.tempo}
+                        </span>
+                      )}
                       <span className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E5E0D8] font-medium">
                         {ex.frequency}
                       </span>
@@ -161,10 +322,12 @@ export const PublicProgramPage: React.FC = () => {
 
                     {ex.instructions && ex.instructions.length > 0 && (
                       <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-xl p-3 space-y-1">
-                        <div className="text-[11px] font-bold uppercase text-[#25423B]">Yapılış Tarifi</div>
+                        <div className="text-[11px] font-bold uppercase text-[#25423B]">
+                          Yapılış Tarifi
+                        </div>
                         <ol className="list-decimal list-inside text-xs text-[#2E3834] space-y-0.5 leading-relaxed">
-                          {ex.instructions.map((st, sIdx) => (
-                            <li key={sIdx}>{st}</li>
+                          {ex.instructions.map((stepTxt, sIdx) => (
+                            <li key={sIdx}>{stepTxt}</li>
                           ))}
                         </ol>
                       </div>
@@ -181,15 +344,75 @@ export const PublicProgramPage: React.FC = () => {
 
                     {ex.customNote && (
                       <div className="text-xs text-[#384742] bg-[#FAF8F5] border border-[#EAE5DC] rounded-xl p-3 leading-relaxed">
-                        <strong className="text-[#3B665B]">Fzt. Hilal Kaleli Notu:</strong> {ex.customNote}
+                        <strong className="text-[#3B665B]">Fzt. Hilal Kaleli Notu:</strong>{' '}
+                        {ex.customNote}
                       </div>
                     )}
+
+                    {/* Done / Struggled / Could Not Do Buttons */}
+                    <div className="pt-2 border-t border-[#F0ECE4] space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setExerciseStatus(ex.id, 'yaptim')}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            st === 'yaptim'
+                              ? 'bg-[#2B5046] text-white border-[#2B5046]'
+                              : 'bg-[#FAF8F5] text-[#2B5046] border-[#CBD8D3]'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" /> Yaptım
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExerciseStatus(ex.id, 'zorlandim')}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            st === 'zorlandim'
+                              ? 'bg-[#C97B4B] text-white border-[#C97B4B]'
+                              : 'bg-[#FAF8F5] text-[#8A4F2B] border-[#EEDACA]'
+                          }`}
+                        >
+                          <AlertTriangle className="w-4 h-4" /> Zorlandım / Ağrı Oldu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExerciseStatus(ex.id, 'yapamadim')}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            st === 'yapamadim'
+                              ? 'bg-[#C94A38] text-white border-[#C94A38]'
+                              : 'bg-[#FAF8F5] text-[#9E3223] border-[#F2CFC9]'
+                          }`}
+                        >
+                          <XCircle className="w-4 h-4" /> Yapamadım
+                        </button>
+                      </div>
+
+                      {(st === 'zorlandim' || st === 'yapamadim') && (
+                        <input
+                          value={statuses[ex.id]?.note || ''}
+                          onChange={(e) => setExerciseNote(ex.id, e.target.value)}
+                          placeholder="Kısa not (örn. 2. sette dizimde hafif batma oldu)..."
+                          className="w-full px-3 py-2 rounded-xl border border-[#F2CFC9] bg-[#FDF8F7] text-xs"
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             );
           })}
         </div>
+
+        {/* Finish Button at bottom too */}
+        {sessionActive && (
+          <button
+            type="button"
+            onClick={finishSession}
+            className="w-full py-4 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white font-bold text-sm shadow-md cursor-pointer"
+          >
+            Seansı Tamamla ve Fzt. Hilal Kaleli’ye Gönder ({formatTimer(elapsedSec)})
+          </button>
+        )}
       </main>
     </div>
   );

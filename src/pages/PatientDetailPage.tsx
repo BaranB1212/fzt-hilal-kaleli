@@ -613,6 +613,50 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       {tab === 'ozet' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-5">
+            {/* Patient Dedicated Login Credentials Card */}
+            <div className="bg-[#F3F7F5] rounded-3xl border border-[#DDE7E2] p-5 space-y-3 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-editorial text-xl font-bold text-[#25423B]">
+                    Danışan Özel Giriş Bilgileri (Kullanıcı Adı &amp; Şifre)
+                  </h2>
+                  <p className="text-xs text-[#4A5551]">
+                    Danışan ana siteye ({window.location.origin}) bu bilgilerle girdiğinde <strong>sadece kendi ekranını</strong> görür, sizin panelinizi asla göremez.
+                  </p>
+                </div>
+                <a
+                  href={buildWhatsAppUrl(
+                    patient.phone,
+                    `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel online fizyoterapi portal hesabınız oluşturuldu.\n\n🌐 Giriş Adresi: ${window.location.origin}\n👤 Kullanıcı Adı: ${patient.username || 'danisan'}\n🔑 Şifre: ${patient.password || '123456'}\n\nBu bilgilerle "Danışan Girişi" sekmesinden girerek anamnez & MR formunuzu doldurabilir, egzersiz seanslarınızı başlatıp takip edebilirsiniz.`
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4" /> Giriş Bilgilerini WhatsApp’tan Gönder
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#25423B] mb-1">Kullanıcı Adı</label>
+                  <input
+                    value={patient.username || ''}
+                    onChange={(e) => onUpdatePatient({ ...patient, username: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm font-mono font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#25423B] mb-1">Şifre</label>
+                  <input
+                    value={patient.password || ''}
+                    onChange={(e) => onUpdatePatient({ ...patient, password: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD8D3] bg-white text-sm font-mono font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Shareable Links */}
             <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
               <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
@@ -1253,6 +1297,46 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             </div>
           )}
 
+          {/* Completed Workout Sessions from Patient */}
+          {patient.workoutLogs && patient.workoutLogs.length > 0 && (
+            <div className="bg-white rounded-3xl border border-[#DDE7E2] p-6 space-y-3 shadow-sm">
+              <h3 className="font-editorial text-xl font-bold text-[#25423B]">
+                Danışanın Tamamladığı Egzersiz Seansları ({patient.workoutLogs.length})
+              </h3>
+              <div className="space-y-3">
+                {patient.workoutLogs.map((wl) => (
+                  <div key={wl.id} className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-[#25423B]">{formatDateTr(wl.completedAt)} • {wl.durationMinutes} dakika çalıştı</strong>
+                      {wl.overallPainAfter !== undefined && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FCECE9] text-[#9E3223] font-bold">
+                          Seans Sonrası Ağrı: {wl.overallPainAfter}/10
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {wl.items.map((it, i) => (
+                        <span
+                          key={i}
+                          className={`px-2.5 py-1 rounded-lg font-semibold ${
+                            it.status === 'yaptim'
+                              ? 'bg-[#EBF2EF] text-[#25423B]'
+                              : it.status === 'zorlandim'
+                                ? 'bg-[#FEF3C7] text-[#92400E]'
+                                : 'bg-[#FCECE9] text-[#9E3223]'
+                          }`}
+                        >
+                          {it.status === 'yaptim' ? '✓' : it.status === 'zorlandim' ? '⚠' : '✗'} {it.exerciseName}
+                          {it.note ? ` (${it.note})` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Add Clinician Evaluation */}
           <form onSubmit={handleAddClinicianFollowUp} className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
             <h3 className="font-editorial text-xl font-bold text-[#3B665B]">Yeni Haftalık / Aylık Değerlendirme Ekle</h3>
@@ -1395,6 +1479,40 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
           {aiResult && (
             <div className="space-y-5 pt-2">
+              {/* AI Clinical Score (0-100) Visual Dashboard */}
+              <div className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white rounded-3xl p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-20 rounded-full border-4 border-[#E7D3B0] flex flex-col items-center justify-center shrink-0 bg-white/10">
+                    <span className="font-editorial text-3xl font-bold leading-none">
+                      {aiResult.clinicalScore.overallScore}
+                    </span>
+                    <span className="text-[10px] text-[#E7D3B0]">/ 100</span>
+                  </div>
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-[#E7D3B0] font-bold">
+                      Klinik Sağlık &amp; İyileşme Skoru
+                    </div>
+                    <div className="text-lg font-bold mt-0.5">{aiResult.clinicalScore.riskLevel}</div>
+                  </div>
+                </div>
+                <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {[
+                    { label: 'Ağrı Kontrolü', val: aiResult.clinicalScore.painControlScore },
+                    { label: 'Program Uyumu', val: aiResult.clinicalScore.adherenceScore },
+                    { label: 'Klinik Güvenlik', val: aiResult.clinicalScore.safetyScore },
+                    { label: 'MR / Tanı Netliği', val: aiResult.clinicalScore.diagnosticClarityScore },
+                  ].map((m) => (
+                    <div key={m.label} className="bg-white/10 rounded-2xl p-3 space-y-1.5">
+                      <div className="text-[10px] text-[#E4EEEB]">{m.label}</div>
+                      <div className="text-lg font-bold text-white">{m.val}%</div>
+                      <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                        <div className="h-full bg-[#E7D3B0] rounded-full" style={{ width: `${m.val}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-1.5">
                   <div className="text-[11px] font-bold uppercase text-[#3B665B]">

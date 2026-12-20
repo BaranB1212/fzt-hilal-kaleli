@@ -1,5 +1,13 @@
 export type ClinicalFocus = 'ortopedik' | 'postur' | 'hamilelik' | 'fitness';
 
+export type ClinicalConditionTag =
+  | 'hamilelik'
+  | 'bel_fitigi'
+  | 'boyun_fitigi'
+  | 'diz_meniskus'
+  | 'omuz'
+  | 'postur';
+
 export type ImagingRecency =
   | 'son_3_ay'
   | '3_6_ay'
@@ -168,6 +176,7 @@ export interface ExerciseItem {
   instructions: string[];
   cautions: string;
   pregnancySafe: boolean;
+  safeFor?: ClinicalConditionTag[];
   source: string;
   isCustom?: boolean;
 }
@@ -244,9 +253,29 @@ export interface ActivityLog {
   detail?: string;
 }
 
+export interface WorkoutExerciseLog {
+  exerciseId: string;
+  exerciseName: string;
+  status: 'yaptim' | 'zorlandim' | 'yapamadim';
+  note?: string;
+}
+
+export interface WorkoutSessionLog {
+  id: string;
+  patientId: string;
+  programId: string;
+  startedAt: string;
+  completedAt: string;
+  durationMinutes: number;
+  overallPainAfter?: number; // 0-10
+  items: WorkoutExerciseLog[];
+}
+
 export interface Patient {
   id: string;
   token: string; // paylaşılabilir link token'ı
+  username: string; // danışan giriş kullanıcı adı
+  password: string; // danışan giriş şifresi
   fullName: string;
   phone: string;
   email: string;
@@ -263,6 +292,7 @@ export interface Patient {
   anamnesis?: AnamnesisForm;
   followUps: FollowUpEntry[];
   programs: ExerciseProgram[];
+  workoutLogs?: WorkoutSessionLog[];
   payments: PaymentRecord[];
   activities: ActivityLog[];
 }
@@ -279,6 +309,8 @@ export interface ClinicSettings {
   geminiApiKey: string;
   supabaseUrl: string;
   supabaseAnonKey: string;
+  adminUsername: string;
+  adminPassword: string;
   adminPasscode: string;
   showPackagesInAnamnesis: boolean;
   ntfyTopic?: string; // Ücretsiz iPad/iPhone anlık bildirim kanalı (ntfy.sh)

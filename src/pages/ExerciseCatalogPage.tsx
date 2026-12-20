@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Dumbbell, HeartHandshake, Plus, Search, Sparkles, X } from 'lucide-react';
-import { ExerciseItem, Patient } from '../types/clinic';
+import { ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { generateId } from '../lib/storage';
 
@@ -19,9 +19,9 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'real_photo' | 'video' | 'gif'>('all');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'real_photo' | 'video'>('all');
   const [region, setRegion] = useState('all');
-  const [pregnancyOnly, setPregnancyOnly] = useState(false);
+  const [conditionFilters, setConditionFilters] = useState<ClinicalConditionTag[]>([]);
   const [visibleCount, setVisibleCount] = useState(24);
   const [selectedEx, setSelectedEx] = useState<ExerciseItem | null>(null);
   const [assignPatientId, setAssignPatientId] = useState(patients[0]?.id || '');
@@ -47,15 +47,18 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      // Zero blank exercises: require real video, real photo frames, or verified GIF
-      const hasMedia = Boolean(ex.videoUrl || (ex.photoFrames && ex.photoFrames.length > 0) || ex.gifUrl);
+      // Zero blank exercises: require real video or real human photo frames
+      const hasMedia = Boolean(ex.videoUrl || (ex.photoFrames && ex.photoFrames.length > 0));
       if (!hasMedia) return false;
       if (domain !== 'all' && ex.domain !== domain) return false;
       if (mediaFilter === 'real_photo' && !(ex.photoFrames && ex.photoFrames.length > 0)) return false;
       if (mediaFilter === 'video' && !ex.videoUrl) return false;
-      if (mediaFilter === 'gif' && !ex.gifUrl) return false;
       if (region !== 'all' && ex.region !== region) return false;
-      if (pregnancyOnly && !ex.pregnancySafe) return false;
+      if (conditionFilters.length > 0) {
+        const tags = ex.safeFor || (ex.pregnancySafe ? ['hamilelik'] : []);
+        const matchesAll = conditionFilters.every((cf) => tags.includes(cf));
+        if (!matchesAll) return false;
+      }
       if (!q) return true;
       return (
         ex.name.toLowerCase().includes(q) ||
@@ -65,7 +68,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
         ex.equipment.toLowerCase().includes(q)
       );
     });
-  }, [exercises, query, domain, mediaFilter, region, pregnancyOnly]);
+  }, [exercises, query, domain, mediaFilter, region, conditionFilters]);
 
   const handleCreateCustom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,8 +110,8 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             Egzersiz Kataloğu
           </h1>
           <p className="text-sm text-[#5C6763] mt-1">
-            Fizyoterapi klinik kütüphanesi + GitHub animasyonlu fitness arşivi — toplam{' '}
-            <strong>{exercises.length.toLocaleString('tr-TR')}</strong> hareket.
+            %100 gerçek insan görselleri &amp; videolu egzersiz kütüphanesi — toplam{' '}
+            <strong>{exercises.length.toLocaleString('tr-TR')}</strong> doğrulanmış hareket.
           </p>
         </div>
         <button
@@ -159,7 +162,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               { id: 'fizyoterapi', label: 'Klinik Fizyoterapi' },
               { id: 'postur', label: 'Postür & Omurga' },
               { id: 'hamilelik', label: 'Hamilelik' },
-              { id: 'fitness', label: 'Fitness (GitHub GIF)' },
+              { id: 'fitness', label: 'Fitness (Gerçek Foto)' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -181,10 +184,9 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'all', label: 'Tüm Görseller' },
-              { id: 'real_photo', label: '★ Sadece Gerçek İnsan Foto' },
+              { id: 'all', label: 'Tümü' },
+              { id: 'real_photo', label: 'Gerçek İnsan Foto' },
               { id: 'video', label: 'Videolu' },
-              { id: 'gif', label: '3D Animasyon' },
             ].map((mf) => (
               <button
                 key={mf.id}
@@ -202,16 +204,56 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                 {mf.label}
               </button>
             ))}
+          </div>
+        </div>
 
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#8A4F2B] bg-[#FDF8F4] px-3 py-1 rounded-full border border-[#EEDACA] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pregnancyOnly}
-                onChange={(e) => setPregnancyOnly(e.target.checked)}
-                className="accent-[#8A4F2B]"
-              />
-              Sadece Hamilelik Güvenli
-            </label>
+        {/* Multi-Condition Clinical Safety Filters */}
+        <div className="pt-2 border-t border-[#F0ECE4] space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#3B665B]">
+            Klinik Duruma Göre Güvenli Egzersiz Filtresi (Birden fazla seçebilirsiniz)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'hamilelik', label: 'Hamilelik Güvenli' },
+                { id: 'bel_fitigi', label: 'Bel Fıtığı / Lomber Uygun' },
+                { id: 'boyun_fitigi', label: 'Boyun Fıtığı / Servikal Uygun' },
+                { id: 'diz_meniskus', label: 'Diz & Menisküs Koruyucu' },
+                { id: 'omuz', label: 'Omuz / Rotator Uygun' },
+                { id: 'postur', label: 'Postür & Kifoz / Skolyoz' },
+              ] as { id: ClinicalConditionTag; label: string }[]
+            ).map((cf) => {
+              const active = conditionFilters.includes(cf.id);
+              return (
+                <button
+                  key={cf.id}
+                  type="button"
+                  onClick={() => {
+                    setConditionFilters((prev) =>
+                      prev.includes(cf.id) ? prev.filter((x) => x !== cf.id) : [...prev, cf.id]
+                    );
+                    setVisibleCount(24);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#8A4F2B] text-white border-[#8A4F2B] shadow-xs'
+                      : 'bg-[#FDF8F4] text-[#6E4429] border-[#EEDACA] hover:border-[#8A4F2B]'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {cf.label}
+                </button>
+              );
+            })}
+            {conditionFilters.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConditionFilters([])}
+                className="px-2.5 py-1.5 rounded-full text-xs font-semibold text-[#9E3223] hover:underline cursor-pointer"
+              >
+                Filtreleri Temizle
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -35,6 +35,25 @@ export function generateToken(name: string): string {
   return `${slug || 'danisan'}-${rand}`;
 }
 
+export function generateUsername(fullName: string): string {
+  const base = fullName
+    .toLowerCase()
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.|\.$/g, '')
+    .slice(0, 20);
+  return base || `danisan.${Math.floor(100 + Math.random() * 899)}`;
+}
+
+export function generatePassword(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
 // ================= LOCAL READ/WRITE =================
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -207,6 +226,23 @@ export async function findPatientByToken(token: string): Promise<Patient | null>
   }
   const all = await loadPatients();
   return all.find((p) => p.token === token) || null;
+}
+
+export async function authenticatePatient(
+  username: string,
+  password: string
+): Promise<Patient | null> {
+  const u = username.trim().toLowerCase();
+  const pw = password.trim();
+  if (!u || !pw) return null;
+  const all = await loadPatients();
+  return (
+    all.find(
+      (p) =>
+        (p.username || '').trim().toLowerCase() === u &&
+        (p.password || '').trim() === pw
+    ) || null
+  );
 }
 
 export function appendActivity(

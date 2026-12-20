@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Cloud,
   Dumbbell,
   LayoutDashboard,
-  Lock,
+  LogOut,
   RefreshCw,
   Settings,
   Users,
@@ -45,17 +45,20 @@ import { PublicAnamnesisPage } from './pages/PublicAnamnesisPage';
 import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
 import { PublicProgramPage } from './pages/PublicProgramPage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
+import { LoginPage } from './pages/LoginPage';
 import { isCloudEnabled } from './lib/supabase';
 import { formatRelativeTr } from './lib/storage';
 
 type NavTab = 'dashboard' | 'patients' | 'exercises' | 'packages' | 'settings';
 
+const ADMIN_SESSION_KEY = 'fzt_hilal_admin_logged_in_v1';
+
 const ClinicianApp: React.FC = () => {
+  const navigate = useNavigate();
   const [nav, setNav] = useState<NavTab>('dashboard');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [settings, setSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
-  const [githubExercises, setGithubExercises] = useState<ExerciseItem[]>([]);
   const [freePhotoExercises, setFreePhotoExercises] = useState<ExerciseItem[]>([]);
   const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -63,9 +66,14 @@ const ClinicianApp: React.FC = () => {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Optional PIN lock
-  const [unlocked, setUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState('');
+  // Admin auth state (mandatory separation so patients NEVER see Hilal's panel)
+  const [isAdminAuth, setIsAdminAuth] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   // Report print modal
   const [reportState, setReportState] = useState<{
@@ -89,11 +97,7 @@ const ClinicianApp: React.FC = () => {
 
   useEffect(() => {
     refreshAll();
-    // Load 1,323 GitHub ExerciseGymGifsDB animated GIFs + 873 free-exercise-db real human photos
-    fetch('/data/github-exercises.json')
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: ExerciseItem[]) => setGithubExercises(data))
-      .catch(() => setGithubExercises([]));
+    // Load 873 100% real-human photo-sequence exercises (free-exercise-db)
     fetch('/data/free-exercises.json')
       .then((r) => (r.ok ? r.json() : []))
       .then((data: ExerciseItem[]) => setFreePhotoExercises(data))
@@ -101,8 +105,8 @@ const ClinicianApp: React.FC = () => {
   }, []);
 
   const allExercises = useMemo(
-    () => [...customExercises, ...PHYSIO_EXERCISES, ...freePhotoExercises, ...githubExercises],
-    [customExercises, freePhotoExercises, githubExercises]
+    () => [...customExercises, ...PHYSIO_EXERCISES, ...freePhotoExercises],
+    [customExercises, freePhotoExercises]
   );
 
   const selectedPatient = useMemo(
@@ -126,40 +130,19 @@ const ClinicianApp: React.FC = () => {
     }
   };
 
-  // PIN gate if configured
-  if (settings.adminPasscode && !unlocked) {
+  // Mandatory Dual-Role Login Gate: Patients NEVER see Admin panel
+  if (!isAdminAuth) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pinInput === settings.adminPasscode) setUnlocked(true);
-            else alert('Hatalı PIN kodu');
-          }}
-          className="bg-white rounded-3xl border border-[#E5E0D8] p-8 max-w-sm w-full text-center space-y-5 shadow-sm"
-        >
-          <div className="flex justify-center">
-            <BrandLogo size="lg" showText={false} />
-          </div>
-          <div>
-            <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">{settings.clinicianName}</h1>
-            <p className="text-xs text-[#5C6763] mt-1">Klinik paneline erişmek için PIN kodunuzu giriniz.</p>
-          </div>
-          <input
-            type="password"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="PIN Kodu"
-            className="w-full text-center tracking-widest text-lg px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5]"
-          />
-          <button
-            type="submit"
-            className="w-full py-3 rounded-2xl bg-[#3B665B] text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Lock className="w-4 h-4" /> Giriş Yap
-          </button>
-        </form>
-      </div>
+      <LoginPage
+        settings={settings}
+        onAdminLogin={() => {
+          localStorage.setItem(ADMIN_SESSION_KEY, 'true');
+          setIsAdminAuth(true);
+        }}
+        onPatientLogin={(p) => {
+          navigate(`/danisan/${p.token}`);
+        }}
+      />
     );
   }
 
@@ -332,6 +315,17 @@ const ClinicianApp: React.FC = () => {
                   {unreadPatients.length}
                 </span>
               )}
+            </button>
+
+            <button
+              onClick={() => {
+                localStorage.removeItem(ADMIN_SESSION_KEY);
+                setIsAdminAuth(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FDF4F2] hover:bg-[#FCE2DC] border border-[#F2CFC9] text-xs font-semibold text-[#9E3223] cursor-pointer"
+              title="Güvenli Çıkış"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Çıkış
             </button>
 
             {showNotifDropdown && (
