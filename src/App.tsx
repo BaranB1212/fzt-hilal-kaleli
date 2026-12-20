@@ -47,6 +47,7 @@ import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
 import { PublicProgramPage } from './pages/PublicProgramPage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
 import { LoginPage } from './pages/LoginPage';
+import { LandingPage } from './pages/LandingPage';
 import { isCloudEnabled } from './lib/supabase';
 import { formatRelativeTr } from './lib/storage';
 
@@ -514,11 +515,14 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/giris" element={<ClinicianApp />} />
+        <Route path="/panel" element={<ClinicianApp />} />
         <Route path="/danisan/:token" element={<PublicPatientPortalPage />} />
         <Route path="/form/anamnez/:token" element={<PublicAnamnesisPage />} />
         <Route path="/form/takip/:token" element={<PublicFollowUpPage />} />
         <Route path="/program/:token" element={<PublicProgramPage />} />
-        <Route path="*" element={<ClinicianApp />} />
+        <Route path="*" element={<LandingPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -670,7 +670,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <a
                   href={buildWhatsAppUrl(
                     patient.phone,
-                    `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel online fizyoterapi portal hesabınız oluşturuldu.\n\n🌐 Giriş Adresi: ${window.location.origin}\n👤 Kullanıcı Adı: ${credUser.trim() || patient.username || 'danisan'}\n🔑 Şifre: ${credPass.trim() || patient.password || '123456'}\n\nBu bilgilerle "Danışan Girişi" sekmesinden girerek anamnez & MR formunuzu doldurabilir, egzersiz seanslarınızı başlatıp takip edebilirsiniz.`
+                    `Merhaba ${patient.fullName}, ben Fzt. Hilal Kaleli. Size özel online fizyoterapi portal hesabınız oluşturuldu.\n\n🌐 Giriş Adresi: ${window.location.origin}/giris\n👤 Kullanıcı Adı: ${credUser.trim() || patient.username || 'danisan'}\n🔑 Şifre: ${credPass.trim() || patient.password || '123456'}\n\nBu bilgilerle "Danışan Girişi" sekmesinden girerek anamnez & MR formunuzu doldurabilir, egzersiz seanslarınızı başlatıp takip edebilirsiniz.`
                   )}
                   target="_blank"
                   rel="noreferrer"

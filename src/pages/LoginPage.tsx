@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Lock, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Lock, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { ClinicSettings, Patient } from '../types/clinic';
 import { authenticatePatient } from '../lib/storage';
 import {
@@ -249,9 +250,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </form>
         </div>
 
-        <p className="text-[11px] text-center text-[#7C8A85]">
-          Brute-Force Koruması &amp; Şifreli Oturum ile korunmaktadır.
-        </p>
+        <div className="text-center space-y-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3B665B] hover:underline"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Ana Web Sitesine Dön
+          </Link>
+          <p className="text-[11px] text-[#7C8A85]">
+            Brute-Force Koruması &amp; Şifreli Oturum ile korunmaktadır.
+          </p>
+        </div>
       </div>
     </div>
   );
