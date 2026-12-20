@@ -25,6 +25,14 @@ export interface ClinicalScoreBreakdown {
   diagnosticClarityScore: number; // 0-100
 }
 
+export interface PackageRecommendation {
+  packageTitle: string;
+  category: 'online' | 'evde_terapi';
+  suggestedDuration: string;
+  reason: string;
+  priority: 'birincil' | 'ek_hizmet';
+}
+
 export interface ClinicalAnalysisResult {
   source: 'gemini' | 'local';
   clinicalScore: ClinicalScoreBreakdown;
@@ -39,6 +47,7 @@ export interface ClinicalAnalysisResult {
     progressionCriteria: string;
   };
   recommendedPrinciples: string[];
+  packageRecommendations: PackageRecommendation[];
   suggestedPrescription: SuggestedPrescriptionItem[];
 }
 
@@ -125,6 +134,7 @@ export function runRuleBasedAnalysis(
         progressionCriteria: 'Form onayı sonrası',
       },
       recommendedPrinciples: ['Anamnez ve hekim kısıtları alındıktan sonra program oluşturulmalıdır.'],
+      packageRecommendations: [],
       suggestedPrescription: [],
     };
   }
@@ -234,6 +244,68 @@ ${anm.doctorRestrictions ? `Bu süreçte özellikle "${anm.doctorRestrictions}" 
 Sağlıklı ve ağrısız günler dilerim,
 Fzt. Hilal Kaleli`;
 
+  // Smart Package & Extra Service Recommendations (Gender + Clinical Story Aware)
+  const packageRecommendations: PackageRecommendation[] = [];
+  const isFemale = anm.gender === 'Kadin';
+  const isChronicOrComplex =
+    anm.vasPainActivity >= 6 ||
+    anm.imaging.hasMR ||
+    anm.surgeryRecommended === 'ameliyat_oldu' ||
+    anm.painAreas.length >= 3 ||
+    /ay|yıl|kronik|fıtık|menisküs|skolyoz/i.test(`${anm.symptomDuration} ${anm.doctorDiagnosis} ${anm.chiefComplaint}`);
+
+  if (anm.pregnancy.isApplicable) {
+    packageRecommendations.push({
+      packageTitle: 'Hamilelik & Doğum Sonrası Fizyoterapi (4–12 Haftalık Takip)',
+      category: 'online',
+      suggestedDuration: '3 Ay / Trimester Boyu',
+      reason: 'Gebelik haftası ilerledikçe biyomekanik değiştiği için düzenli aylık/trimester bazlı takip en güvenli ve verimli pakettir.',
+      priority: 'birincil',
+    });
+  } else if (isChronicOrComplex) {
+    packageRecommendations.push({
+      packageTitle: '3 Aylık Kapsamlı Omurga, Postür & Rehab Paketi (12 Hafta)',
+      category: 'online',
+      suggestedDuration: '12 Hafta (3 Ay)',
+      reason: `Kronik/yapısal bulgu, MR öyküsü veya yüksek aktivite ağrısı (${anm.vasPainActivity}/10) nedeniyle doku adaptasyonu için 12 haftalık fazlı takip önerilir.`,
+      priority: 'birincil',
+    });
+  } else {
+    packageRecommendations.push({
+      packageTitle: 'Aylık Online Fizyoterapi & Rehabilitasyon (4 Hafta)',
+      category: 'online',
+      suggestedDuration: '4 Hafta',
+      reason: 'Haftalık kontrol ve canlı rehberli egzersiz takibi ile ilk 4 haftada belirgin semptom kontrolü hedeflenebilir.',
+      priority: 'birincil',
+    });
+  }
+
+  // Only recommend Home-Visit Manual Therapy / TENS / Percussive Massage for FEMALE patients
+  if (isFemale) {
+    if (anm.vasPainActivity >= 6 || /fıtık|spazm|tutulma|menisküs|omuz/i.test(`${anm.doctorDiagnosis} ${anm.chiefComplaint}`)) {
+      packageRecommendations.push({
+        packageTitle:
+          anm.vasPainActivity >= 7 || anm.imaging.hasMR
+            ? 'Evde Kapsamlı Fizik Tedavi & Manuel Terapi (10’lu Paket)'
+            : 'Evde Manuel Terapi + Elektroterapi (5’li Paket)',
+        category: 'evde_terapi',
+        suggestedDuration: anm.vasPainActivity >= 7 ? '10 Seans' : '5 Seans',
+        reason:
+          'Kadın danışanda belirgin ağrı/spazm ve MR/eklem öyküsü mevcut. Online egzersize ek olarak evde manuel terapi + TENS elektroterapi + perküsif masaj kombinasyonu iyileşmeyi ciddi oranda hızlandırır.',
+        priority: 'ek_hizmet',
+      });
+    } else {
+      packageRecommendations.push({
+        packageTitle: 'Evde Tek Deneme Seansı veya 5’li TENS & Perküsif Masaj Paketi',
+        category: 'evde_terapi',
+        suggestedDuration: '1 veya 5 Seans',
+        reason:
+          'Kadın danışanda kas gerginliğini hızlı çözmek ve programa motivasyonlu başlamak için evde tek deneme seansı veya 5’li TENS + masaj tabancası paketi önerilebilir.',
+        priority: 'ek_hizmet',
+      });
+    }
+  }
+
   return {
     source: 'local',
     clinicalScore,
@@ -250,6 +322,7 @@ Fzt. Hilal Kaleli`;
       progressionCriteria: 'Aktivite VAS skorunun ≤ 3/10 seviyesine inmesi, program uyumunun ≥ %80 olması ve egzersiz sonrası ertesi gün ağrı artışı olmaması.',
     },
     recommendedPrinciples: principles,
+    packageRecommendations,
     suggestedPrescription,
   };
 }
@@ -283,6 +356,15 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown bloğu olmadan):
     "progressionCriteria": "Faz geçiş kriteri (VAS / uyum)"
   },
   "recommendedPrinciples": ["3-4 net fizyoterapi prensibi"],
+  "packageRecommendations": [
+    {
+      "packageTitle": "Önerilen paket adı (örn: 3 Aylık Kapsamlı Omurga Paketi veya Evde Manuel Terapi 5'li Paket)",
+      "category": "online | evde_terapi",
+      "suggestedDuration": "örn: 12 Hafta veya 5 Seans",
+      "reason": "Danışanın öyküsüne göre neden bu paketin/ek hizmetin önerildiğini açıklayan 1-2 cümle. KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi (manuel terapi, TENS, masaj) önerme, sadece online paket öner! Danışan KADIN ise klinik öyküye göre hem online hem de uygun evde TENS/Manuel Terapi/Masaj paketi önerebilirsin.",
+      "priority": "birincil | ek_hizmet"
+    }
+  ],
   "suggestedPrescription": [
     {
       "exerciseId": "aşağıdaki katalogdan seçilen TAM id",
@@ -304,6 +386,7 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown bloğu olmadan):
 DANIŞAN DOSYASI:
 ${JSON.stringify({
     ad: patient.fullName,
+    cinsiyet: patient.anamnesis.gender,
     boyCm: patient.anamnesis.heightCm,
     kiloKg: patient.anamnesis.weightKg,
     bki: patient.anamnesis.bmi,
@@ -367,6 +450,13 @@ ${physioCatalogSummary}`;
       recommendedPrinciples: Array.isArray(parsed.recommendedPrinciples)
         ? parsed.recommendedPrinciples
         : baseline.recommendedPrinciples,
+      packageRecommendations:
+        Array.isArray(parsed.packageRecommendations) && parsed.packageRecommendations.length > 0
+          ? parsed.packageRecommendations.filter(
+              (r: PackageRecommendation) =>
+                patient.anamnesis?.gender === 'Kadin' || r.category !== 'evde_terapi'
+            )
+          : baseline.packageRecommendations,
       suggestedPrescription:
         cleanedPrescription.length > 0 ? cleanedPrescription : baseline.suggestedPrescription,
     };

@@ -7,24 +7,78 @@ import {
   ClipboardList,
   Dumbbell,
   FileText,
+  Home,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
-import { Patient } from '../types/clinic';
-import { findPatientByToken, formatDateTr } from '../lib/storage';
+import { ClinicSettings, Patient, PatientMessage, ServicePackage } from '../types/clinic';
+import {
+  appendActivity,
+  buildWhatsAppUrl,
+  findPatientByToken,
+  formatDateTr,
+  generateId,
+  loadPackages,
+  loadSettings,
+  savePatient,
+} from '../lib/storage';
+import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
+import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
+  const [packages, setPackages] = useState<ServicePackage[]>([]);
+  const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [msgText, setMsgText] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
 
   useEffect(() => {
     (async () => {
-      if (token) {
-        setPatient(await findPatientByToken(token));
-      }
+      const [p, pkgs, setts] = await Promise.all([
+        token ? findPatientByToken(token) : Promise.resolve(null),
+        loadPackages(),
+        loadSettings(),
+      ]);
+      if (p) setPatient(p);
+      setPackages(pkgs);
+      setSettings(setts);
       setLoading(false);
     })();
   }, [token]);
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patient || !msgText.trim()) return;
+    setSendingMsg(true);
+    const newMsg: PatientMessage = {
+      id: generateId('msg'),
+      sender: 'danisan',
+      text: msgText.trim(),
+      timestamp: new Date().toISOString(),
+      read: false,
+    };
+    const next = appendActivity(
+      {
+        ...patient,
+        hasUnreadSubmission: true,
+        messages: [...(patient.messages || []), newMsg],
+      },
+      'danisan',
+      'Fzt. Hilal Kaleli’ye mesaj gönderdi',
+      msgText.trim().slice(0, 80)
+    );
+    await savePatient(next);
+    setPatient(next);
+    setMsgText('');
+    setSendingMsg(false);
+    triggerFreePushNotification(
+      `Yeni Danışan Mesajı: ${patient.fullName}`,
+      newMsg.text.slice(0, 120)
+    );
+  };
 
   if (loading) {
     return (
@@ -52,6 +106,10 @@ export const PublicPatientPortalPage: React.FC = () => {
 
   const hasAnamnesis = Boolean(patient.anamnesis);
   const activeProgram = patient.programs[0];
+  const isFemale = patient.anamnesis?.gender === 'Kadin';
+  const homeServices = isFemale
+    ? packages.filter((p) => p.active && p.category === 'evde_terapi')
+    : [];
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-14">
@@ -82,9 +140,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                 <ClipboardList className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-bold text-base text-[#1E2422]">1. Anamnez &amp; MR Formu</h2>
-                </div>
+                <h2 className="font-bold text-base text-[#1E2422]">1. Anamnez &amp; MR Formu</h2>
                 <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
                   Sağlık geçmişinizi, ağrı haritanızı ve güncel MR/röntgen görsellerinizi doldurun veya güncelleyin.
                 </p>
@@ -116,13 +172,13 @@ export const PublicPatientPortalPage: React.FC = () => {
                 <h2 className="font-bold text-base text-[#1E2422]">2. Egzersiz Programım</h2>
                 <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
                   {activeProgram
-                    ? `${activeProgram.exercises.length} hareketlik animasyonlu programınız hazır.`
+                    ? `${activeProgram.exercises.length} hareketlik canlı sesli & aynalı programınız hazır.`
                     : 'Anamneziniz incelendikten sonra programınız burada açılacaktır.'}
                 </p>
               </div>
             </div>
             <div className="flex items-center justify-between text-xs font-bold text-[#3B665B] pt-2 border-t border-[#F0ECE4]">
-              <span>{activeProgram ? 'Programı Aç' : 'Bekleniyor'}</span>
+              <span>{activeProgram ? 'Canlı Seansı Aç' : 'Bekleniyor'}</span>
               <ArrowRight className="w-4 h-4" />
             </div>
           </Link>
@@ -149,6 +205,9 @@ export const PublicPatientPortalPage: React.FC = () => {
           </Link>
         </div>
 
+        {/* 30-Day Adherence Calendar & Streak */}
+        <AdherenceStreakCard workoutLogs={patient.workoutLogs} />
+
         {/* Clinician Evaluation Note for Patient (if written) */}
         {patient.clinicianReport && (
           <div className="bg-white rounded-3xl border border-[#DDE7E2] p-6 sm:p-7 space-y-3 shadow-sm">
@@ -166,6 +225,105 @@ export const PublicPatientPortalPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* FEMALE-ONLY HOME THERAPY SERVICES SHOWCASE (Strictly hidden for Male patients!) */}
+        {isFemale && homeServices.length > 0 && (
+          <div className="bg-gradient-to-br from-[#FDF8F4] to-[#FAF3EB] rounded-3xl border border-[#E6CBB5] p-6 space-y-4 shadow-sm">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#8A4F2B] text-white text-[10px] font-bold">
+                <Home className="w-3 h-3" /> Kadın Danışanlara Özel Evde Terapi Hizmetleri
+              </span>
+              <h2 className="font-editorial text-2xl font-bold text-[#4A2E1B] mt-1">
+                Evde Manuel Terapi, TENS Elektroterapi &amp; Perküsif Masaj
+              </h2>
+              <p className="text-xs text-[#6E4429] mt-0.5">
+                Online programınızı hızlandırmak için ev konforunda birebir manuel terapi, ağrı kesici TENS akımı ve profesyonel masaj tabancası seansları hakkında bilgi alabilirsiniz.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {homeServices.map((srv) => {
+                const waMsg = `Merhaba Fzt. Hilal Kaleli, ben ${patient.fullName}. "${srv.name}" (${srv.price.toLocaleString('tr-TR')} ${srv.currency}) hizmeti hakkında detaylı bilgi ve randevu almak istiyorum.`;
+                return (
+                  <div
+                    key={srv.id}
+                    className="bg-white rounded-2xl border border-[#E6CBB5] p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase text-[#8A4F2B]">
+                          {srv.durationLabel}
+                        </span>
+                        <span className="font-editorial text-lg font-bold text-[#8A4F2B] shrink-0">
+                          {srv.price.toLocaleString('tr-TR')} {srv.currency}
+                        </span>
+                      </div>
+                      <h3 className="font-bold text-sm text-[#1E2422]">{srv.name}</h3>
+                      <p className="text-[11px] text-[#5C6763] leading-relaxed">{srv.sessionsInfo}</p>
+                    </div>
+                    <a
+                      href={buildWhatsAppUrl(settings?.phone || '', waMsg)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white text-xs font-bold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> Detaylı Bilgi Al (WhatsApp)
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Quick 2-Way Clinical Message Box */}
+        <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                Fzt. Hilal Kaleli’ye Hızlı Soru / Mesaj
+              </h2>
+              <p className="text-xs text-[#5C6763]">
+                Egzersizlerinizle ilgili aklınıza takılanları buradan doğrudan iletebilirsiniz.
+              </p>
+            </div>
+          </div>
+
+          {(patient.messages || []).length > 0 && (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {(patient.messages || []).map((m) => (
+                <div
+                  key={m.id}
+                  className={`p-3 rounded-2xl text-xs max-w-[85%] ${
+                    m.sender === 'danisan'
+                      ? 'ml-auto bg-[#EBF2EF] text-[#1C352E]'
+                      : 'mr-auto bg-[#FAF8F5] border border-[#E5E0D8] text-[#1E2422]'
+                  }`}
+                >
+                  <div className="font-bold text-[10px] mb-0.5 opacity-75">
+                    {m.sender === 'danisan' ? 'Siz' : 'Fzt. Hilal Kaleli'} • {formatDateTr(m.timestamp)}
+                  </div>
+                  <div className="leading-relaxed whitespace-pre-line">{m.text}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleSendMessage} className="flex gap-2">
+            <input
+              value={msgText}
+              onChange={(e) => setMsgText(e.target.value)}
+              placeholder="Örn. 3. egzersizde dizimde hafif çekme oldu, devam edeyim mi?"
+              className="flex-1 px-4 py-2.5 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm outline-none focus:border-[#3B665B]"
+            />
+            <button
+              type="submit"
+              disabled={sendingMsg || !msgText.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" /> Gönder
+            </button>
+          </form>
+        </div>
       </main>
     </div>
   );

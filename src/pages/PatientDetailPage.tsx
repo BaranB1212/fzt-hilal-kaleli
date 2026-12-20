@@ -59,6 +59,9 @@ import {
 import { BodyMap } from '../components/BodyMap';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { ReportMode } from '../components/PrintableReport';
+import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
+import { PostureCompareStudio } from '../components/PostureCompareStudio';
+import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { CLINICAL_TEMPLATES, ClinicalTemplate } from '../data/clinicalTemplates';
 
@@ -119,6 +122,32 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [payMethod, setPayMethod] = useState<PaymentRecord['method']>('Havale / EFT');
   const [payNote, setPayNote] = useState('');
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+
+  // Clinician reply message state
+  const [replyText, setReplyText] = useState('');
+
+  const handleSendClinicianReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    const msg = {
+      id: generateId('msg'),
+      sender: 'fizyoterapist' as const,
+      text: replyText.trim(),
+      timestamp: new Date().toISOString(),
+      read: true,
+    };
+    const next = appendActivity(
+      {
+        ...patient,
+        messages: [...(patient.messages || []), msg],
+      },
+      'fizyoterapist',
+      'Danışan mesajına yanıt verdi',
+      replyText.trim().slice(0, 70)
+    );
+    await onUpdatePatient(next);
+    setReplyText('');
+  };
 
   const copyText = (key: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -655,9 +684,51 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   />
                 </div>
               </div>
+              {/* Quick 2-Way Messages with Patient */}
+              <div className="pt-4 border-t border-[#F0ECE4] space-y-3">
+                <div className="text-xs font-bold uppercase text-[#25423B]">
+                  Danışan Mesajları ({(patient.messages || []).length})
+                </div>
+                {(patient.messages || []).length === 0 ? (
+                  <p className="text-xs text-[#6C7773]">
+                    Danışan portalından gelen sorular burada görünür; buradan doğrudan yanıtlayabilirsiniz.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {(patient.messages || []).map((m) => (
+                      <div
+                        key={m.id}
+                        className={`p-3 rounded-2xl text-xs max-w-[85%] ${
+                          m.sender === 'fizyoterapist'
+                            ? 'ml-auto bg-[#EBF2EF] text-[#1C352E]'
+                            : 'mr-auto bg-[#FDF8F4] border border-[#EEDACA] text-[#1E2422]'
+                        }`}
+                      >
+                        <div className="font-bold text-[10px] opacity-75 mb-0.5">
+                          {m.sender === 'fizyoterapist' ? 'Fzt. Hilal Kaleli' : patient.fullName} • {formatDateTr(m.timestamp)}
+                        </div>
+                        <div className="whitespace-pre-line">{m.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <form onSubmit={handleSendClinicianReply} className="flex gap-2">
+                  <input
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Danışana portal üzerinden yanıt yazın..."
+                    className="flex-1 px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!replyText.trim()}
+                    className="px-4 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Yanıtla
+                  </button>
+                </form>
+              </div>
             </div>
-
-            {/* Shareable Links */}
             <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
               <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
                 Danışana Özel Online Bağlantılar &amp; WhatsApp Gönderimi
@@ -809,6 +880,37 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-5">
+                {/* Requested Female-Only Home Services & Package Interest */}
+                {(patient.anamnesis.interestedPackageId ||
+                  (patient.anamnesis.requestedExtraServices &&
+                    patient.anamnesis.requestedExtraServices.length > 0)) && (
+                  <div className="bg-[#FDF8F4] border border-[#E6CBB5] rounded-2xl p-4 space-y-2">
+                    <div className="text-xs font-bold uppercase text-[#8A4F2B]">
+                      Danışanın Seçtiği Paket &amp; Ek Evde Terapi Talepleri
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {patient.anamnesis.interestedPackageId && (
+                        <span className="px-3 py-1 rounded-full bg-[#EBF2EF] text-[#25423B] font-bold">
+                          Online Paket:{' '}
+                          {packages.find((p) => p.id === patient.anamnesis?.interestedPackageId)?.name ||
+                            patient.anamnesis.interestedPackageId}
+                        </span>
+                      )}
+                      {(patient.anamnesis.requestedExtraServices || []).map((sid) => {
+                        const srv = packages.find((p) => p.id === sid);
+                        return (
+                          <span
+                            key={sid}
+                            className="px-3 py-1 rounded-full bg-white border border-[#E6CBB5] text-[#8A4F2B] font-bold"
+                          >
+                            Evde Hizmet Talebi: {srv ? `${srv.name} (${srv.price.toLocaleString('tr-TR')} ${srv.currency})` : sid}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Doctor Restrictions Alert */}
                 {patient.anamnesis.doctorRestrictions && (
                   <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-4 flex items-start gap-3">
@@ -1297,6 +1399,62 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             </div>
           )}
 
+          {/* 30-Day Adherence Streak + Clinical Scales + Posture Comparison Studio */}
+          <AdherenceStreakCard workoutLogs={patient.workoutLogs} />
+
+          <ClinicalScalesSection
+            results={patient.scaleResults}
+            onSaveResult={async (res) => {
+              const next = appendActivity(
+                {
+                  ...patient,
+                  scaleResults: [res, ...(patient.scaleResults || [])],
+                },
+                'fizyoterapist',
+                `${res.scaleName} ölçeği kaydedildi (%${res.scorePercent})`,
+                res.severityLabel
+              );
+              await onUpdatePatient(next);
+            }}
+          />
+
+          <PostureCompareStudio
+            photos={[
+              ...(patient.anamnesis?.imaging.images.filter((i) => i.type === 'postur') || []),
+              ...patient.followUps.flatMap((f) => f.photos),
+            ]}
+            onUploadPhoto={async (file, label) => {
+              const dataUrl = await compressImageFile(file);
+              const img: UploadedImage = {
+                id: generateId('post'),
+                name: label,
+                type: 'postur',
+                dataUrl,
+                uploadedAt: new Date().toISOString(),
+              };
+              const nextFollowUp: FollowUpEntry = {
+                id: generateId('fu'),
+                patientId: patient.id,
+                type: 'haftalik',
+                date: new Date().toISOString(),
+                submittedBy: 'fizyoterapist',
+                vasPainCurrent: patient.anamnesis?.vasPainActivity ?? 3,
+                adherencePercent: 100,
+                energyLevel: 4,
+                difficultExercises: '',
+                patientFeedback: '',
+                clinicianEvaluation: 'Postür karşılaştırma fotoğrafı eklendi.',
+                photos: [img],
+              };
+              const next = appendActivity(
+                { ...patient, followUps: [...patient.followUps, nextFollowUp] },
+                'fizyoterapist',
+                'Postür ilerleme fotoğrafı yüklendi'
+              );
+              await onUpdatePatient(next);
+            }}
+          />
+
           {/* Completed Workout Sessions from Patient */}
           {patient.workoutLogs && patient.workoutLogs.length > 0 && (
             <div className="bg-white rounded-3xl border border-[#DDE7E2] p-6 space-y-3 shadow-sm">
@@ -1545,6 +1703,44 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   </ul>
                 </div>
               </div>
+
+              {/* Smart Package & Extra Service Recommendations (AI + Gender Aware) */}
+              {aiResult.packageRecommendations && aiResult.packageRecommendations.length > 0 && (
+                <div className="bg-gradient-to-br from-[#FDF8F4] to-[#FAF4EE] border border-[#E6CBB5] rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold uppercase text-[#8A4F2B]">
+                      Akıllı Paket &amp; Ek Hizmet Öneri Stratejisi (Danışan Öyküsüne Göre)
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#8A4F2B] border border-[#E6CBB5]">
+                      Sadece Fizyoterapist Görür
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {aiResult.packageRecommendations.map((rec, i) => (
+                      <div key={i} className="bg-white rounded-xl border border-[#E6CBB5] p-3.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              rec.category === 'evde_terapi'
+                                ? 'bg-[#FCECF0] text-[#9D2B4C]'
+                                : 'bg-[#EBF2EF] text-[#25423B]'
+                            }`}
+                          >
+                            {rec.category === 'evde_terapi'
+                              ? 'Evde Ek Terapi (Kadınlara Özel)'
+                              : 'Birincil Online Paket'}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#8A4F2B]">
+                            {rec.suggestedDuration}
+                          </span>
+                        </div>
+                        <div className="font-bold text-sm text-[#1E2422]">{rec.packageTitle}</div>
+                        <p className="text-xs text-[#5C6763] leading-relaxed">{rec.reason}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* 4-Week Phased Plan */}
               <div className="bg-white border border-[#DDE7E2] rounded-2xl p-4 space-y-2.5">

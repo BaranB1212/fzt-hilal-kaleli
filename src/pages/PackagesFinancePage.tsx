@@ -24,6 +24,8 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
     setEditingPkg({
       id: generateId('pkg'),
       name: '',
+      category: 'online',
+      onlyForFemale: false,
       durationLabel: '4 Hafta',
       sessionsInfo: '',
       price: 3500,
@@ -116,7 +118,23 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
           <div key={pkg.id} className="bg-white rounded-3xl border border-[#E5E0D8] p-5 space-y-3 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="text-[11px] font-bold uppercase text-[#3B665B]">{pkg.durationLabel}</span>
+                <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                  <span className="text-[11px] font-bold uppercase text-[#3B665B]">{pkg.durationLabel}</span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      pkg.category === 'evde_terapi'
+                        ? 'bg-[#FDF8F4] text-[#8A4F2B] border border-[#E6CBB5]'
+                        : 'bg-[#EBF2EF] text-[#25423B]'
+                    }`}
+                  >
+                    {pkg.category === 'evde_terapi' ? 'Evde Fizyoterapi / Cihaz' : 'Online Danışmanlık'}
+                  </span>
+                  {pkg.onlyForFemale && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FCECF0] text-[#9D2B4C]">
+                      Sadece Kadın Danışanlara Görünür
+                    </span>
+                  )}
+                </div>
                 <h3 className="font-bold text-lg text-[#1E2422]">{pkg.name}</h3>
               </div>
               <div className="font-editorial text-2xl font-bold text-[#3B665B] shrink-0">
@@ -310,6 +328,38 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                   onChange={(e) => setEditingPkg({ ...editingPkg, description: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Hizmet Kategorisi</label>
+                  <select
+                    value={editingPkg.category || 'online'}
+                    onChange={(e) =>
+                      setEditingPkg({
+                        ...editingPkg,
+                        category: e.target.value as ServicePackage['category'],
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  >
+                    <option value="online">Online Danışmanlık</option>
+                    <option value="evde_terapi">Evde Fizyoterapi / Manuel / TENS</option>
+                  </select>
+                </div>
+                <div className="flex items-end pb-1">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#9D2B4C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingPkg.onlyForFemale)}
+                      onChange={(e) =>
+                        setEditingPkg({ ...editingPkg, onlyForFemale: e.target.checked })
+                      }
+                      className="accent-[#9D2B4C]"
+                    />
+                    Sadece Kadın Danışanlara Göster
+                  </label>
+                </div>
               </div>
 
               <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B]">

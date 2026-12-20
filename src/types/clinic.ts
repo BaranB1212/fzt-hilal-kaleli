@@ -118,6 +118,7 @@ export interface AnamnesisForm {
   fitness: FitnessSection;
   // 6. Paket İlgi & Ek Bildirim
   interestedPackageId?: string;
+  requestedExtraServices?: string[]; // Kadın danışanların talep ettiği evde TENS/Manuel/Masaj hizmetleri
   additionalNotes: string; // Danışanın en altta ek bildirmek istedikleri
   consentAccepted: boolean;
 }
@@ -221,7 +222,11 @@ export interface ExerciseProgram {
 export interface ServicePackage {
   id: string;
   name: string;
-  durationLabel: string; // örn. "4 Hafta / Aylık"
+  category?: 'online' | 'evde_terapi';
+  onlyForFemale?: boolean; // true ise sadece Kadın danışanlara görünür (Erkeklere gizli)
+  sessionCount?: number;
+  badge?: string;
+  durationLabel: string; // örn. "4 Hafta / Aylık" veya "5 Seanslık Paket"
   sessionsInfo: string; // örn. "4 Canlı Görüşme + Haftalık Takip"
   price: number;
   currency: 'TL' | 'EUR' | 'USD';
@@ -268,7 +273,29 @@ export interface WorkoutSessionLog {
   completedAt: string;
   durationMinutes: number;
   overallPainAfter?: number; // 0-10
+  mode?: 'guided' | 'manual';
   items: WorkoutExerciseLog[];
+}
+
+export type ClinicalScaleType = 'odi' | 'ndi' | 'koos' | 'dash';
+
+export interface ClinicalScaleResult {
+  id: string;
+  scaleType: ClinicalScaleType;
+  scaleName: string;
+  date: string;
+  scorePercent: number; // 0-100 (ODI/NDI/DASH: düşük iyi; KOOS: yüksek iyi)
+  severityLabel: string;
+  answers: number[];
+  note?: string;
+}
+
+export interface PatientMessage {
+  id: string;
+  sender: 'danisan' | 'fizyoterapist';
+  text: string;
+  timestamp: string;
+  read?: boolean;
 }
 
 export interface Patient {
@@ -293,6 +320,8 @@ export interface Patient {
   followUps: FollowUpEntry[];
   programs: ExerciseProgram[];
   workoutLogs?: WorkoutSessionLog[];
+  scaleResults?: ClinicalScaleResult[];
+  messages?: PatientMessage[];
   payments: PaymentRecord[];
   activities: ActivityLog[];
 }

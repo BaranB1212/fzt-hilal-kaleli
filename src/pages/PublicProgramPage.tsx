@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Play,
+  Sparkles,
   Square,
   Timer,
   XCircle,
@@ -20,6 +21,7 @@ import {
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
+import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
 
 export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -27,6 +29,7 @@ export const PublicProgramPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   // Live Workout Session State
+  const [guidedOpen, setGuidedOpen] = useState(false);
   const [sessionActive, setSessionActive] = useState(false);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -139,6 +142,51 @@ export const PublicProgramPage: React.FC = () => {
     );
   };
 
+  const handleGuidedComplete = async (res: {
+    durationMinutes: number;
+    overallPainAfter: number;
+    items: WorkoutExerciseLog[];
+  }) => {
+    if (!patient || !patient.programs[0]) return;
+    const prg = patient.programs[0];
+    const doneCount = res.items.filter((i) => i.status === 'yaptim').length;
+    const hardCount = res.items.filter((i) => i.status === 'zorlandim').length;
+    const skippedCount = res.items.filter((i) => i.status === 'yapamadim').length;
+
+    const log: WorkoutSessionLog = {
+      id: generateId('ws'),
+      patientId: patient.id,
+      programId: prg.id,
+      startedAt: new Date(Date.now() - res.durationMinutes * 60000).toISOString(),
+      completedAt: new Date().toISOString(),
+      durationMinutes: res.durationMinutes,
+      overallPainAfter: res.overallPainAfter,
+      mode: 'guided',
+      items: res.items,
+    };
+
+    const next = appendActivity(
+      {
+        ...patient,
+        hasUnreadSubmission: true,
+        workoutLogs: [log, ...(patient.workoutLogs || [])].slice(0, 50),
+      },
+      'danisan',
+      `Canlı rehberli egzersiz seansını tamamladı (${res.durationMinutes} dk)`,
+      `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Ağrı: ${res.overallPainAfter}/10`
+    );
+    await savePatient(next);
+    setPatient(next);
+    setGuidedOpen(false);
+    setSessionSavedMsg(
+      `Harika! ${res.durationMinutes} dakikalık canlı rehberli seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
+    );
+    triggerFreePushNotification(
+      `Rehberli Seans Tamamlandı: ${patient.fullName}`,
+      `${res.durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Ağrı: ${res.overallPainAfter}/10`
+    );
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center text-[#3B665B]">
@@ -203,13 +251,22 @@ export const PublicProgramPage: React.FC = () => {
             </div>
 
             {!sessionActive ? (
-              <button
-                type="button"
-                onClick={startSession}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-sm font-bold shadow-md cursor-pointer"
-              >
-                <Play className="w-4 h-4" /> Egzersiz Seansını Başlat
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGuidedOpen(true)}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#2B5046] to-[#3B665B] hover:from-[#1C352E] hover:to-[#2B5046] text-white text-sm font-bold shadow-md cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-[#E7D3B0]" /> Canlı Rehberli Başlat (Sesli + Ayna)
+                </button>
+                <button
+                  type="button"
+                  onClick={startSession}
+                  className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl border border-[#3B665B] text-[#2B5046] hover:bg-[#EBF2EF] text-xs font-bold cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" /> Liste Modu
+                </button>
+              </div>
             ) : (
               <div className="flex items-center gap-3">
                 <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#FDF8F4] border border-[#EEDACA] text-[#8A4F2B] font-mono font-bold text-sm">
@@ -414,6 +471,15 @@ export const PublicProgramPage: React.FC = () => {
           </button>
         )}
       </main>
+
+      {guidedOpen && (
+        <GuidedWorkoutPlayer
+          program={latestProgram}
+          patientName={patient.fullName}
+          onClose={() => setGuidedOpen(false)}
+          onComplete={handleGuidedComplete}
+        />
+      )}
     </div>
   );
 };

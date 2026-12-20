@@ -5,7 +5,10 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Home,
   ImagePlus,
+  MessageCircle,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -20,6 +23,7 @@ import {
 } from '../types/clinic';
 import {
   appendActivity,
+  buildWhatsAppUrl,
   compressImageFile,
   findPatientByToken,
   generateId,
@@ -1145,12 +1149,163 @@ export const PublicAnamnesisPage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= STEP 5: EK NOTLAR & ONAY ================= */}
+        {/* ================= STEP 5: PAKETLER, KADINLARA ÖZEL EVDE HİZMETLER & ONAY ================= */}
         {step === 5 && (
           <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 sm:p-8 space-y-6 shadow-sm">
+            {/* Online Packages */}
+            {settings?.showPackagesInAnamnesis !== false && packages.length > 0 && (
+              <div className="space-y-3">
+                <div>
+                  <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                    Online Danışmanlık Paketlerimiz (İsteğe Bağlı)
+                  </h2>
+                  <p className="text-xs text-[#5C6763] mt-1">
+                    İlgilendiğiniz paketi seçebilir veya WhatsApp üzerinden Fzt. Hilal Kaleli’den detaylı bilgi alabilirsiniz.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {packages
+                    .filter(
+                      (p) =>
+                        p.active &&
+                        p.showInPatientForm &&
+                        (p.category || 'online') === 'online' &&
+                        (!p.onlyForFemale || form.gender === 'Kadin')
+                    )
+                    .map((pkg) => {
+                      const selected = form.interestedPackageId === pkg.id;
+                      const waText = `Merhaba Fzt. Hilal Kaleli, ben ${patient?.fullName || ''}. "${pkg.name}" (${pkg.price.toLocaleString('tr-TR')} ${pkg.currency}) hakkında detaylı bilgi almak istiyorum.`;
+                      return (
+                        <div
+                          key={pkg.id}
+                          onClick={() =>
+                            updateForm({ interestedPackageId: selected ? undefined : pkg.id })
+                          }
+                          className={`rounded-2xl border p-4 transition-all cursor-pointer space-y-2 ${
+                            selected
+                              ? 'bg-[#EBF2EF] border-[#3B665B] ring-2 ring-[#3B665B]/20'
+                              : 'bg-[#FAF8F5] border-[#E5E0D8] hover:border-[#3B665B]/50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-[#3B665B]">
+                                {pkg.durationLabel}
+                              </span>
+                              <div className="font-bold text-sm text-[#1E2422]">{pkg.name}</div>
+                            </div>
+                            <div className="font-editorial text-lg font-bold text-[#25423B] shrink-0">
+                              {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-[#5C6763] leading-relaxed">{pkg.sessionsInfo}</p>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[11px] font-bold text-[#3B665B]">
+                              {selected ? '✓ Seçildi' : 'Seçmek için dokunun'}
+                            </span>
+                            <a
+                              href={buildWhatsAppUrl(settings?.phone || '', waText)}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366]/15 text-[#128C7E] text-[10px] font-bold hover:bg-[#25D366]/25"
+                            >
+                              <MessageCircle className="w-3 h-3" /> Detaylı Bilgi (WhatsApp)
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
+            {/* FEMALE-ONLY HOME PHYSIOTHERAPY & EXTRA SERVICES (Hidden for Erkek / Unspecified!) */}
+            {form.gender === 'Kadin' && (
+              <div className="rounded-3xl bg-gradient-to-br from-[#FDF8F4] to-[#FAF4EE] border border-[#E6CBB5] p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#8A4F2B] text-white text-[10px] font-bold mb-1">
+                      <Home className="w-3 h-3" /> Kadın Danışanlara Özel Evde Fizyoterapi Hizmetleri
+                    </div>
+                    <h3 className="font-editorial text-xl font-bold text-[#4A2E1B]">
+                      Evde Manuel Terapi, TENS Elektroterapi &amp; Perküsif Masaj
+                    </h3>
+                    <p className="text-xs text-[#6E4429] mt-0.5">
+                      Online takibinize ek olarak ev konforunda birebir Manuel Terapi, ağrı kesici TENS Elektroterapi ve profesyonel masaj tabancası ile miyofasyal gevşetme talep edebilirsiniz.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {packages
+                    .filter(
+                      (p) =>
+                        p.active &&
+                        p.showInPatientForm &&
+                        p.category === 'evde_terapi'
+                    )
+                    .map((srv) => {
+                      const reqList = form.requestedExtraServices || [];
+                      const selected = reqList.includes(srv.id);
+                      const waText = `Merhaba Fzt. Hilal Kaleli, ben ${patient?.fullName || ''}. Kadın danışanlara özel "${srv.name}" (${srv.price.toLocaleString('tr-TR')} ${srv.currency}) hizmeti hakkında detaylı bilgi ve randevu almak istiyorum.`;
+                      return (
+                        <div
+                          key={srv.id}
+                          onClick={() =>
+                            updateForm({
+                              requestedExtraServices: toggleArray(reqList, srv.id),
+                            })
+                          }
+                          className={`rounded-2xl border p-4 transition-all cursor-pointer space-y-2 ${
+                            selected
+                              ? 'bg-white border-[#8A4F2B] ring-2 ring-[#8A4F2B]/20'
+                              : 'bg-white/80 border-[#E6CBB5] hover:border-[#8A4F2B]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] font-bold uppercase text-[#8A4F2B]">
+                                  {srv.durationLabel}
+                                </span>
+                                {srv.badge && (
+                                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#FDF0E4] text-[#8A4F2B]">
+                                    {srv.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-bold text-sm text-[#1E2422] mt-0.5">{srv.name}</div>
+                            </div>
+                            <div className="font-editorial text-lg font-bold text-[#8A4F2B] shrink-0">
+                              {srv.price.toLocaleString('tr-TR')} {srv.currency}
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-[#5C6763] leading-relaxed">{srv.description}</p>
+                          <div className="flex items-center justify-between pt-1 border-t border-[#F4EAE1]">
+                            <span className="text-[11px] font-bold text-[#8A4F2B]">
+                              {selected ? '✓ Talep Listesine Eklendi' : '+ Talep Et'}
+                            </span>
+                            <a
+                              href={buildWhatsAppUrl(settings?.phone || '', waText)}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366] hover:bg-[#1EB958] text-white text-[10px] font-bold"
+                            >
+                              <MessageCircle className="w-3 h-3" /> WhatsApp Bilgi Al
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
             <div>
-              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
-                Ek Olarak Bildirmek İstedikleriniz
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422] flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#3B665B]" /> Ek Olarak Bildirmek İstedikleriniz
               </h2>
               <p className="text-sm text-[#5C6763] mt-1">
                 Yukarıdaki sorular dışında Fzt. Hilal Kaleli’ye iletmek istediğiniz özel durumları, saat tercihlerinizi veya sorularınızı buraya yazabilirsiniz.
