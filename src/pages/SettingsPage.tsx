@@ -119,7 +119,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </label>
             <input
               type="text"
-              value={form.adminPassword || 'FztHilal2026!'}
+              value={form.adminPassword || ''}
+              placeholder="Sunucu tarafında hash ile korunuyor (değiştirmek için yazın)"
               onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
             />

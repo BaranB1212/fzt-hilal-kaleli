@@ -1,9 +1,34 @@
-import { verifySignedToken } from './auth';
+import crypto from 'node:crypto';
 
-// Vercel Serverless Function: Secure Gemini AI Proxy
+// Vercel Serverless Function: Secure Gemini AI Proxy (self-contained, zero relative imports!)
 // GEMINI_API_KEY lives ONLY in Vercel Environment Variables — NEVER sent to browser!
 
 const aiRateMap = new Map<string, { count: number; windowStart: number }>();
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifySignedToken(token: string, secret: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [header, body, sig] = parts;
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(`${header}.${body}`)
+      .digest('base64url');
+    if (!timingSafeEqualStr(sig, expected)) return null;
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (typeof payload.exp === 'number' && Date.now() > payload.exp) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
