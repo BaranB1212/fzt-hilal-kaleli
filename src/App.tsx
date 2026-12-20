@@ -499,9 +499,14 @@ const ClinicianApp: React.FC = () => {
             {nav === 'settings' && (
               <SettingsPage
                 settings={settings}
+                packages={packages}
                 onSaveSettings={async (next) => {
                   await saveSettings(next);
                   setSettings(next);
+                }}
+                onSavePackages={async (next) => {
+                  await savePackages(next);
+                  setPackages(next);
                 }}
                 onRefreshAll={refreshAll}
               />

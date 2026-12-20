@@ -549,47 +549,122 @@ export const PublicPatientPortalPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Patient's Own Active Packages & Remaining Days/Sessions */}
+              {/* Patient's Own Active Packages & Remaining Days/Sessions + 6-Month Validity + Session History */}
               {activeSubs.length > 0 && (
                 <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm space-y-3">
-                  <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
-                    Aktif Paketlerim &amp; Kalan Haklarım
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                      Aktif Paketlerim &amp; Kalan Haklarım
+                    </h2>
+                    <span className="text-[11px] font-semibold text-[#5C6763]">
+                      Seanslı paketlerde 6 aylık kullanım süresi geçerlidir
+                    </span>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {activeSubs.map((sub) => {
-                      const { usedSessions, remainingSessions, remainingDays, endDateIso } =
-                        getSubscriptionStats(sub);
+                      const st = getSubscriptionStats(sub);
+                      const progressPct =
+                        typeof sub.totalSessions === 'number' && sub.totalSessions > 0
+                          ? Math.min(100, Math.round((st.usedSessions / sub.totalSessions) * 100))
+                          : null;
                       return (
                         <div
                           key={sub.id}
-                          className="rounded-2xl border border-[#DDE7E2] bg-[#FAF8F5] p-4 space-y-1.5"
+                          className={`rounded-2xl border p-4 space-y-2 ${
+                            st.effectiveStatus === 'yandi'
+                              ? 'border-[#E6A399] bg-[#FDF4F2]'
+                              : sub.category === 'evde_terapi'
+                                ? 'border-[#E6CBB5] bg-[#FDF9F5]'
+                                : 'border-[#DDE7E2] bg-[#FAF8F5]'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#2B5046] text-white">
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full text-white ${
+                                sub.category === 'evde_terapi' ? 'bg-[#8A4F2B]' : 'bg-[#2B5046]'
+                              }`}
+                            >
                               {sub.category === 'evde_terapi' ? 'Evde Hizmet' : 'Online Paket'}
                             </span>
-                            <span className="text-[11px] font-bold text-[#3B665B]">
-                              {sub.status === 'aktif'
-                                ? 'Aktif'
-                                : sub.status === 'tamamlandi'
-                                  ? 'Tamamlandı'
-                                  : 'Başlatılacak'}
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                st.effectiveStatus === 'yandi'
+                                  ? 'bg-[#B42318] text-white'
+                                  : st.effectiveStatus === 'aktif'
+                                    ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                    : st.effectiveStatus === 'tamamlandi'
+                                      ? 'bg-[#E5E0D8] text-[#4A5551]'
+                                      : 'bg-[#FFF8EB] text-[#8A5A2B]'
+                              }`}
+                            >
+                              {st.effectiveStatus === 'yandi'
+                                ? 'Kullanım Süresi Doldu'
+                                : st.effectiveStatus === 'aktif'
+                                  ? 'Aktif'
+                                  : st.effectiveStatus === 'tamamlandi'
+                                    ? 'Tamamlandı'
+                                    : 'Başlatılacak'}
                             </span>
                           </div>
                           <div className="font-bold text-sm text-[#1E2422]">{sub.packageName}</div>
-                          {remainingDays !== null && (
+                          {st.remainingDays !== null && (
                             <div className="text-xs font-bold text-[#25423B]">
-                              Kalan Süre: {remainingDays} Gün {endDateIso ? `(Bitiş: ${formatDateTr(endDateIso)})` : ''}
+                              Kalan Süre: {st.remainingDays} Gün{' '}
+                              {st.endDateIso ? `(Bitiş: ${formatDateTr(st.endDateIso)})` : ''}
                             </div>
                           )}
-                          {remainingSessions !== null && (
-                            <div className="text-xs font-bold text-[#8A4F2B]">
-                              Kalan Seans: {remainingSessions} / {sub.totalSessions} ({usedSessions} tamamlandı)
+                          {st.remainingSessions !== null && (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs font-bold">
+                                <span className={st.isExpired ? 'text-[#B42318] line-through' : 'text-[#8A4F2B]'}>
+                                  Kalan Hak: {st.remainingSessions} / {sub.totalSessions} Seans
+                                </span>
+                                <span className="text-[#5C6763] font-semibold">
+                                  {st.usedSessions} tamamlandı
+                                </span>
+                              </div>
+                              {progressPct !== null && (
+                                <div className="w-full h-2 rounded-full bg-white border border-[#E6CBB5] overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${st.isExpired ? 'bg-[#B42318]' : 'bg-[#8A4F2B]'}`}
+                                    style={{ width: `${progressPct}%` }}
+                                  />
+                                </div>
+                              )}
                             </div>
                           )}
-                          {sub.sessionLogs?.length > 0 && (
-                            <div className="text-[11px] text-[#5C6763] pt-1 border-t border-[#EAE4DA]">
-                              Son hizmet: {formatDateTr(sub.sessionLogs[0].date)}
+                          {st.expiresAtIso && (
+                            <div
+                              className={`text-[11px] rounded-xl px-2.5 py-1.5 font-semibold ${
+                                st.isExpired
+                                  ? 'bg-[#FEE2E2] text-[#991B1B]'
+                                  : st.isExpiringSoon
+                                    ? 'bg-[#FEF3C7] text-[#92400E]'
+                                    : 'bg-white text-[#4A5551] border border-[#EAE4DA]'
+                              }`}
+                            >
+                              {st.isExpired
+                                ? `6 aylık kullanım süresi (${formatDateTr(st.expiresAtIso)}) dolduğu için kalan seans hakkı sona ermiştir.`
+                                : `Son Kullanım Tarihi: ${formatDateTr(st.expiresAtIso)} (${st.validityDaysLeft} gün kaldı)`}
+                            </div>
+                          )}
+                          {sub.sessionLogs && sub.sessionLogs.length > 0 && (
+                            <div className="pt-2 border-t border-[#EAE4DA] space-y-1">
+                              <div className="text-[10px] font-bold uppercase text-[#5C6763]">
+                                Tamamlanan Hizmet Tarihleriniz
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {sub.sessionLogs.map((log, i) => (
+                                  <span
+                                    key={log.id}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#E5E0D8] text-[10px] text-[#25423B]"
+                                  >
+                                    <strong className="text-[#8A4F2B]">#{sub.sessionLogs.length - i}</strong>
+                                    <span>{formatDateTr(log.date)}</span>
+                                    {log.note && <span className="text-[#5C6763]">• {log.note}</span>}
+                                  </span>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

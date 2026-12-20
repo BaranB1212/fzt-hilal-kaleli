@@ -27,9 +27,10 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
       name: '',
       category: defaultCategory,
       onlyForFemale: defaultCategory === 'evde_terapi',
-      durationLabel: defaultCategory === 'evde_terapi' ? '5 Seans' : '4 Hafta',
+      durationLabel: defaultCategory === 'evde_terapi' ? '5 Seans • 6 Ay Geçerli' : '4 Hafta',
       durationDays: defaultCategory === 'online' ? 30 : undefined,
       totalSessions: defaultCategory === 'evde_terapi' ? 5 : undefined,
+      validityDays: defaultCategory === 'evde_terapi' ? 180 : undefined,
       badge: '',
       sessionsInfo: '',
       price: defaultCategory === 'evde_terapi' ? 4500 : 3500,
@@ -432,10 +433,10 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#4A5551] mb-1">
-                    {(editingPkg.category || 'online') === 'evde_terapi' ? 'Seans Adedi' : 'Süre (Gün)'}
+                    {(editingPkg.category || 'online') === 'evde_terapi' ? 'Seans Adedi (Örn. 1, 5, 10)' : 'Online Süre (Gün)'}
                   </label>
                   {(editingPkg.category || 'online') === 'evde_terapi' ? (
                     <input
@@ -446,7 +447,7 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                         setEditingPkg({ ...editingPkg, totalSessions: Number(e.target.value) || undefined })
                       }
                       placeholder="Örn. 1, 5, 10"
-                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-bold"
                     />
                   ) : (
                     <input
@@ -457,11 +458,28 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                         setEditingPkg({ ...editingPkg, durationDays: Number(e.target.value) || undefined })
                       }
                       placeholder="Örn. 30, 90"
-                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-bold"
                     />
                   )}
                 </div>
-                <div className="col-span-1 sm:col-span-2">
+                {(editingPkg.category || 'online') === 'evde_terapi' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+                      Kullanım Hakkı (Gün — 180 = 6 Ay)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingPkg.validityDays ?? 180}
+                      onChange={(e) =>
+                        setEditingPkg({ ...editingPkg, validityDays: Number(e.target.value) || 180 })
+                      }
+                      placeholder="180"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-bold"
+                    />
+                  </div>
+                )}
+                <div className={(editingPkg.category || 'online') === 'evde_terapi' ? '' : 'sm:col-span-2'}>
                   <label className="block text-xs font-semibold text-[#4A5551] mb-1">Öne Çıkan Rozet (İsteğe Bağlı)</label>
                   <input
                     value={editingPkg.badge || ''}

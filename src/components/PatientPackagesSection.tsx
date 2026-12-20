@@ -1,44 +1,77 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   Home,
+  MessageCircle,
   Package,
+  Pencil,
   Play,
   Plus,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   Patient,
+  PatientNotification,
   PatientPackageSubscription,
   ServicePackage,
 } from '../types/clinic';
-import { appendActivity, formatDateTr, generateId } from '../lib/storage';
+import { appendActivity, buildWhatsAppUrl, formatDateTr, generateId } from '../lib/storage';
+
+export const DEFAULT_SESSION_VALIDITY_DAYS = 180; // 6 ay kullanım hakkı
+
+export function addDaysIso(baseIso: string, days: number): string {
+  const d = new Date(`${baseIso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return baseIso;
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export function inferPackageMetrics(pkg?: ServicePackage): {
+  category: 'online' | 'evde_terapi';
   durationDays?: number;
   totalSessions?: number;
+  validityDays?: number;
 } {
-  if (!pkg) return { durationDays: 30 };
-  if (pkg.durationDays || pkg.totalSessions) {
-    return { durationDays: pkg.durationDays, totalSessions: pkg.totalSessions };
-  }
+  if (!pkg) return { category: 'online', durationDays: 30 };
+  const cat = pkg.category || 'online';
   const text = `${pkg.name} ${pkg.durationLabel} ${pkg.sessionsInfo}`.toLocaleLowerCase('tr-TR');
-  if (pkg.category === 'evde_terapi') {
-    const m = text.match(/(\d+)\s*(?:'?l[iıuü]|seans)/i);
-    if (m) return { totalSessions: Math.max(1, Number(m[1])) };
-    if (text.includes('tek') || text.includes('deneme')) return { totalSessions: 1 };
-    return { totalSessions: 1 };
+
+  if (cat === 'evde_terapi') {
+    let sessions = pkg.totalSessions || pkg.sessionCount;
+    if (!sessions) {
+      const m = text.match(/(\d+)\s*(?:['’]?l[iıuü]|seans)/i);
+      if (m) sessions = Math.max(1, Number(m[1]));
+      else sessions = 1;
+    }
+    return {
+      category: 'evde_terapi',
+      totalSessions: sessions,
+      validityDays: pkg.validityDays || DEFAULT_SESSION_VALIDITY_DAYS,
+    };
   }
-  const ay = text.match(/(\d+)\s*ay/i);
-  if (ay) return { durationDays: Number(ay[1]) * 30 };
-  const hafta = text.match(/(\d+)\s*hafta/i);
-  if (hafta) return { durationDays: Number(hafta[1]) * 7 };
-  const gun = text.match(/(\d+)\s*g[üu]n/i);
-  if (gun) return { durationDays: Number(gun[1]) };
-  return { durationDays: 30 };
+
+  let days = pkg.durationDays;
+  if (!days) {
+    const ay = text.match(/(\d+)\s*ay/i);
+    const hafta = text.match(/(\d+)\s*hafta/i);
+    const gun = text.match(/(\d+)\s*g[üu]n/i);
+    if (ay) days = Number(ay[1]) * 30;
+    else if (hafta) days = Number(hafta[1]) * 7;
+    else if (gun) days = Number(gun[1]);
+    else days = 30;
+  }
+  return {
+    category: 'online',
+    durationDays: days,
+    totalSessions: pkg.totalSessions,
+    validityDays: pkg.validityDays,
+  };
 }
 
 export function getSubscriptionStats(sub: PatientPackageSubscription) {
@@ -48,17 +81,75 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
       ? Math.max(0, sub.totalSessions - usedSessions)
       : null;
 
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
   let remainingDays: number | null = null;
   let endDateIso: string | null = null;
   if (sub.startedAt && typeof sub.durationDays === 'number' && sub.durationDays > 0) {
-    const start = new Date(`${sub.startedAt}T00:00:00`);
-    const end = new Date(start.getTime() + sub.durationDays * 86400000);
-    endDateIso = end.toISOString().slice(0, 10);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    endDateIso = addDaysIso(sub.startedAt, sub.durationDays);
+    const end = new Date(`${endDateIso}T00:00:00`);
     remainingDays = Math.max(0, Math.ceil((end.getTime() - today.getTime()) / 86400000));
   }
-  return { usedSessions, remainingSessions, remainingDays, endDateIso };
+
+  // 6-month (or custom) validity deadline for session-based packages (and optional custom expiry on any package)
+  let expiresAtIso: string | null = null;
+  let validityDaysLeft: number | null = null;
+  if (sub.expiresAt) {
+    expiresAtIso = sub.expiresAt;
+  } else if (sub.category === 'evde_terapi' || typeof sub.totalSessions === 'number') {
+    const vDays = sub.validityDays || DEFAULT_SESSION_VALIDITY_DAYS;
+    const anchor = sub.startedAt || sub.purchasedAt;
+    if (anchor) {
+      expiresAtIso = addDaysIso(anchor, vDays);
+    }
+  }
+
+  if (expiresAtIso) {
+    const expDate = new Date(`${expiresAtIso}T00:00:00`);
+    validityDaysLeft = Math.ceil((expDate.getTime() - today.getTime()) / 86400000);
+  }
+
+  const hasRemainingSessions = remainingSessions === null || remainingSessions > 0;
+  const isCompletedBySessions = remainingSessions !== null && remainingSessions === 0;
+  const isCompletedByDays = remainingDays !== null && remainingDays === 0 && sub.category === 'online';
+
+  // Expired ("yandi"): 6-month (or custom) validity passed while unused sessions still remain
+  const isExpired =
+    sub.status !== 'iptal' &&
+    !isCompletedBySessions &&
+    validityDaysLeft !== null &&
+    validityDaysLeft < 0 &&
+    hasRemainingSessions;
+
+  const isExpiringSoon =
+    !isExpired &&
+    !isCompletedBySessions &&
+    validityDaysLeft !== null &&
+    validityDaysLeft >= 0 &&
+    validityDaysLeft <= 30 &&
+    hasRemainingSessions;
+
+  const effectiveStatus: 'yandi' | 'tamamlandi' | 'aktif' | 'bekliyor' | 'iptal' =
+    sub.status === 'iptal'
+      ? 'iptal'
+      : isCompletedBySessions || isCompletedByDays || sub.status === 'tamamlandi'
+        ? 'tamamlandi'
+        : isExpired
+          ? 'yandi'
+          : sub.status;
+
+  return {
+    usedSessions,
+    remainingSessions,
+    remainingDays,
+    endDateIso,
+    expiresAtIso,
+    validityDaysLeft,
+    isExpired,
+    isExpiringSoon,
+    effectiveStatus,
+  };
 }
 
 interface PatientPackagesSectionProps {
@@ -75,81 +166,173 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
   onUpdatePatient,
 }) => {
   const subs = patient.subscriptions || [];
-  const [selectedPkgId, setSelectedPkgId] = useState(packages[0]?.id || 'custom');
-  const [customName, setCustomName] = useState('');
-  const [category, setCategory] = useState<'online' | 'evde_terapi'>(
-    packages[0]?.category || 'online'
+  const activeCatalogPackages = useMemo(
+    () => packages.filter((p) => p.active !== false),
+    [packages]
   );
-  const [purchasedAt, setPurchasedAt] = useState(todayIso());
-  const [durationDays, setDurationDays] = useState<string>(
-    String(inferPackageMetrics(packages[0]).durationDays || 30)
-  );
-  const [totalSessions, setTotalSessions] = useState<string>(
-    String(inferPackageMetrics(packages[0]).totalSessions || '')
-  );
-  const [startNow, setStartNow] = useState(false);
-  const [subNote, setSubNote] = useState('');
+  const selectablePackages = activeCatalogPackages.length > 0 ? activeCatalogPackages : packages;
 
-  // Inline start-date & session-log pickers per subscription
+  const [selectedPkgId, setSelectedPkgId] = useState(selectablePackages[0]?.id || 'custom');
+  const [purchasedAt, setPurchasedAt] = useState(todayIso());
+  const [startNow, setStartNow] = useState(true);
+  const [subNote, setSubNote] = useState('');
+  const [showCustomOverride, setShowCustomOverride] = useState(false);
+
+  // Custom / override fields (only shown if "Özel Paket" selected or user toggles override)
+  const [customName, setCustomName] = useState('');
+  const [customCategory, setCustomCategory] = useState<'online' | 'evde_terapi'>('online');
+  const [overrideDurationDays, setOverrideDurationDays] = useState('');
+  const [overrideTotalSessions, setOverrideTotalSessions] = useState('');
+  const [overrideValidityDays, setOverrideValidityDays] = useState(String(DEFAULT_SESSION_VALIDITY_DAYS));
+
+  // Inline start-date & session-log pickers
   const [startingId, setStartingId] = useState<string | null>(null);
   const [startDateInput, setStartDateInput] = useState(todayIso());
   const [loggingId, setLoggingId] = useState<string | null>(null);
   const [logDateInput, setLogDateInput] = useState(todayIso());
   const [logNoteInput, setLogNoteInput] = useState('');
 
+  // Inline edit session log
+  const [editingLog, setEditingLog] = useState<{
+    subId: string;
+    logId: string;
+    date: string;
+    note: string;
+  } | null>(null);
+
+  // Inline edit subscription (expiry / validity / sessions / dates)
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editSubForm, setEditSubForm] = useState<{
+    packageName: string;
+    purchasedAt: string;
+    startedAt: string;
+    durationDays: string;
+    totalSessions: string;
+    validityDays: string;
+    expiresAt: string;
+    status: PatientPackageSubscription['status'];
+    note: string;
+  } | null>(null);
+
+  const selectedCatalogPkg = useMemo(
+    () => packages.find((p) => p.id === selectedPkgId),
+    [packages, selectedPkgId]
+  );
+  const selectedMetrics = useMemo(
+    () => inferPackageMetrics(selectedCatalogPkg),
+    [selectedCatalogPkg]
+  );
+
   const handleSelectCatalogPkg = (id: string) => {
     setSelectedPkgId(id);
+    setShowCustomOverride(false);
     if (id === 'custom') return;
     const found = packages.find((p) => p.id === id);
     if (!found) return;
-    setCategory(found.category || 'online');
     const m = inferPackageMetrics(found);
-    setDurationDays(m.durationDays ? String(m.durationDays) : '');
-    setTotalSessions(m.totalSessions ? String(m.totalSessions) : '');
+    setOverrideDurationDays(m.durationDays ? String(m.durationDays) : '');
+    setOverrideTotalSessions(m.totalSessions ? String(m.totalSessions) : '');
+    setOverrideValidityDays(String(m.validityDays || DEFAULT_SESSION_VALIDITY_DAYS));
   };
 
   const handleAssignPackage = async (e: React.FormEvent) => {
     e.preventDefault();
-    const catalogPkg = packages.find((p) => p.id === selectedPkgId);
-    const name =
-      selectedPkgId === 'custom'
-        ? customName.trim()
-        : catalogPkg?.name || 'Kişiye Özel Paket';
+    const isCustom = selectedPkgId === 'custom';
+    const name = isCustom
+      ? customName.trim()
+      : selectedCatalogPkg?.name || 'Kişiye Özel Paket';
     if (!name) return;
 
-    const dDays = Number(durationDays) > 0 ? Number(durationDays) : undefined;
-    const tSess = Number(totalSessions) > 0 ? Number(totalSessions) : undefined;
+    const cat: 'online' | 'evde_terapi' = isCustom ? customCategory : selectedMetrics.category;
+    const buyDate = purchasedAt || todayIso();
+
+    const finalDurationDays =
+      cat === 'online'
+        ? (showCustomOverride || isCustom) && Number(overrideDurationDays) > 0
+          ? Number(overrideDurationDays)
+          : selectedMetrics.durationDays || 30
+        : undefined;
+
+    const finalTotalSessions =
+      cat === 'evde_terapi'
+        ? (showCustomOverride || isCustom) && Number(overrideTotalSessions) > 0
+          ? Number(overrideTotalSessions)
+          : selectedMetrics.totalSessions || 1
+        : undefined;
+
+    const finalValidityDays =
+      cat === 'evde_terapi'
+        ? (showCustomOverride || isCustom) && Number(overrideValidityDays) > 0
+          ? Number(overrideValidityDays)
+          : selectedMetrics.validityDays || DEFAULT_SESSION_VALIDITY_DAYS
+        : undefined;
+
+    const expiresAt =
+      finalValidityDays && finalValidityDays > 0
+        ? addDaysIso(buyDate, finalValidityDays)
+        : undefined;
 
     const newSub: PatientPackageSubscription = {
       id: generateId('sub'),
-      packageId: catalogPkg?.id,
+      packageId: isCustom ? undefined : selectedCatalogPkg?.id,
       packageName: name,
-      category,
-      purchasedAt: purchasedAt || todayIso(),
-      startedAt: startNow ? purchasedAt || todayIso() : undefined,
-      durationDays: category === 'online' ? dDays || 30 : dDays,
-      totalSessions: category === 'evde_terapi' ? tSess || 1 : tSess,
+      category: cat,
+      purchasedAt: buyDate,
+      startedAt: startNow ? buyDate : undefined,
+      durationDays: finalDurationDays,
+      totalSessions: finalTotalSessions,
+      validityDays: finalValidityDays,
+      expiresAt,
       sessionLogs: [],
       status: startNow ? 'aktif' : 'bekliyor',
       note: subNote.trim() || undefined,
     };
 
+    const notif: PatientNotification = {
+      id: generateId('ntf'),
+      createdAt: new Date().toISOString(),
+      type: 'package_update',
+      title: `Yeni paketiniz tanımlandı: ${name}`,
+      summary:
+        cat === 'evde_terapi'
+          ? `${finalTotalSessions} seanslık paketiniz tanımlandı (Son kullanım: ${expiresAt ? formatDateTr(expiresAt) : '6 Ay'}).`
+          : `${finalDurationDays} günlük online paketiniz ${startNow ? 'başlatıldı' : 'tanımlandı'}.`,
+      changes: [
+        cat === 'evde_terapi'
+          ? `Toplam Hak: ${finalTotalSessions} Seans • Geçerlilik: ${Math.round((finalValidityDays || 180) / 30)} Ay (${expiresAt ? formatDateTr(expiresAt) : ''})`
+          : `Online Takip Süresi: ${finalDurationDays} Gün`,
+      ],
+      read: false,
+    };
+
     const next = appendActivity(
-      { ...patient, subscriptions: [newSub, ...subs] },
+      {
+        ...patient,
+        subscriptions: [newSub, ...subs],
+        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+      },
       'fizyoterapist',
       `Paket tanımlandı: ${name}`,
-      startNow ? `Başlatıldı (${newSub.startedAt})` : `Alım tarihi: ${newSub.purchasedAt}`
+      cat === 'evde_terapi'
+        ? `${finalTotalSessions} seans • Son kullanım: ${expiresAt ? formatDateTr(expiresAt) : '-'}`
+        : `${finalDurationDays} gün • ${startNow ? `Başlatıldı (${formatDateTr(buyDate)})` : 'Başlatılmayı bekliyor'}`
     );
     await onUpdatePatient(next);
     setCustomName('');
     setSubNote('');
-    setStartNow(false);
+    setShowCustomOverride(false);
   };
 
   const handleStartSubscription = async (sub: PatientPackageSubscription) => {
     const startDt = startDateInput || todayIso();
+    const nextExpires =
+      sub.category === 'evde_terapi' && !sub.expiresAt
+        ? addDaysIso(startDt, sub.validityDays || DEFAULT_SESSION_VALIDITY_DAYS)
+        : sub.expiresAt;
     const updated = subs.map((s) =>
-      s.id === sub.id ? { ...s, startedAt: startDt, status: 'aktif' as const } : s
+      s.id === sub.id
+        ? { ...s, startedAt: startDt, expiresAt: nextExpires, status: 'aktif' as const }
+        : s
     );
     const next = appendActivity(
       { ...patient, subscriptions: updated },
@@ -168,9 +351,16 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       date: logDate,
       note: logNoteInput.trim() || 'Hizmet / seans uygulandı',
     };
-    const nextLogs = [newLog, ...(sub.sessionLogs || [])];
+    const nextLogs = [newLog, ...(sub.sessionLogs || [])].sort((a, b) =>
+      b.date.localeCompare(a.date)
+    );
     const reachedEnd =
       typeof sub.totalSessions === 'number' && nextLogs.length >= sub.totalSessions;
+    const remainingAfter =
+      typeof sub.totalSessions === 'number'
+        ? Math.max(0, sub.totalSessions - nextLogs.length)
+        : null;
+
     const updated = subs.map((s) =>
       s.id === sub.id
         ? {
@@ -181,15 +371,57 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
           }
         : s
     );
+
+    const notif: PatientNotification = {
+      id: generateId('ntf'),
+      createdAt: new Date().toISOString(),
+      type: 'package_update',
+      title: `Hizmet işlendi: ${sub.packageName}`,
+      summary: `${formatDateTr(logDate)} tarihinde 1 seans tamamlandı.${
+        remainingAfter !== null ? ` Kalan hakkınız: ${remainingAfter} / ${sub.totalSessions} Seans.` : ''
+      }`,
+      changes: [`${formatDateTr(logDate)} — ${newLog.note}`],
+      read: false,
+    };
+
     const next = appendActivity(
-      { ...patient, subscriptions: updated },
+      {
+        ...patient,
+        subscriptions: updated,
+        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+      },
       'fizyoterapist',
-      `Hizmet verildi: ${sub.packageName}`,
-      `${formatDateTr(logDate)} • ${newLog.note}`
+      `Hizmet verildi (-1 Seans): ${sub.packageName}`,
+      `${formatDateTr(logDate)} • ${newLog.note}${
+        remainingAfter !== null ? ` • Kalan: ${remainingAfter}/${sub.totalSessions}` : ''
+      }`
     );
     await onUpdatePatient(next);
     setLoggingId(null);
     setLogNoteInput('');
+  };
+
+  const handleSaveEditedLog = async () => {
+    if (!editingLog) return;
+    const updated = subs.map((s) => {
+      if (s.id !== editingLog.subId) return s;
+      const nextLogs = (s.sessionLogs || [])
+        .map((l) =>
+          l.id === editingLog.logId
+            ? { ...l, date: editingLog.date || l.date, note: editingLog.note.trim() || 'Hizmet uygulandı' }
+            : l
+        )
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return { ...s, sessionLogs: nextLogs };
+    });
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      'Seans hizmet tarihi/notu güncellendi',
+      `${formatDateTr(editingLog.date)} • ${editingLog.note}`
+    );
+    await onUpdatePatient(next);
+    setEditingLog(null);
   };
 
   const handleDeleteSessionLog = async (subId: string, logId: string) => {
@@ -207,6 +439,63 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     await onUpdatePatient({ ...patient, subscriptions: updated });
   };
 
+  const openEditSub = (sub: PatientPackageSubscription) => {
+    const st = getSubscriptionStats(sub);
+    setEditingSubId(sub.id);
+    setEditSubForm({
+      packageName: sub.packageName,
+      purchasedAt: sub.purchasedAt || todayIso(),
+      startedAt: sub.startedAt || '',
+      durationDays: sub.durationDays ? String(sub.durationDays) : '',
+      totalSessions: sub.totalSessions ? String(sub.totalSessions) : '',
+      validityDays: String(sub.validityDays || DEFAULT_SESSION_VALIDITY_DAYS),
+      expiresAt: sub.expiresAt || st.expiresAtIso || '',
+      status: sub.status,
+      note: sub.note || '',
+    });
+  };
+
+  const handleSaveEditedSub = async (sub: PatientPackageSubscription) => {
+    if (!editSubForm) return;
+    const nextSessions =
+      Number(editSubForm.totalSessions) > 0 ? Number(editSubForm.totalSessions) : undefined;
+    const nextDuration =
+      Number(editSubForm.durationDays) > 0 ? Number(editSubForm.durationDays) : undefined;
+    const nextValidity =
+      Number(editSubForm.validityDays) > 0 ? Number(editSubForm.validityDays) : undefined;
+    const used = sub.sessionLogs?.length || 0;
+    let nextStatus = editSubForm.status;
+    if (nextStatus === 'tamamlandi' && nextSessions && used < nextSessions) {
+      nextStatus = 'aktif';
+    }
+
+    const updated = subs.map((s) =>
+      s.id === sub.id
+        ? {
+            ...s,
+            packageName: editSubForm.packageName.trim() || s.packageName,
+            purchasedAt: editSubForm.purchasedAt || s.purchasedAt,
+            startedAt: editSubForm.startedAt || undefined,
+            durationDays: s.category === 'online' ? nextDuration || 30 : nextDuration,
+            totalSessions: s.category === 'evde_terapi' ? nextSessions || 1 : nextSessions,
+            validityDays: nextValidity,
+            expiresAt: editSubForm.expiresAt || undefined,
+            status: nextStatus,
+            note: editSubForm.note.trim() || undefined,
+          }
+        : s
+    );
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      `Paket detayları güncellendi: ${editSubForm.packageName}`,
+      editSubForm.expiresAt ? `Son kullanım: ${formatDateTr(editSubForm.expiresAt)}` : undefined
+    );
+    await onUpdatePatient(next);
+    setEditingSubId(null);
+    setEditSubForm(null);
+  };
+
   const handleDeleteSubscription = async (subId: string) => {
     if (!confirm('Bu paket tanımını ve seans kayıtlarını silmek istiyor musunuz?')) return;
     await onUpdatePatient({
@@ -217,248 +506,541 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header + Patient Created Date */}
       <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-editorial text-xl font-bold text-[#1E2422] flex items-center gap-2">
               <Package className="w-5 h-5 text-[#3B665B]" />
-              Danışan Paketleri, Kalan Gün &amp; Evde Hizmet Seans Takibi
+              Danışan Paketleri, 6 Ay Kullanım Hakkı &amp; Seans Takibi
             </h3>
             <p className="text-xs text-[#5C6763] mt-0.5">
-              Danışan kayıt / talep tarihi: <strong>{formatDateTr(patient.createdAt)}</strong> • Her paketi ayrı ayrı başlatıp verilen hizmetleri tarihli kaydedebilirsiniz.
+              Danışan kayıt tarihi: <strong>{formatDateTr(patient.createdAt)}</strong> • Hazır paket seçtiğinizde seans adedi, süre ve 6 ay geçerlilik otomatik uygulanır; her paketi ve seans tarihini dilediğiniz zaman düzenleyebilirsiniz.
             </p>
           </div>
         </div>
 
-        {/* Assign New Package Form */}
+        {/* Streamlined Assign Package Form */}
         <form
           onSubmit={handleAssignPackage}
           className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-3"
         >
-          <div className="text-xs font-bold text-[#25423B]">+ Danışana Paket / Evde Hizmet Tanımla</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <select
-              value={selectedPkgId}
-              onChange={(e) => handleSelectCatalogPkg(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
-            >
-              {packages.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.category === 'evde_terapi' ? 'Evde' : 'Online'}] {p.name}
-                </option>
-              ))}
-              <option value="custom">★ Özel Paket / Tek Seans Tanımla</option>
-            </select>
-
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as 'online' | 'evde_terapi')}
-              className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
-            >
-              <option value="online">Online Süreli Paket (Gün)</option>
-              <option value="evde_terapi">Evde Hizmet (Seanslı / Tekli)</option>
-            </select>
-
-            {category === 'online' ? (
-              <input
-                type="number"
-                min={1}
-                value={durationDays}
-                onChange={(e) => setDurationDays(e.target.value)}
-                placeholder="Süre (Gün — örn. 30, 90)"
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
-              />
-            ) : (
-              <input
-                type="number"
-                min={1}
-                value={totalSessions}
-                onChange={(e) => setTotalSessions(e.target.value)}
-                placeholder="Seans Adedi (1, 5, 10...)"
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
-              />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-[#25423B]">+ Danışana Paket / Evde Hizmet Tanımla</div>
+            {selectedPkgId !== 'custom' && (
+              <button
+                type="button"
+                onClick={() => setShowCustomOverride((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {showCustomOverride ? 'Özel Ayarları Gizle' : 'Süre / Seans / 6 Ay Hakkını Özelleştir'}
+              </button>
             )}
+          </div>
 
-            <div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+            <div className="md:col-span-6">
+              <label className="block text-[11px] font-semibold text-[#5C6763] mb-1">
+                Hazır Paket Seçin (Seans/Süre Otomatik Gelir)
+              </label>
+              <select
+                value={selectedPkgId}
+                onChange={(e) => handleSelectCatalogPkg(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm font-medium"
+              >
+                {selectablePackages.filter((p) => (p.category || 'online') === 'online').length > 0 && (
+                  <optgroup label="Online Danışmanlık Paketleri">
+                    {selectablePackages
+                      .filter((p) => (p.category || 'online') === 'online')
+                      .map((p) => {
+                        const m = inferPackageMetrics(p);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({m.durationDays} Gün • {p.price.toLocaleString('tr-TR')} {p.currency})
+                          </option>
+                        );
+                      })}
+                  </optgroup>
+                )}
+                {selectablePackages.filter((p) => p.category === 'evde_terapi').length > 0 && (
+                  <optgroup label="Evde Hizmet & Manuel Terapi Paketleri (6 Ay Geçerli)">
+                    {selectablePackages
+                      .filter((p) => p.category === 'evde_terapi')
+                      .map((p) => {
+                        const m = inferPackageMetrics(p);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({m.totalSessions} Seans • {Math.round((m.validityDays || 180) / 30)} Ay • {p.price.toLocaleString('tr-TR')} {p.currency})
+                          </option>
+                        );
+                      })}
+                  </optgroup>
+                )}
+                <option value="custom">+ Özel (Tek Seferlik) Paket Oluştur</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-[11px] font-semibold text-[#5C6763] mb-1">Satın Alma Tarihi</label>
               <input
                 type="date"
                 value={purchasedAt}
                 onChange={(e) => setPurchasedAt(e.target.value)}
-                title="Paket Alım / Talep Tarihi"
-                className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm"
               />
+            </div>
+
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Paketi Tanımla
+              </button>
             </div>
           </div>
 
-          {selectedPkgId === 'custom' && (
-            <input
-              required
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Paket adı (Örn. Evde Manuel Terapi 5'li Paket veya Tekli TENS)"
-              className="w-full px-3.5 py-2 rounded-xl border border-[#3B665B] bg-white text-sm"
-            />
+          {/* Automatic Package Summary Pill (Zero redundant inputs!) */}
+          {selectedPkgId !== 'custom' && selectedCatalogPkg && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#DDE7E2] rounded-xl px-3.5 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[#1E2422]">
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                    selectedMetrics.category === 'evde_terapi'
+                      ? 'bg-[#FDF4EC] text-[#8A4F2B]'
+                      : 'bg-[#EBF2EF] text-[#25423B]'
+                  }`}
+                >
+                  {selectedMetrics.category === 'evde_terapi' ? 'Evde Hizmet • Seanslı' : 'Online • Süreli'}
+                </span>
+                {selectedMetrics.category === 'evde_terapi' ? (
+                  <span>
+                    <strong>{selectedMetrics.totalSessions} Seans</strong> • Kullanım Hakkı:{' '}
+                    <strong>{selectedMetrics.validityDays || 180} Gün</strong> (Son:{' '}
+                    <strong>{formatDateTr(addDaysIso(purchasedAt || todayIso(), selectedMetrics.validityDays || 180))}</strong>)
+                  </span>
+                ) : (
+                  <span>
+                    Süre: <strong>{selectedMetrics.durationDays} Gün</strong> ({selectedCatalogPkg.durationLabel})
+                  </span>
+                )}
+              </div>
+              <span className="font-bold text-[#25423B]">
+                {selectedCatalogPkg.price.toLocaleString('tr-TR')} {selectedCatalogPkg.currency}
+              </span>
+            </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3 flex-1">
-              <input
-                value={subNote}
-                onChange={(e) => setSubNote(e.target.value)}
-                placeholder="Kısa paket notu (isteğe bağlı)"
-                className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-[#DDD6CC] bg-white text-xs"
-              />
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#25423B] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={startNow}
-                  onChange={(e) => setStartNow(e.target.checked)}
-                  className="accent-[#3B665B]"
-                />
-                Hemen başlat
-              </label>
+          {/* Custom Package OR Optional Override Inputs */}
+          {(selectedPkgId === 'custom' || showCustomOverride) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-white border border-[#E5E0D8] rounded-xl p-3">
+              {selectedPkgId === 'custom' && (
+                <>
+                  <input
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="Özel paket adı *"
+                    required
+                    className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                  <select
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value as 'online' | 'evde_terapi')}
+                    className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  >
+                    <option value="online">Online Süreli Paket</option>
+                    <option value="evde_terapi">Evde Hizmet / Seanslı Paket</option>
+                  </select>
+                </>
+              )}
+
+              {(selectedPkgId === 'custom' ? customCategory : selectedMetrics.category) === 'online' ? (
+                <div>
+                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Süre (Gün)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={overrideDurationDays}
+                    onChange={(e) => setOverrideDurationDays(e.target.value)}
+                    placeholder={String(selectedMetrics.durationDays || 30)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Seans Adedi</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={overrideTotalSessions}
+                      onChange={(e) => setOverrideTotalSessions(e.target.value)}
+                      placeholder={String(selectedMetrics.totalSessions || 5)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                      Kullanım Hakkı (Gün — 180 = 6 Ay)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={overrideValidityDays}
+                      onChange={(e) => setOverrideValidityDays(e.target.value)}
+                      placeholder="180"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                  </div>
+                </>
+              )}
             </div>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Paketi Tanımla
-            </button>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs text-[#25423B] font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={startNow}
+                onChange={(e) => setStartNow(e.target.checked)}
+                className="accent-[#3B665B]"
+              />
+              Paketi hemen başlat (Seçili değilse "Bekliyor" olarak tanımlanır)
+            </label>
+            <input
+              value={subNote}
+              onChange={(e) => setSubNote(e.target.value)}
+              placeholder="Opsiyonel not (örn: Manuel terapi + TENS, özel anlaşma...)"
+              className="flex-1 min-w-[200px] max-w-md px-3 py-1.5 rounded-xl border border-[#DDD6CC] bg-white text-xs"
+            />
           </div>
         </form>
 
-        {/* Active & Pending Subscriptions List */}
+        {/* Subscriptions List */}
         {subs.length === 0 ? (
-          <div className="text-center py-6 text-xs text-[#6C7773] border border-dashed border-[#DDD6CC] rounded-2xl">
-            Henüz bu danışana tanımlı paket yok. Yukarıdan Online veya Evde Hizmet paketi ekleyebilirsiniz.
+          <div className="text-xs text-[#5C6763] bg-[#FAF8F5] border border-dashed border-[#DDD6CC] rounded-2xl p-5 text-center">
+            Bu danışana henüz aktif paket tanımlanmamış. Yukarıdan hazır bir paket seçip tek tıkla tanımlayabilirsiniz.
           </div>
         ) : (
           <div className="space-y-3">
             {subs.map((sub) => {
-              const { usedSessions, remainingSessions, remainingDays, endDateIso } =
-                getSubscriptionStats(sub);
+              const st = getSubscriptionStats(sub);
               const isHome = sub.category === 'evde_terapi';
+              const isEditingThis = editingSubId === sub.id && editSubForm;
+              const progressPct =
+                typeof sub.totalSessions === 'number' && sub.totalSessions > 0
+                  ? Math.min(100, Math.round((st.usedSessions / sub.totalSessions) * 100))
+                  : null;
+
+              const waReminderMsg = isHome
+                ? `Merhaba ${patient.fullName}, Fzt. Hilal Kaleli'den bilgilendirme: "${sub.packageName}" paketinizde ${st.remainingSessions} seans hakkınız kaldı.${
+                    st.expiresAtIso ? ` 6 aylık kullanım son tarihiniz: ${formatDateTr(st.expiresAtIso)}.` : ''
+                  } Randevu planlamak için dönüş yapabilirsiniz.`
+                : `Merhaba ${patient.fullName}, "${sub.packageName}" paketinizin bitişine ${st.remainingDays} gün kaldı. Kesintisiz devam etmek için paket yenileme planlayabiliriz.`;
+
               return (
                 <div
                   key={sub.id}
                   className={`rounded-2xl border p-4 space-y-3 ${
-                    sub.status === 'tamamlandi'
-                      ? 'bg-[#FAF8F5] border-[#DDD6CC]'
+                    st.effectiveStatus === 'yandi'
+                      ? 'border-[#E6A399] bg-[#FDF4F2]'
                       : isHome
-                        ? 'bg-[#FDF9F5] border-[#E6CBB5]'
-                        : 'bg-[#F5FAF7] border-[#CBE0D6]'
+                        ? 'border-[#E6CBB5] bg-[#FDF9F5]'
+                        : 'border-[#DDE7E2] bg-[#F7FAF8]'
                   }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  {/* Top Row */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            isHome
-                              ? 'bg-[#8A4F2B] text-white'
-                              : 'bg-[#2B5046] text-white'
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                            isHome ? 'bg-[#8A4F2B] text-white' : 'bg-[#2B5046] text-white'
                           }`}
                         >
                           {isHome ? <Home className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
                           {isHome ? 'Evde Hizmet' : 'Online Paket'}
                         </span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            sub.status === 'aktif'
-                              ? 'bg-[#2E7D5B] text-white'
-                              : sub.status === 'tamamlandi'
-                                ? 'bg-[#6C7773] text-white'
-                                : 'bg-[#D9822B] text-white'
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            st.effectiveStatus === 'yandi'
+                              ? 'bg-[#B42318] text-white'
+                              : st.effectiveStatus === 'aktif'
+                                ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                : st.effectiveStatus === 'tamamlandi'
+                                  ? 'bg-[#E5E0D8] text-[#4A5551]'
+                                  : 'bg-[#FFF8EB] text-[#8A5A2B]'
                           }`}
                         >
-                          {sub.status === 'aktif'
-                            ? 'Aktif'
-                            : sub.status === 'tamamlandi'
-                              ? 'Tamamlandı'
-                              : 'Başlatılmayı Bekliyor'}
+                          {st.effectiveStatus === 'yandi'
+                            ? '✕ Kullanım Süresi Doldu (Hak Yandı)'
+                            : st.effectiveStatus === 'aktif'
+                              ? 'Aktif'
+                              : st.effectiveStatus === 'tamamlandi'
+                                ? 'Tamamlandı'
+                                : 'Başlatılmayı Bekliyor'}
                         </span>
+                        {st.isExpiringSoon && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+                            <AlertTriangle className="w-3 h-3" /> Son {st.validityDaysLeft} Gün!
+                          </span>
+                        )}
                       </div>
-                      <h4 className="font-bold text-base text-[#1E2422]">{sub.packageName}</h4>
+                      <div className="font-bold text-base text-[#1E2422]">{sub.packageName}</div>
                       <div className="text-[11px] text-[#5C6763] flex flex-wrap gap-x-3 gap-y-0.5">
                         <span>Alım: <strong>{formatDateTr(sub.purchasedAt)}</strong></span>
-                        {sub.startedAt && (
-                          <span>Başlangıç: <strong>{formatDateTr(sub.startedAt)}</strong></span>
-                        )}
-                        {endDateIso && (
-                          <span>Bitiş: <strong>{formatDateTr(endDateIso)}</strong></span>
+                        {sub.startedAt && <span>Başlangıç: <strong>{formatDateTr(sub.startedAt)}</strong></span>}
+                        {st.endDateIso && <span>Online Bitiş: <strong>{formatDateTr(st.endDateIso)}</strong></span>}
+                        {st.expiresAtIso && (
+                          <span className={st.isExpired ? 'text-[#B42318] font-bold' : ''}>
+                            Son Kullanım (6 Ay): <strong>{formatDateTr(st.expiresAtIso)}</strong>
+                            {st.validityDaysLeft !== null && !st.isExpired && ` (${st.validityDaysLeft} gün kaldı)`}
+                          </span>
                         )}
                       </div>
-                      {sub.note && <div className="text-xs text-[#4A5551]">{sub.note}</div>}
+                      {sub.note && <div className="text-xs text-[#4A5551] italic">{sub.note}</div>}
                     </div>
 
-                    {/* Remaining Counter Badge */}
-                    <div className="flex items-center gap-2">
-                      {remainingDays !== null && (
-                        <div className="text-right bg-white px-3.5 py-2 rounded-2xl border border-[#CBE0D6]">
-                          <div className="font-editorial text-2xl font-bold text-[#25423B] leading-none">
-                            {remainingDays} Gün
-                          </div>
-                          <div className="text-[10px] font-semibold text-[#5C6763] mt-0.5">
-                            Kaldı ({sub.durationDays} günlük)
-                          </div>
-                        </div>
+                    {/* Action Buttons */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!sub.startedAt && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStartingId(startingId === sub.id ? null : sub.id);
+                            setStartDateInput(todayIso());
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" /> Paketi Başlat
+                        </button>
                       )}
-                      {remainingSessions !== null && (
-                        <div className="text-right bg-white px-3.5 py-2 rounded-2xl border border-[#E6CBB5]">
-                          <div className="font-editorial text-2xl font-bold text-[#8A4F2B] leading-none">
-                            {remainingSessions} / {sub.totalSessions}
-                          </div>
-                          <div className="text-[10px] font-semibold text-[#6E4429] mt-0.5">
-                            Kalan Seans ({usedSessions} yapıldı)
-                          </div>
-                        </div>
+                      {typeof sub.totalSessions === 'number' &&
+                        st.remainingSessions !== null &&
+                        st.remainingSessions > 0 &&
+                        st.effectiveStatus !== 'yandi' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoggingId(loggingId === sub.id ? null : sub.id);
+                              setLogDateInput(todayIso());
+                              setLogNoteInput('');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs font-bold cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Hizmet Verildi (-1 Seans)
+                          </button>
+                        )}
+                      {patient.phone && (st.isExpiringSoon || (st.remainingSessions !== null && st.remainingSessions === 1) || (st.remainingDays !== null && st.remainingDays <= 7 && st.remainingDays > 0)) && (
+                        <a
+                          href={buildWhatsAppUrl(patient.phone, waReminderMsg)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC] text-[11px] font-bold"
+                          title="Danışana WhatsApp'tan kalan hak / süre hatırlatması gönder"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> Hatırlat
+                        </a>
                       )}
                       <button
                         type="button"
+                        onClick={() => (isEditingThis ? setEditingSubId(null) : openEditSub(sub))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD6CC] text-[#25423B] hover:bg-[#FAF8F5] text-xs font-bold cursor-pointer"
+                        title="Paket süresi, seans sayısı veya 6 aylık kullanım hakkını elle düzenle"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Düzenle
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleDeleteSubscription(sub.id)}
+                        className="p-1.5 rounded-xl text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
                         title="Paketi Sil"
-                        className="p-2 rounded-xl text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
-                  {/* Action Buttons: Start Package & Log Service Given */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/5">
-                    {!sub.startedAt && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStartingId(startingId === sub.id ? null : sub.id);
-                          setStartDateInput(todayIso());
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Play className="w-3.5 h-3.5" /> Paketi Başlat
-                      </button>
-                    )}
+                  {/* Visual Counters + Progress Bar */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2.5">
+                      {typeof sub.durationDays === 'number' && (
+                        <div className="px-3 py-1.5 rounded-xl bg-white border border-[#DDE7E2] text-xs">
+                          <span className="text-[#5C6763]">Online Kalan Süre: </span>
+                          <strong className="text-[#25423B]">
+                            {sub.startedAt ? `${st.remainingDays} / ${sub.durationDays} Gün` : `Başlatılmadı (${sub.durationDays} Gün)`}
+                          </strong>
+                        </div>
+                      )}
+                      {typeof sub.totalSessions === 'number' && (
+                        <div className="px-3 py-1.5 rounded-xl bg-white border border-[#E6CBB5] text-xs">
+                          <span className="text-[#6E4429]">Kalan Seans: </span>
+                          <strong className={st.isExpired ? 'text-[#B42318] line-through' : 'text-[#8A4F2B]'}>
+                            {st.remainingSessions} / {sub.totalSessions} Seans
+                          </strong>
+                          <span className="text-[#6E4429] ml-1">({st.usedSessions} kullanıldı)</span>
+                        </div>
+                      )}
+                      {st.expiresAtIso && (
+                        <div
+                          className={`px-3 py-1.5 rounded-xl border text-xs ${
+                            st.isExpired
+                              ? 'bg-[#FEE2E2] border-[#FCA5A5] text-[#991B1B] font-bold'
+                              : st.isExpiringSoon
+                                ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E] font-bold'
+                                : 'bg-white border-[#E5E0D8] text-[#4A5551]'
+                          }`}
+                        >
+                          {st.isExpired
+                            ? `6 Ay Süresi Doldu (${formatDateTr(st.expiresAtIso)}) — Düzenle ile uzatabilirsiniz`
+                            : `Kullanım Hakkı Sonu: ${formatDateTr(st.expiresAtIso)} (${st.validityDaysLeft} gün)`}
+                        </div>
+                      )}
+                    </div>
 
-                    {(typeof sub.totalSessions === 'number' || isHome) &&
-                      sub.status !== 'tamamlandi' && (
+                    {progressPct !== null && (
+                      <div className="w-full h-2 rounded-full bg-white border border-[#E6CBB5] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            st.isExpired ? 'bg-[#B42318]' : 'bg-[#8A4F2B]'
+                          }`}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Inline Edit Subscription Panel (Manual override of 6-month expiry, sessions, dates!) */}
+                  {isEditingThis && (
+                    <div className="bg-white border-2 border-[#3B665B]/40 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-bold text-[#25423B]">
+                          Paket &amp; Kullanım Hakkını Elle Düzenle
+                        </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            setLoggingId(loggingId === sub.id ? null : sub.id);
-                            setLogDateInput(todayIso());
-                            setLogNoteInput('');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs font-bold cursor-pointer"
+                          onClick={() => setEditingSubId(null)}
+                          className="p-1 text-[#5C6763] cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Hizmet Verildi (Seans İşle)
+                          <X className="w-4 h-4" />
                         </button>
-                      )}
-                  </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Paket Adı</label>
+                          <input
+                            value={editSubForm.packageName}
+                            onChange={(e) => setEditSubForm({ ...editSubForm, packageName: e.target.value })}
+                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Satın Alma Tarihi</label>
+                          <input
+                            type="date"
+                            value={editSubForm.purchasedAt}
+                            onChange={(e) => setEditSubForm({ ...editSubForm, purchasedAt: e.target.value })}
+                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Başlangıç Tarihi</label>
+                          <input
+                            type="date"
+                            value={editSubForm.startedAt}
+                            onChange={(e) => setEditSubForm({ ...editSubForm, startedAt: e.target.value })}
+                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                          />
+                        </div>
+                        {isHome ? (
+                          <>
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Toplam Seans Hakkı</label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={editSubForm.totalSessions}
+                                onChange={(e) => setEditSubForm({ ...editSubForm, totalSessions: e.target.value })}
+                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                                Son Kullanım Tarihi (6 Ay Sınırı)
+                              </label>
+                              <input
+                                type="date"
+                                value={editSubForm.expiresAt}
+                                onChange={(e) => setEditSubForm({ ...editSubForm, expiresAt: e.target.value })}
+                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                              />
+                            </div>
+                            <div className="flex flex-col justify-end gap-1">
+                              <span className="text-[10px] font-bold text-[#5C6763]">Hızlı Süre Uzat</span>
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditSubForm({
+                                      ...editSubForm,
+                                      expiresAt: addDaysIso(editSubForm.expiresAt || todayIso(), 30),
+                                    })
+                                  }
+                                  className="flex-1 py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
+                                >
+                                  +30 Gün
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditSubForm({
+                                      ...editSubForm,
+                                      expiresAt: addDaysIso(todayIso(), 180),
+                                      validityDays: '180',
+                                    })
+                                  }
+                                  className="flex-1 py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
+                                >
+                                  Bugünden +6 Ay
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <div>
+                            <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Online Süre (Gün)</label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={editSubForm.durationDays}
+                              onChange={(e) => setEditSubForm({ ...editSubForm, durationDays: e.target.value })}
+                              className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingSubId(null)}
+                          className="px-3 py-1.5 rounded-xl border border-[#DDD6CC] text-xs font-semibold cursor-pointer"
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditedSub(sub)}
+                          className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Değişiklikleri Kaydet
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Inline Start Date Picker */}
                   {startingId === sub.id && (
-                    <div className="bg-white rounded-xl border border-[#3B665B] p-3 flex flex-wrap items-center gap-2">
+                    <div className="bg-white border border-[#3B665B] rounded-xl p-3 flex flex-wrap items-center gap-2">
                       <Calendar className="w-4 h-4 text-[#3B665B]" />
                       <span className="text-xs font-bold text-[#25423B]">Başlangıç Tarihi:</span>
                       <input
@@ -470,25 +1052,25 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleStartSubscription(sub)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
                       >
                         Onayla &amp; Başlat
                       </button>
                       <button
                         type="button"
                         onClick={() => setStartingId(null)}
-                        className="p-1 text-[#6C7773] cursor-pointer"
+                        className="p-1 text-[#5C6763] cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
                   )}
 
-                  {/* Inline Service Given Date Picker */}
+                  {/* Inline Log Session Form (defaults to active today date, editable!) */}
                   {loggingId === sub.id && (
-                    <div className="bg-white rounded-xl border border-[#8A4F2B] p-3 flex flex-wrap items-center gap-2">
+                    <div className="bg-white border border-[#8A4F2B] rounded-xl p-3 flex flex-wrap items-center gap-2">
                       <Calendar className="w-4 h-4 text-[#8A4F2B]" />
-                      <span className="text-xs font-bold text-[#6E4429]">Hizmet Tarihi:</span>
+                      <span className="text-xs font-bold text-[#4A2E1B]">Hizmet Tarihi:</span>
                       <input
                         type="date"
                         value={logDateInput}
@@ -498,53 +1080,101 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       <input
                         value={logNoteInput}
                         onChange={(e) => setLogNoteInput(e.target.value)}
-                        placeholder="Yapılan işlem (Örn. 45 dk Manuel Terapi + TENS)"
-                        className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] text-xs"
+                        placeholder="Not (örn: Manuel terapi + TENS 45 dk)"
+                        className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] text-xs"
                       />
                       <button
                         type="button"
                         onClick={() => handleAddSessionLog(sub)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#8A4F2B] text-white text-xs font-bold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-[#8A4F2B] text-white text-xs font-bold cursor-pointer"
                       >
-                        Tarihli Kaydet
+                        Kaydet (-1 Seans)
                       </button>
                       <button
                         type="button"
                         onClick={() => setLoggingId(null)}
-                        className="p-1 text-[#6C7773] cursor-pointer"
+                        className="p-1 text-[#5C6763] cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
                   )}
 
-                  {/* Recorded Session Dates History */}
-                  {sub.sessionLogs?.length > 0 && (
-                    <div className="bg-white/90 rounded-xl border border-black/5 p-3 space-y-1.5">
-                      <div className="text-[11px] font-bold text-[#4A5551]">
-                        Verilen Hizmet Tarihleri ({sub.sessionLogs.length}):
+                  {/* Permanent Editable Session History Log */}
+                  {sub.sessionLogs && sub.sessionLogs.length > 0 && (
+                    <div className="pt-2 border-t border-black/5 space-y-1.5">
+                      <div className="text-[11px] font-bold text-[#5C6763]">
+                        Verilen Hizmet Tarihleri ({sub.sessionLogs.length} Seans):
                       </div>
-                      <div className="space-y-1">
-                        {sub.sessionLogs.map((log, i) => (
-                          <div
-                            key={log.id}
-                            className="flex items-center justify-between gap-2 text-xs text-[#25423B] bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg"
-                          >
-                            <span>
-                              <strong>#{sub.sessionLogs.length - i}</strong> •{' '}
-                              <span className="font-bold">{formatDateTr(log.date)}</span>
-                              {log.note ? ` — ${log.note}` : ''}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSessionLog(sub.id, log.id)}
-                              title="Seans kaydını sil"
-                              className="text-[#9E3223] hover:bg-[#FDF4F2] p-1 rounded cursor-pointer"
+                      <div className="space-y-1.5">
+                        {sub.sessionLogs.map((log, idx) => {
+                          const isEditingThisLog =
+                            editingLog && editingLog.subId === sub.id && editingLog.logId === log.id;
+                          return isEditingThisLog ? (
+                            <div
+                              key={log.id}
+                              className="flex flex-wrap items-center gap-1.5 bg-white border border-[#3B665B] rounded-lg px-2.5 py-1.5 text-xs"
                             >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
+                              <input
+                                type="date"
+                                value={editingLog.date}
+                                onChange={(e) => setEditingLog({ ...editingLog, date: e.target.value })}
+                                className="px-2 py-1 rounded border border-[#DDD6CC] text-xs"
+                              />
+                              <input
+                                value={editingLog.note}
+                                onChange={(e) => setEditingLog({ ...editingLog, note: e.target.value })}
+                                className="flex-1 min-w-[140px] px-2 py-1 rounded border border-[#DDD6CC] text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleSaveEditedLog}
+                                className="px-2.5 py-1 rounded bg-[#3B665B] text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Kaydet
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingLog(null)}
+                                className="p-1 text-[#5C6763] cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div
+                              key={log.id}
+                              className="inline-flex items-center gap-1.5 mr-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#E5E0D8] text-[11px] text-[#25423B]"
+                            >
+                              <span className="font-bold text-[#8A4F2B]">#{sub.sessionLogs.length - idx}</span>
+                              <span className="font-bold">{formatDateTr(log.date)}</span>
+                              {log.note && <span className="text-[#5C6763]">• {log.note}</span>}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingLog({
+                                    subId: sub.id,
+                                    logId: log.id,
+                                    date: log.date,
+                                    note: log.note || '',
+                                  })
+                                }
+                                className="text-[#3B665B] hover:text-[#1E2422] ml-1 cursor-pointer"
+                                title="Seans tarihini veya notunu düzenle"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSessionLog(sub.id, log.id)}
+                                className="text-[#9E3223] hover:text-red-700 cursor-pointer"
+                                title="Bu seans kaydını sil"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

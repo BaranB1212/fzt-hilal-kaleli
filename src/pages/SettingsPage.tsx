@@ -1,24 +1,64 @@
 import React, { useState } from 'react';
-import { Bell, Cloud, CloudOff, Download, Save, Sparkles, Upload } from 'lucide-react';
-import { ClinicSettings } from '../types/clinic';
-import { exportFullBackup, importFullBackup } from '../lib/storage';
+import { Bell, Cloud, CloudOff, Download, Eye, EyeOff, Home, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ClinicSettings, ServicePackage } from '../types/clinic';
+import { exportFullBackup, generateId, importFullBackup } from '../lib/storage';
 import { isCloudEnabled } from '../lib/supabase';
 import { triggerFreePushNotification } from '../lib/notifications';
+import { inferPackageMetrics } from '../components/PatientPackagesSection';
 
 interface SettingsPageProps {
   settings: ClinicSettings;
+  packages: ServicePackage[];
   onSaveSettings: (next: ClinicSettings) => Promise<void>;
+  onSavePackages: (next: ServicePackage[]) => Promise<void>;
   onRefreshAll: () => Promise<void>;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
+  packages,
   onSaveSettings,
+  onSavePackages,
   onRefreshAll,
 }) => {
   const [form, setForm] = useState<ClinicSettings>(settings);
   const [savedMsg, setSavedMsg] = useState('');
+  const [pkgToast, setPkgToast] = useState('');
+  const [editingPkg, setEditingPkg] = useState<ServicePackage | null>(null);
+  const [isNewPkg, setIsNewPkg] = useState(false);
   const cloudActive = isCloudEnabled();
+
+  const openNewPkg = (cat: 'online' | 'evde_terapi') => {
+    setIsNewPkg(true);
+    setEditingPkg({
+      id: generateId('pkg'),
+      name: '',
+      category: cat,
+      onlyForFemale: cat === 'evde_terapi',
+      durationLabel: cat === 'evde_terapi' ? '5 Seans • 6 Ay Geçerli' : '4 Hafta',
+      durationDays: cat === 'online' ? 30 : undefined,
+      totalSessions: cat === 'evde_terapi' ? 5 : undefined,
+      validityDays: cat === 'evde_terapi' ? 180 : undefined,
+      badge: '',
+      sessionsInfo: '',
+      price: cat === 'evde_terapi' ? 4500 : 3500,
+      currency: 'TL',
+      description: '',
+      showInPatientForm: true,
+      active: true,
+    });
+  };
+
+  const handleSavePkg = async () => {
+    if (!editingPkg || !editingPkg.name.trim()) return;
+    const next = isNewPkg
+      ? [...packages, editingPkg]
+      : packages.map((p) => (p.id === editingPkg.id ? editingPkg : p));
+    await onSavePackages(next);
+    setEditingPkg(null);
+    setPkgToast('Paket güncellendi — canlı site ve danışan portalında aktif ✓');
+    setTimeout(() => setPkgToast(''), 3500);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -262,6 +302,293 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           >
             <Save className="w-4 h-4" /> Ayarları Kaydet
           </button>
+        </div>
+      </div>
+
+      {/* Live Package & Service Catalog Manager (Syncs directly with Public Site & Patient Portal) */}
+      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-editorial text-xl font-bold text-[#3B665B] flex items-center gap-2">
+              <Package className="w-5 h-5" /> Paket &amp; Hizmet İçerikleri Yönetimi (Site + Portal Senkron)
+            </h2>
+            <p className="text-xs text-[#5C6763] mt-0.5">
+              Buradan eklediğiniz, düzenlediğiniz veya satıştan çıkardığınız tüm paketler anında ana web sitesinde, danışan portalında ve paket tanımlama ekranında güncellenir.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openNewPkg('online')}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Online Paket Ekle
+            </button>
+            <button
+              type="button"
+              onClick={() => openNewPkg('evde_terapi')}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#8A4F2B] text-white text-xs font-bold cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5" /> Evde Hizmet Ekle
+            </button>
+          </div>
+        </div>
+
+        {pkgToast && (
+          <div className="text-xs font-bold text-[#1C5C3A] bg-[#EBF7F0] border border-[#A6D8BC] rounded-xl px-3.5 py-2">
+            {pkgToast}
+          </div>
+        )}
+
+        {/* Inline Package Editor */}
+        {editingPkg && (
+          <div className="bg-[#FAF8F5] border-2 border-[#3B665B]/40 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-bold text-[#1E2422]">
+                {isNewPkg ? 'Yeni Paket Oluştur' : `Paketi Düzenle: ${editingPkg.name}`}
+              </div>
+              <button type="button" onClick={() => setEditingPkg(null)} className="p-1 text-[#5C6763] cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-[#4A5551] mb-1">Paket Adı *</label>
+                <input
+                  value={editingPkg.name}
+                  onChange={(e) => setEditingPkg({ ...editingPkg, name: e.target.value })}
+                  placeholder="Örn. Evde Manuel Terapi (5'li Paket)"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#4A5551] mb-1">Kategori</label>
+                <select
+                  value={editingPkg.category || 'online'}
+                  onChange={(e) => {
+                    const cat = e.target.value as 'online' | 'evde_terapi';
+                    setEditingPkg({
+                      ...editingPkg,
+                      category: cat,
+                      onlyForFemale: cat === 'evde_terapi' ? true : editingPkg.onlyForFemale,
+                      validityDays: cat === 'evde_terapi' ? editingPkg.validityDays || 180 : undefined,
+                    });
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                >
+                  <option value="online">Online Danışmanlık (Süreli)</option>
+                  <option value="evde_terapi">Evde Hizmet / Manuel / TENS (Seanslı)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-[#4A5551] mb-1">Fiyat ({editingPkg.currency})</label>
+                <input
+                  type="number"
+                  value={editingPkg.price}
+                  onChange={(e) => setEditingPkg({ ...editingPkg, price: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#4A5551] mb-1">Görünen Süre / Seans Etiketi</label>
+                <input
+                  value={editingPkg.durationLabel}
+                  onChange={(e) => setEditingPkg({ ...editingPkg, durationLabel: e.target.value })}
+                  placeholder="Örn. 5 Seans • 6 Ay Geçerli veya 4 Hafta"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                />
+              </div>
+              {(editingPkg.category || 'online') === 'evde_terapi' ? (
+                <>
+                  <div>
+                    <label className="block font-semibold text-[#4A5551] mb-1">Seans Adedi (1, 5, 10...)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingPkg.totalSessions || ''}
+                      onChange={(e) => setEditingPkg({ ...editingPkg, totalSessions: Number(e.target.value) || 1 })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#4A5551] mb-1">Kullanım Hakkı (Gün — 180 = 6 Ay)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingPkg.validityDays ?? 180}
+                      onChange={(e) => setEditingPkg({ ...editingPkg, validityDays: Number(e.target.value) || 180 })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm font-bold"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block font-semibold text-[#4A5551] mb-1">Online Süre (Gün — 30, 90...)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingPkg.durationDays || ''}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, durationDays: Number(e.target.value) || 30 })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm font-bold"
+                  />
+                </div>
+              )}
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-[#4A5551] mb-1">Paket İçeriği (Maddeler / Özet)</label>
+                <input
+                  value={editingPkg.sessionsInfo}
+                  onChange={(e) => setEditingPkg({ ...editingPkg, sessionsInfo: e.target.value })}
+                  placeholder="Örn. 5 Seans Manuel Terapi + TENS + Perküsif Masaj + 6 Ay Kullanım Hakkı"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-[#4A5551] mb-1">Detaylı Açıklama</label>
+                <textarea
+                  rows={2}
+                  value={editingPkg.description}
+                  onChange={(e) => setEditingPkg({ ...editingPkg, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#25423B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editingPkg.active !== false}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, active: e.target.checked })}
+                    className="accent-[#3B665B]"
+                  />
+                  Satışta (Aktif)
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#25423B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editingPkg.showInPatientForm}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, showInPatientForm: e.target.checked })}
+                    className="accent-[#3B665B]"
+                  />
+                  Sitede &amp; Formda Göster
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#9D2B4C] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPkg.onlyForFemale)}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, onlyForFemale: e.target.checked })}
+                    className="accent-[#9D2B4C]"
+                  />
+                  Sadece Kadınlara Göster
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPkg(null)}
+                  className="px-3 py-1.5 rounded-xl border border-[#DDD6CC] bg-white text-xs font-semibold cursor-pointer"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePkg}
+                  className="px-4 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                >
+                  Paketi Kaydet &amp; Yayınla
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Compact Live Package List */}
+        <div className="divide-y divide-[#F0ECE4] border border-[#E5E0D8] rounded-2xl overflow-hidden">
+          {packages.map((pkg) => {
+            const m = inferPackageMetrics(pkg);
+            return (
+              <div
+                key={pkg.id}
+                className={`p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                  pkg.active === false ? 'bg-[#FAF8F5] opacity-65' : 'bg-white'
+                }`}
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                        m.category === 'evde_terapi'
+                          ? 'bg-[#FDF4EC] text-[#8A4F2B]'
+                          : 'bg-[#EBF2EF] text-[#25423B]'
+                      }`}
+                    >
+                      {m.category === 'evde_terapi'
+                        ? `Evde • ${m.totalSessions} Seans • ${Math.round((m.validityDays || 180) / 30)} Ay`
+                        : `Online • ${m.durationDays} Gün`}
+                    </span>
+                    <span className="font-bold text-sm text-[#1E2422]">{pkg.name}</span>
+                  </div>
+                  <div className="text-xs text-[#5C6763] line-clamp-1">
+                    {pkg.sessionsInfo || pkg.description}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-editorial font-bold text-base text-[#25423B] mr-1">
+                    {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = packages.map((p) => (p.id === pkg.id ? { ...p, active: !p.active } : p));
+                      await onSavePackages(next);
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      pkg.active !== false
+                        ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
+                        : 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" /> {pkg.active !== false ? 'Satışta' : 'Pasif'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = packages.map((p) =>
+                        p.id === pkg.id ? { ...p, showInPatientForm: !p.showInPatientForm } : p
+                      );
+                      await onSavePackages(next);
+                    }}
+                    className="p-1.5 rounded-lg border border-[#E5E0D8] text-[#4A5551] hover:bg-[#FAF8F5] cursor-pointer"
+                    title={pkg.showInPatientForm ? 'Sitede Görünür (Gizle)' : 'Sitede Gizli (Göster)'}
+                  >
+                    {pkg.showInPatientForm ? <Eye className="w-3.5 h-3.5 text-[#3B665B]" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewPkg(false);
+                      setEditingPkg({ ...pkg });
+                    }}
+                    className="p-1.5 rounded-lg border border-[#E5E0D8] text-[#25423B] hover:bg-[#EBF2EF] cursor-pointer"
+                    title="Paketi Düzenle"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!confirm(`"${pkg.name}" paketini silmek istiyor musunuz?`)) return;
+                      await onSavePackages(packages.filter((p) => p.id !== pkg.id));
+                    }}
+                    className="p-1.5 rounded-lg border border-[#F2CFC9] text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
+                    title="Paketi Sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </form>
