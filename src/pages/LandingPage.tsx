@@ -32,6 +32,7 @@ import {
 } from '../lib/storage';
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
+import { SymptomQuizCard } from '../components/SymptomQuizCard';
 
 function getInstagramHandle(raw?: string): string {
   const clean = String(raw || 'fzt.hilalkaleli')
@@ -267,7 +268,7 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1E2422] selection:bg-[#3B665B]/20">
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1E2422] selection:bg-[#3B665B]/20 pb-20 md:pb-0">
       {/* ================= STICKY BOUTIQUE HEADER ================= */}
       <header className="sticky top-0 z-40 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-[#EAE5DC]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-3">
@@ -432,6 +433,16 @@ export const LandingPage: React.FC = () => {
               planlanmış gerçek fizyoterapi yaklaşımı.
             </p>
           </div>
+
+          {/* Interactive 20-Second Symptom & Program Finder */}
+          <SymptomQuizCard
+            onApplyRecommendation={(sel) => {
+              setGender(sel.gender);
+              setFocus(sel.focus);
+              setComplaint(sel.complaintText);
+              document.getElementById('on-talep')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {SPECIALTIES.map((sp) => {
@@ -879,6 +890,102 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
+      {/* ================= MEET THE SPECIALIST & ANONYMIZED CASE OUTCOMES ================= */}
+      <section className="py-16 px-4 sm:px-6 bg-white border-t border-[#EAE5DC]">
+        <div className="max-w-6xl mx-auto space-y-12">
+          {/* Clinical Authority Bio */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-[#FAF8F5] rounded-[2rem] border border-[#E5E0D8] p-6 sm:p-10">
+            <div className="lg:col-span-4 flex flex-col items-center text-center space-y-3">
+              <div className="w-28 h-28 rounded-full bg-gradient-to-br from-[#2B5046] to-[#1C352E] p-1 shadow-lg flex items-center justify-center">
+                <BrandLogo size="lg" light showText={false} />
+              </div>
+              <div>
+                <h3 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                  {settings?.clinicianName || 'Fzt. Hilal Kaleli'}
+                </h3>
+                <p className="text-xs font-semibold text-[#3B665B]">
+                  Fizyoterapist &amp; Klinik Egzersiz Danışmanı
+                </p>
+              </div>
+            </div>
+            <div className="lg:col-span-8 space-y-4">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#3B665B]">
+                Klinik Yaklaşımımız &amp; Neden Birebir Fizyoterapi?
+              </span>
+              <h2 className="font-editorial text-3xl font-bold text-[#1E2422]">
+                Ezber Hareketler Değil, Bilimsel ve Takip Edilen İyileşme
+              </h2>
+              <p className="text-sm text-[#4A5551] leading-relaxed">
+                Her bel fıtığı, menisküs veya postür vakası kişiye özeldir. Online danışmanlık sistemimizde
+                yalnızca egzersiz listesi gönderip bırakmıyoruz; MR ve röntgen bulgularınızı inceliyor,
+                uluslararası geçerliliğe sahip <strong>Oswestry (ODI), Boyun (NDI), Diz (KOOS)</strong> klinik
+                ölçekleriyle ilerlemenizi sayısal olarak takip ediyor ve canlı rehberli stüdyo ile hareketleri
+                doğru formda yapmanızı sağlıyoruz.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5">
+                  <div className="font-bold text-[#2B5046]">%100 Birebir Değerlendirme</div>
+                  <div className="text-[#5C6763] mt-0.5">Her danışanın dosyası ve MR’ı bizzat incelenir.</div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5">
+                  <div className="font-bold text-[#2B5046]">Gerçek İnsan Görselleri</div>
+                  <div className="text-[#5C6763] mt-0.5">Sesli koç ve canlı ayna ile sıfır hata riski.</div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5">
+                  <div className="font-bold text-[#2B5046]">Şeffaf İlerleme Takibi</div>
+                  <div className="text-[#5C6763] mt-0.5">Haftalık ağrı grafiği &amp; A4 klinik PDF rapor.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Anonymized Clinical Case Journeys */}
+          <div className="space-y-6">
+            <div className="text-center max-w-2xl mx-auto space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#3B665B]">
+                Örnek Takip Süreçlerimiz
+              </span>
+              <h2 className="font-editorial text-3xl font-bold text-[#1E2422]">
+                Sistemli Takiple Elde Edilen Klinik Sonuçlar
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                {
+                  tag: 'Bel Fıtığı (L4–L5) • 6 Hafta',
+                  metric: 'Ağrı Skoru: 8/10 → 2/10',
+                  quote:
+                    'İlk 2 hafta sinir koruyucu ve izometrik aktivasyonla gece ağrısı kontrol altına alındı; 6. haftada günlük uzun yürüyüşlere ağrısız dönüldü.',
+                },
+                {
+                  tag: 'Sağ Diz Menisküs Grade 2 • 4 Hafta',
+                  metric: 'Merdiven Ağrısı: 7/10 → 1/10',
+                  quote:
+                    'Derin çömelme kısıtı korunarak kalça ve kuadriseps stabilizasyonu uygulandı; canlı ayna modu sayesinde ev ortamında tam form sağlandı.',
+                },
+                {
+                  tag: 'Hamilelik 24. Hafta • Bel & Postür',
+                  metric: 'Uyku & Günlük Konfor +%85',
+                  quote:
+                    'Hekim onaylı trimester güvenli protokol ve pelvik taban nefes egzersizleriyle bel ve sakroiliak yüklenme belirgin şekilde azaldı.',
+                },
+              ].map((c, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-3xl bg-[#FAF8F5] border border-[#E5E0D8] p-5 space-y-3"
+                >
+                  <span className="inline-block text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#EBF2EF] text-[#25423B]">
+                    {c.tag}
+                  </span>
+                  <div className="font-editorial text-xl font-bold text-[#2B5046]">{c.metric}</div>
+                  <p className="text-xs text-[#4A5551] leading-relaxed">{c.quote}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ================= FAQ ================= */}
       <section className="py-14 px-4 sm:px-6 bg-white border-t border-[#EAE5DC]">
         <div className="max-w-3xl mx-auto space-y-6">
@@ -945,6 +1052,23 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </footer>
+      {/* Sticky Mobile Conversion Bar (Phone only) */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E0D8] px-3 py-2.5 flex items-center gap-2 shadow-lg">
+        <a
+          href="#on-talep"
+          className="flex-1 py-2.5 px-3 rounded-xl bg-[#2B5046] text-white text-xs font-bold text-center"
+        >
+          Ücretsiz Ön Talep
+        </a>
+        <a
+          href={igDmUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#833AB4] via-[#C13584] to-[#E1306C] text-white text-xs font-bold shrink-0"
+        >
+          <Instagram className="w-3.5 h-3.5" /> Instagram DM
+        </a>
+      </div>
     </div>
   );
 };

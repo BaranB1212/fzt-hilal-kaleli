@@ -420,6 +420,15 @@ const ClinicianApp: React.FC = () => {
               <DashboardPage
                 patients={patients}
                 onSelectPatient={(id) => openPatientAndClearUnread(id)}
+                onActivateLead={async (lead) => {
+                  const activated = appendActivity(
+                    { ...lead, status: 'aktif', hasUnreadSubmission: false },
+                    'fizyoterapist',
+                    'Ön talep onaylandı ve aktif danışan olarak başlatıldı'
+                  );
+                  await handleUpdatePatient(activated);
+                  setSelectedPatientId(activated.id);
+                }}
                 onNewPatient={() => {
                   setNav('patients');
                   setOpenNewPatientModal(true);

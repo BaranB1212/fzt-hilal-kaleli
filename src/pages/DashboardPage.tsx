@@ -3,9 +3,12 @@ import {
   Activity,
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Clock,
   FileText,
+  Instagram,
   Plus,
+  Sparkles,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -15,6 +18,7 @@ import { daysSince, formatRelativeTr } from '../lib/storage';
 interface DashboardPageProps {
   patients: Patient[];
   onSelectPatient: (id: string) => void;
+  onActivateLead?: (patient: Patient) => Promise<void>;
   onNewPatient: () => void;
   onPrintBlankAnamnesis: () => void;
 }
@@ -22,10 +26,13 @@ interface DashboardPageProps {
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   patients,
   onSelectPatient,
+  onActivateLead,
   onNewPatient,
   onPrintBlankAnamnesis,
 }) => {
   const [activityFilter, setActivityFilter] = useState<'danisan' | 'tumu'>('danisan');
+  const [copiedLeadId, setCopiedLeadId] = useState('');
+  const pendingLeads = patients.filter((p) => p.status === 'beklemede');
   const activeCount = patients.filter((p) => p.status === 'aktif').length;
   const onlineNowCount = patients.filter(
     (p) =>
@@ -122,8 +129,88 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Needs Attention + Active Patients */}
+        {/* Needs Attention + Web Leads + Active Patients */}
         <div className="lg:col-span-2 space-y-5">
+          {/* HOT CRM: New Website Pre-Assessment Leads (status === 'beklemede') */}
+          {pendingLeads.length > 0 && (
+            <div className="bg-gradient-to-br from-[#FDF8F4] to-[#FAF1E8] border-2 border-[#C8A97E] rounded-3xl p-5 space-y-3 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-[#6E4429] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#B66A36]" /> Yeni Web Sitesi Ön Talepleri — Hemen Dönüş Yap ({pendingLeads.length})
+                </div>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#8A4F2B] text-white">
+                  Sıcak Talep
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {pendingLeads.map((lead) => {
+                  const welcomeMsg = `Merhaba ${lead.fullName}, ben Fzt. Hilal Kaleli. Web sitemizden ilettiğiniz ön değerlendirme talebinizi aldım! Size özel danışan portalınızı hemen açtım:\n\n🌐 Giriş: ${window.location.origin}/giris\n👤 Kullanıcı Adı: ${lead.username}\n🔑 Şifre: ${lead.password}\n\nGiriş yapıp detaylı anamnez ve varsa MR/röntgen bilgilerinizi doldurabilirsiniz, ardından size özel programınızı hazırlayacağım.`;
+                  const igTarget = lead.email?.startsWith('@')
+                    ? `https://ig.me/m/${lead.email.replace(/^@/, '')}`
+                    : 'https://www.instagram.com/direct/inbox/';
+                  return (
+                    <div
+                      key={lead.id}
+                      className="bg-white rounded-2xl p-4 border border-[#E6CBB5] space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm text-[#1E2422] flex items-center gap-2">
+                            {lead.fullName}
+                            {lead.email && (
+                              <span className="text-[11px] font-semibold text-[#C13584]">{lead.email}</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#6C7773]">
+                            Talep zamanı: {formatRelativeTr(lead.createdAt)} {lead.phone ? `• Tel: ${lead.phone}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSelectPatient(lead.id)}
+                          className="text-xs font-bold text-[#3B665B] hover:underline cursor-pointer"
+                        >
+                          Dosyayı Gör →
+                        </button>
+                      </div>
+                      {lead.quickClinicianNote && (
+                        <div className="text-xs text-[#4A5551] bg-[#FAF8F5] rounded-xl p-2.5 whitespace-pre-line">
+                          {lead.quickClinicianNote}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {onActivateLead && (
+                          <button
+                            type="button"
+                            onClick={() => onActivateLead(lead)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Aktif Danışan Yap &amp; Aç
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(welcomeMsg).catch(() => {});
+                            setCopiedLeadId(lead.id);
+                            setTimeout(() => setCopiedLeadId(''), 2500);
+                            window.open(igTarget, '_blank', 'noopener,noreferrer');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#833AB4] via-[#C13584] to-[#E1306C] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Instagram className="w-3.5 h-3.5" />
+                          {copiedLeadId === lead.id
+                            ? 'Hoş Geldin Mesajı Kopyalandı!'
+                            : 'Mesajı Kopyala & Instagram DM Aç'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {needsAttention.length > 0 && (
             <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-3xl p-5 space-y-3">
               <div className="text-sm font-bold text-[#9E3223] flex items-center gap-2">

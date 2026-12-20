@@ -174,6 +174,16 @@ export async function savePackages(packages: ServicePackage[]): Promise<void> {
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
+    // Delete any packages removed by Admin so Landing Page reflects deletions immediately
+    const { data: existingRows } = await sb.from('service_packages').select('id');
+    const keepIds = new Set(packages.map((p) => p.id));
+    if (existingRows) {
+      for (const row of existingRows) {
+        if (!keepIds.has(row.id)) {
+          await sb.from('service_packages').delete().eq('id', row.id);
+        }
+      }
+    }
     for (const pkg of packages) {
       await sb.from('service_packages').upsert({
         id: pkg.id,
