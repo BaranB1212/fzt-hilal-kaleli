@@ -1,5 +1,6 @@
 import { ExerciseItem, Patient } from '../types/clinic';
 import { getRegionLabel } from '../components/BodyMap';
+import { getSessionToken } from './security';
 
 export interface SuggestedPrescriptionItem {
   exerciseId: string;
@@ -333,7 +334,7 @@ export async function runGeminiAnalysis(
   apiKey: string
 ): Promise<ClinicalAnalysisResult> {
   const baseline = runRuleBasedAnalysis(patient, catalog);
-  if (!apiKey.trim() || !patient.anamnesis) return baseline;
+  if (!patient.anamnesis) return baseline;
 
   const physioCatalogSummary = catalog
     .filter((e) => e.domain !== 'fitness')
@@ -413,6 +414,74 @@ ${JSON.stringify({
 EGZERSİZ KATALOĞU (Yalnızca bu ID'lerden 4-6 adet seç):
 ${physioCatalogSummary}`;
 
+  const mapParsedResult = (parsed: any): ClinicalAnalysisResult => {
+    const validIds = new Set(catalog.map((c) => c.id));
+    const cleanedPrescription: SuggestedPrescriptionItem[] = Array.isArray(parsed.suggestedPrescription)
+      ? parsed.suggestedPrescription.filter((it: SuggestedPrescriptionItem) => validIds.has(it.exerciseId))
+      : baseline.suggestedPrescription;
+
+    const filteredRecs: PackageRecommendation[] =
+      Array.isArray(parsed.packageRecommendations) && parsed.packageRecommendations.length > 0
+        ? parsed.packageRecommendations.filter(
+            (r: PackageRecommendation) =>
+              patient.anamnesis?.gender === 'Kadin' || r.category !== 'evde_terapi'
+          )
+        : baseline.packageRecommendations;
+
+    if (
+      patient.anamnesis?.gender === 'Kadin' &&
+      !filteredRecs.some((r) => r.category === 'evde_terapi')
+    ) {
+      const homeFallback = baseline.packageRecommendations.find(
+        (r) => r.category === 'evde_terapi'
+      );
+      if (homeFallback) filteredRecs.push(homeFallback);
+    }
+
+    return {
+      source: 'gemini',
+      clinicalScore: baseline.clinicalScore,
+      summary: parsed.summary || baseline.summary,
+      biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
+      patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,
+      riskAlerts: Array.isArray(parsed.riskAlerts) ? parsed.riskAlerts : baseline.riskAlerts,
+      contraindicatedMovements: Array.isArray(parsed.contraindicatedMovements)
+        ? parsed.contraindicatedMovements
+        : baseline.contraindicatedMovements,
+      phasedPlan: parsed.phasedPlan || baseline.phasedPlan,
+      recommendedPrinciples: Array.isArray(parsed.recommendedPrinciples)
+        ? parsed.recommendedPrinciples
+        : baseline.recommendedPrinciples,
+      packageRecommendations: filteredRecs,
+      suggestedPrescription:
+        cleanedPrescription.length > 0 ? cleanedPrescription : baseline.suggestedPrescription,
+    };
+  };
+
+  // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
+  try {
+    const token = getSessionToken();
+    const proxyRes = await fetch('/api/ai-analyze', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ prompt }),
+    });
+    if (proxyRes.ok) {
+      const proxyData = await proxyRes.json();
+      if (proxyData?.ok && proxyData?.result) {
+        return mapParsedResult(proxyData.result);
+      }
+    }
+  } catch {
+    // Fallback to local key only in offline/local dev
+  }
+
+  // 2. Fallback (Local Dev only if user manually provided a key in local settings)
+  if (!apiKey.trim()) return baseline;
+
   const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
   for (const model of candidateModels) {
     try {
@@ -429,57 +498,14 @@ ${physioCatalogSummary}`;
           }),
         }
       );
-      if (!res.ok) {
-        console.warn(`Gemini model ${model} HTTP ${res.status}, trying next...`);
-        continue;
-      }
+      if (!res.ok) continue;
       const data = await res.json();
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
-      const validIds = new Set(catalog.map((c) => c.id));
-      const cleanedPrescription: SuggestedPrescriptionItem[] = Array.isArray(parsed.suggestedPrescription)
-        ? parsed.suggestedPrescription.filter((it: SuggestedPrescriptionItem) => validIds.has(it.exerciseId))
-        : baseline.suggestedPrescription;
-
-      const filteredRecs: PackageRecommendation[] =
-        Array.isArray(parsed.packageRecommendations) && parsed.packageRecommendations.length > 0
-          ? parsed.packageRecommendations.filter(
-              (r: PackageRecommendation) =>
-                patient.anamnesis?.gender === 'Kadin' || r.category !== 'evde_terapi'
-            )
-          : baseline.packageRecommendations;
-
-      if (
-        patient.anamnesis?.gender === 'Kadin' &&
-        !filteredRecs.some((r) => r.category === 'evde_terapi')
-      ) {
-        const homeFallback = baseline.packageRecommendations.find(
-          (r) => r.category === 'evde_terapi'
-        );
-        if (homeFallback) filteredRecs.push(homeFallback);
-      }
-
-      return {
-        source: 'gemini',
-        clinicalScore: baseline.clinicalScore,
-        summary: parsed.summary || baseline.summary,
-        biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
-        patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,
-        riskAlerts: Array.isArray(parsed.riskAlerts) ? parsed.riskAlerts : baseline.riskAlerts,
-        contraindicatedMovements: Array.isArray(parsed.contraindicatedMovements)
-          ? parsed.contraindicatedMovements
-          : baseline.contraindicatedMovements,
-        phasedPlan: parsed.phasedPlan || baseline.phasedPlan,
-        recommendedPrinciples: Array.isArray(parsed.recommendedPrinciples)
-          ? parsed.recommendedPrinciples
-          : baseline.recommendedPrinciples,
-        packageRecommendations: filteredRecs,
-        suggestedPrescription:
-          cleanedPrescription.length > 0 ? cleanedPrescription : baseline.suggestedPrescription,
-      };
-    } catch (err) {
-      console.warn(`Gemini model ${model} error:`, err);
+      return mapParsedResult(parsed);
+    } catch {
+      // try next model
     }
   }
   return baseline;

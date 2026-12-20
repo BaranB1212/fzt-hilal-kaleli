@@ -96,9 +96,16 @@ export async function saveSettings(settings: ClinicSettings): Promise<void> {
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
+    // SECURITY: Never persist API keys or admin passwords in public Supabase clinic_settings!
+    const publicSafeSettings: ClinicSettings = {
+      ...settings,
+      geminiApiKey: '',
+      adminPassword: '',
+      adminPasscode: '',
+    };
     await sb.from('clinic_settings').upsert({
       id: 'default',
-      data: settings,
+      data: publicSafeSettings,
       updated_at: new Date().toISOString(),
     });
   } catch (e) {

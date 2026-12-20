@@ -14,7 +14,7 @@ export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
   supabaseUrl: '',
   supabaseAnonKey: '',
   adminUsername: 'hilalkaleli',
-  adminPassword: 'FztHilal2026!',
+  adminPassword: '', // Sunucu tarafında SHA-256 hash ile doğrulanır (açık şifre tutulmaz)
   adminPasscode: '',
   showPackagesInAnamnesis: true,
   ntfyTopic: '',

@@ -1,0 +1,82 @@
+import { verifySignedToken } from './auth';
+
+// Vercel Serverless Function: Secure Gemini AI Proxy
+// GEMINI_API_KEY lives ONLY in Vercel Environment Variables — NEVER sent to browser!
+
+const aiRateMap = new Map<string, { count: number; windowStart: number }>();
+
+export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // Verify signed Admin Bearer token
+  const authHeader = String(req.headers?.authorization || '');
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const sessionSecret = process.env.SESSION_SECRET || process.env.SUPABASE_SECRET_KEY || '';
+
+  if (sessionSecret) {
+    const payload = verifySignedToken(token, sessionSecret);
+    if (!payload || payload.role !== 'admin') {
+      return res.status(401).json({ error: 'Yetkisiz erişim. Lütfen Fzt. Hilal paneline giriş yapın.' });
+    }
+  }
+
+  // Per-IP abuse protection (max 20 AI analyses per 10 minutes)
+  const ip = String(req.headers?.['x-forwarded-for'] || 'local').split(',')[0].trim();
+  const now = Date.now();
+  const cur = aiRateMap.get(ip) || { count: 0, windowStart: now };
+  if (now - cur.windowStart > 10 * 60 * 1000) {
+    cur.count = 0;
+    cur.windowStart = now;
+  }
+  if (cur.count >= 20) {
+    return res.status(429).json({ error: 'Çok fazla AI isteği yapıldı. Lütfen birkaç dakika bekleyin.' });
+  }
+  cur.count += 1;
+  aiRateMap.set(ip, cur);
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    return res.status(503).json({
+      error: 'GEMINI_API_KEY sunucu ortam değişkeni tanımlı değil.',
+      code: 'NO_SERVER_KEY',
+    });
+  }
+
+  const { prompt } = req.body || {};
+  if (!prompt || typeof prompt !== 'string' || prompt.length > 35000) {
+    return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
+  }
+
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
+  for (const model of candidateModels) {
+    try {
+      const upstream = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
+          }),
+        }
+      );
+
+      if (!upstream.ok) continue;
+      const data = await upstream.json();
+      const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsed = JSON.parse(cleanedText);
+      return res.status(200).json({ ok: true, model, result: parsed });
+    } catch {
+      // try next model
+    }
+  }
+
+  return res.status(502).json({ error: 'Gemini AI servisine ulaşılamadı.' });
+}

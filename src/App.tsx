@@ -35,6 +35,7 @@ import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
 import { BrandLogo } from './components/BrandLogo';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
+import { setSessionToken } from './lib/security';
 import { DashboardPage } from './pages/DashboardPage';
 import { PatientsListPage } from './pages/PatientsListPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
@@ -66,14 +67,39 @@ const ClinicianApp: React.FC = () => {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Admin auth state (mandatory separation so patients NEVER see Hilal's panel)
+  // Admin auth state (sessionStorage clears on browser close + 45 min inactivity auto-logout)
   const [isAdminAuth, setIsAdminAuth] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+      return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
     } catch {
       return false;
     }
   });
+
+  useEffect(() => {
+    if (!isAdminAuth) return;
+    const expire = () => {
+      try {
+        sessionStorage.removeItem(ADMIN_SESSION_KEY);
+        localStorage.removeItem(ADMIN_SESSION_KEY);
+      } catch {
+        // ignore
+      }
+      setSessionToken('');
+      setIsAdminAuth(false);
+    };
+    let timer = window.setTimeout(expire, 45 * 60 * 1000);
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(expire, 45 * 60 * 1000);
+    };
+    const events = ['mousemove', 'keydown', 'touchstart', 'click'];
+    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, reset));
+    };
+  }, [isAdminAuth]);
 
   // Report print modal
   const [reportState, setReportState] = useState<{
@@ -136,7 +162,7 @@ const ClinicianApp: React.FC = () => {
       <LoginPage
         settings={settings}
         onAdminLogin={() => {
-          localStorage.setItem(ADMIN_SESSION_KEY, 'true');
+          sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
           setIsAdminAuth(true);
         }}
         onPatientLogin={(p) => {
