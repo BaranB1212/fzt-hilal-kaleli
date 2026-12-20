@@ -96,8 +96,10 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   }
 
-  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
+  const candidateModels = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
   for (const model of candidateModels) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
     try {
       const upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -106,12 +108,14 @@ export default async function handler(req: any, res: any) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
           }),
         }
       );
+      clearTimeout(timer);
 
       if (!upstream.ok) continue;
       const data = await upstream.json();
@@ -120,6 +124,7 @@ export default async function handler(req: any, res: any) {
       const parsed = JSON.parse(cleanedText);
       return res.status(200).json({ ok: true, model, visionCount: validImages.length, result: parsed });
     } catch {
+      clearTimeout(timer);
       // try next model
     }
   }
