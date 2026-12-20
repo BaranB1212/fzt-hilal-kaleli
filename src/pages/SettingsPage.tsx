@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, Cloud, CloudOff, Download, Eye, EyeOff, Home, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { ClinicSettings, ServicePackage } from '../types/clinic';
 import { exportFullBackup, generateId, importFullBackup } from '../lib/storage';
@@ -23,10 +23,44 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 }) => {
   const [form, setForm] = useState<ClinicSettings>(settings);
   const [savedMsg, setSavedMsg] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [apiTestStatus, setApiTestStatus] = useState('');
   const [pkgToast, setPkgToast] = useState('');
   const [editingPkg, setEditingPkg] = useState<ServicePackage | null>(null);
   const [isNewPkg, setIsNewPkg] = useState(false);
   const cloudActive = isCloudEnabled();
+
+  useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  const handleTestGeminiKey = async () => {
+    const key = form.geminiApiKey.trim();
+    if (!key) {
+      setApiTestStatus('Önce bir Google AI Studio API Key girin.');
+      return;
+    }
+    setApiTestStatus('Test ediliyor...');
+    for (const model of ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.0-flash']) {
+      try {
+        const r = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: 'Merhaba, sadece OK yaz.' }] }] }),
+          }
+        );
+        if (r.ok) {
+          setApiTestStatus(`✓ Bağlantı başarılı (${model}) — şimdi "Ayarları Kaydet" butonuna basın.`);
+          return;
+        }
+      } catch {
+        // try next
+      }
+    }
+    setApiTestStatus('✕ API anahtarı reddedildi veya geçersiz. Google AI Studio anahtarını kontrol edin.');
+  };
 
   const openNewPkg = (cat: 'online' | 'evde_terapi') => {
     setIsNewPkg(true);
@@ -188,20 +222,51 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Gemini AI */}
       <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm">
-        <div className="flex items-center gap-2 text-[#3B665B]">
-          <Sparkles className="w-5 h-5" />
-          <h2 className="font-editorial text-xl font-bold">Yapay Zeka Analizi (Google AI Studio — Gemini)</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#3B665B]">
+            <Sparkles className="w-5 h-5" />
+            <h2 className="font-editorial text-xl font-bold">Yapay Zeka Analizi (Google AI Studio — Gemini)</h2>
+          </div>
+          {form.geminiApiKey.trim() && (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]">
+              ✓ Cihazda Kayıtlı (Güvenli)
+            </span>
+          )}
         </div>
         <p className="text-xs text-[#5C6763]">
-          Ücretsiz Google AI Studio API anahtarınızı buraya girdiğinizde, danışan profilindeki "AI Analiz" sekmesi anamnez, MR ve kısıtları gerçek Gemini yapay zekasıyla analiz edip egzersiz önerir. Boş bırakırsanız yerleşik akıllı kural motoru çalışır.
+          Canlı sitede sunucu API anahtarı zaten aktiftir. İsterseniz kendi Google AI Studio anahtarınızı da buraya kaydedebilirsiniz — anahtarınız yalnızca bu cihazda saklanır (asla veritabanına sızmaz) ve sayfayı yenilediğinizde silinmez.
         </p>
-        <input
-          type="password"
-          placeholder="AIzaSy... (İsteğe bağlı)"
-          value={form.geminiApiKey}
-          onChange={(e) => setForm({ ...form, geminiApiKey: e.target.value })}
-          className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-        />
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <input
+              type={showApiKey ? 'text' : 'password'}
+              placeholder="AIzaSy... veya AQ... (Google AI Studio API Key)"
+              value={form.geminiApiKey}
+              onChange={(e) => setForm({ ...form, geminiApiKey: e.target.value })}
+              className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowApiKey((v) => !v)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5C6763] hover:text-[#1E2422] cursor-pointer"
+              title={showApiKey ? 'Gizle' : 'Göster'}
+            >
+              {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleTestGeminiKey}
+            className="px-4 py-2.5 rounded-xl bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-xs font-bold cursor-pointer"
+          >
+            Bağlantıyı Test Et
+          </button>
+        </div>
+        {apiTestStatus && (
+          <div className="text-xs font-semibold text-[#25423B] bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2">
+            {apiTestStatus}
+          </div>
+        )}
       </div>
 
       {/* Free Instant iPad/iPhone Push Notifications */}

@@ -364,6 +364,7 @@ export interface Patient {
   messages?: PatientMessage[];
   patientNotifications?: PatientNotification[]; // Fzt. Hilal değişiklik yaptığında danışana özel bildirimler
   subscriptions?: PatientPackageSubscription[]; // Danışana tanımlı aktif/geçmiş paketler & seans kayıtları
+  aiAnalyses?: { id: string; createdAt: string; result: any }[]; // Kalıcı AI klinik analiz geçmişi (sayfa değişince silinmez)
   payments: PaymentRecord[];
   activities: ActivityLog[];
 }

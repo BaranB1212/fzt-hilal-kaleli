@@ -102,7 +102,15 @@ export async function loadSettings(): Promise<ClinicSettings> {
   try {
     const { data } = await sb.from('clinic_settings').select('data').eq('id', 'default').maybeSingle();
     if (data?.data) {
-      const merged = { ...local, ...(data.data as Partial<ClinicSettings>) };
+      const cloud = data.data as Partial<ClinicSettings>;
+      // Preserve device-local secrets (never overwritten by empty cloud placeholders!)
+      const merged: ClinicSettings = {
+        ...local,
+        ...cloud,
+        geminiApiKey: local.geminiApiKey || cloud.geminiApiKey || '',
+        adminPassword: local.adminPassword || cloud.adminPassword || '',
+        adminPasscode: local.adminPasscode || cloud.adminPasscode || '',
+      };
       writeLocal(KEYS.SETTINGS, merged);
       return merged;
     }

@@ -229,11 +229,28 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [fuWeight, setFuWeight] = useState('');
   const [fuPhotos, setFuPhotos] = useState<UploadedImage[]>([]);
 
-  // AI state
+  // AI state (persisted in patient.aiAnalyses so analyses NEVER vanish on navigation/refresh!)
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiResult, setAiResult] = useState<ClinicalAnalysisResult | null>(null);
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState<string | null>(
+    patient.aiAnalyses?.[0]?.id || null
+  );
+  const [aiResult, setAiResult] = useState<ClinicalAnalysisResult | null>(
+    (patient.aiAnalyses?.[0]?.result as ClinicalAnalysisResult) || null
+  );
   const [reportDraft, setReportDraft] = useState(patient.clinicianReport || '');
   const [reportSavedToast, setReportSavedToast] = useState('');
+
+  useEffect(() => {
+    const list = patient.aiAnalyses || [];
+    if (list.length === 0) {
+      setSelectedAnalysisId(null);
+      setAiResult(null);
+      return;
+    }
+    const found = list.find((a) => a.id === selectedAnalysisId) || list[0];
+    setSelectedAnalysisId(found.id);
+    setAiResult(found.result as ClinicalAnalysisResult);
+  }, [patient.id, patient.aiAnalyses?.length]);
 
   // Payment state (supports custom per-patient package + edit/delete!)
   const [payPkgId, setPayPkgId] = useState(patient.assignedPackageId || packages[0]?.id || 'custom');
@@ -636,14 +653,42 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     await onUpdatePatient(next);
   };
 
+  const persistAnalysis = async (res: ClinicalAnalysisResult) => {
+    const entry = {
+      id: generateId('ai'),
+      createdAt: new Date().toISOString(),
+      result: res,
+    };
+    const nextList = [entry, ...(patient.aiAnalyses || [])].slice(0, 15);
+    setSelectedAnalysisId(entry.id);
+    setAiResult(res);
+    const next = appendActivity(
+      { ...patient, aiAnalyses: nextList },
+      'fizyoterapist',
+      res.source === 'gemini'
+        ? `Google Gemini AI klinik analizi kaydedildi (${res.modelUsed || 'Gemini'})`
+        : 'Temel klinik değerlendirme özeti oluşturuldu'
+    );
+    await onUpdatePatient(next);
+  };
+
   const handleRunAi = async () => {
     setAiLoading(true);
     const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
-    setAiResult(res);
     if (res.patientFacingReport) {
       setReportDraft(res.patientFacingReport);
     }
+    await persistAnalysis(res);
     setAiLoading(false);
+  };
+
+  const handleDeleteSavedAnalysis = async (analysisId: string) => {
+    if (!confirm('Bu kayıtlı AI analizini geçmişten silmek istiyor musunuz?')) return;
+    const remaining = (patient.aiAnalyses || []).filter((a) => a.id !== analysisId);
+    const nextActive = remaining[0] || null;
+    setSelectedAnalysisId(nextActive?.id || null);
+    setAiResult((nextActive?.result as ClinicalAnalysisResult) || null);
+    await onUpdatePatient({ ...patient, aiAnalyses: remaining });
   };
 
   const handleSaveClinicianReport = async () => {
@@ -2127,9 +2172,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <Sparkles className="w-5 h-5 text-[#3B665B]" /> Klinik Karar Destek &amp; AI Reçete Taslak Motoru
               </h2>
               <p className="text-xs text-[#5C6763] mt-1">
-                {settings.geminiApiKey
-                  ? 'Google Gemini 3.5 Flash AI aktif — anamnez, MR, BKİ ve kısıtlar yapay zeka ile analiz edilip fazlı reçete ve paket önerisi oluşturulur.'
-                  : 'Yerel klinik karar motoru aktif — Ayarlar’dan ücretsiz Google AI Studio Gemini API anahtarı girdiğinizde derin yapay zeka analizi açılır.'}
+                Google Gemini AI ile güncel anamnez, ağrı haritası, MR/Röntgen/DICOM ve PDF raporları analiz edilir; tüm analizler danışan dosyasına kalıcı olarak kaydedilir.
               </p>
             </div>
             <button
@@ -2138,9 +2181,73 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
             >
               <Brain className="w-4 h-4" />
-              {aiLoading ? 'Klinik Analiz Hazırlanıyor...' : 'Anamnezi Analiz Et & Fazlı Reçete Üret'}
+              {aiLoading
+                ? 'Google Gemini Analiz Ediyor...'
+                : (patient.aiAnalyses?.length || 0) > 0
+                  ? 'Güncel Verilerle Yeniden Analiz Et'
+                  : 'Anamnezi Analiz Et & Fazlı Reçete Üret'}
             </button>
           </div>
+
+          {/* Persistent Saved AI Analysis History Selector + Delete */}
+          {patient.aiAnalyses && patient.aiAnalyses.length > 0 && (
+            <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3.5 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#5C6763]">
+                Kaydedilmiş Analiz Geçmişi ({patient.aiAnalyses.length} Kayıt — Sayfadan Çıksanız da Silinmez)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {patient.aiAnalyses.map((entry, idx) => {
+                  const isSel = entry.id === selectedAnalysisId;
+                  const r = entry.result as ClinicalAnalysisResult;
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-xl border text-xs transition-all ${
+                        isSel
+                          ? 'bg-[#2B5046] text-white border-[#2B5046] font-bold shadow-xs'
+                          : 'bg-white text-[#25423B] border-[#DDD6CC] hover:border-[#3B665B]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAnalysisId(entry.id);
+                          setAiResult(r);
+                          if (r.patientFacingReport) setReportDraft(r.patientFacingReport);
+                        }}
+                        className="inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>
+                          #{patient.aiAnalyses!.length - idx} • {formatDateTr(entry.createdAt)}
+                        </span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                            isSel
+                              ? 'bg-white/20 text-white'
+                              : r.source === 'gemini'
+                                ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                : 'bg-[#FDF4F2] text-[#9E3223]'
+                          }`}
+                        >
+                          {r.source === 'gemini' ? r.modelUsed || 'Gemini AI' : 'Yerel'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedAnalysis(entry.id)}
+                        title="Bu analizi sil"
+                        className={`p-1 rounded-lg cursor-pointer ${
+                          isSel ? 'hover:bg-white/20 text-white/90' : 'hover:bg-[#FDF4F2] text-[#9E3223]'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {aiResult && (
             <div className="space-y-5 pt-2">

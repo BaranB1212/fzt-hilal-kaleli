@@ -618,7 +618,8 @@ ${physioCatalogSummary}`;
     localParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  const candidateModels = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.5-flash'];
+  const candidateModels = ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  let localKeyErr = '';
   for (const model of candidateModels) {
     try {
       const res = await fetch(
@@ -634,15 +635,20 @@ ${physioCatalogSummary}`;
           }),
         }
       );
-      if (!res.ok) continue;
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        localKeyErr = `${model}: HTTP ${res.status}${errBody.includes('API_KEY_INVALID') ? ' (Geçersiz API Key)' : ''}`;
+        continue;
+      }
       const data = await res.json();
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
       return mapParsedResult(parsed, model, visionImages.length);
-    } catch {
+    } catch (err: any) {
+      localKeyErr = `${model}: ${err?.message || 'Hata'}`;
       // try next model
     }
   }
-  return { ...baseline, fallbackReason: fallbackReason || 'Gemini AI yanıt vermedi.' };
+  return { ...baseline, fallbackReason: localKeyErr || fallbackReason || 'Gemini AI yanıt vermedi.' };
 }

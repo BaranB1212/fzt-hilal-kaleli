@@ -105,11 +105,11 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  const candidateModels = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.5-flash'];
+  const candidateModels = ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
   let lastError = '';
   for (const model of candidateModels) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 38000);
+    const timer = setTimeout(() => controller.abort(), 22000);
     try {
       const upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(

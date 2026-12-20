@@ -243,7 +243,7 @@ export const BodyMap: React.FC<BodyMapProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const [sex, setSex] = useState<Sex>(gender === 'Erkek' ? 'male' : 'female');
-  const [mobileView, setMobileView] = useState<View>('front');
+  const [viewMode, setViewMode] = useState<'both' | 'front' | 'back'>('both');
   const [hovered, setHovered] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -328,8 +328,9 @@ export const BodyMap: React.FC<BodyMapProps> = ({
     const title = view === 'front' ? 'Ön Görünüm' : 'Arka Görünüm';
     const leftHint = view === 'front' ? 'SAĞ' : 'SOL';
     const rightHint = view === 'front' ? 'SOL' : 'SAĞ';
-    const hsR = 15;
-    const hideOnMobile = !compact && view !== mobileView ? 'hidden sm:flex' : 'flex';
+    const hsR = 16;
+    const isHidden = !compact && viewMode !== 'both' && viewMode !== view;
+    if (isHidden) return null;
 
     // Seçili bölgeler için zonklama merkezi (dokunulan nokta yoksa bölge merkezi)
     const pulseCenters: { id: string; x: number; y: number; lvl: PainLevel }[] = [];
@@ -342,25 +343,31 @@ export const BodyMap: React.FC<BodyMapProps> = ({
     });
 
     return (
-      <div key={view} className={`${hideOnMobile} flex-col items-center w-full`}>
+      <div key={view} className="flex flex-col items-center w-full">
         <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#25423B] mb-1.5">{title}</div>
         <div className="relative w-full flex justify-center">
-          <span className="absolute top-[18%] left-1 sm:left-2 text-[10px] font-bold text-[#9AA6A1] tracking-wider">{leftHint}</span>
-          <span className="absolute top-[18%] right-1 sm:right-2 text-[10px] font-bold text-[#9AA6A1] tracking-wider">{rightHint}</span>
+          <span className="absolute top-[18%] left-0.5 sm:left-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{leftHint}</span>
+          <span className="absolute top-[18%] right-0.5 sm:right-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{rightHint}</span>
           <svg
             ref={(el) => {
               svgRefs.current[view] = el;
             }}
             viewBox={data.viewBox}
-            style={{ aspectRatio: `${vbW} / ${vbH}` }}
-            className={compact ? 'w-32 h-auto' : 'w-full max-w-[300px] sm:max-w-[250px] lg:max-w-[270px] h-auto select-none touch-manipulation'}
+            style={{ aspectRatio: `${vbW} / ${vbH}`, width: '100%', height: 'auto' }}
+            className={
+              compact
+                ? 'max-w-[130px] select-none'
+                : viewMode === 'both'
+                  ? 'max-w-[240px] sm:max-w-[260px] select-none touch-manipulation'
+                  : 'max-w-[320px] select-none touch-manipulation'
+            }
             role="img"
             aria-label={`Ağrı haritası – ${title}`}
           >
             <defs>
               <radialGradient id={`${uid}-bg-${view}`} cx="50%" cy="40%" r="65%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="100%" stopColor="#F4EFE8" />
+                <stop offset="0%" stopColor="#FAF6F0" />
+                <stop offset="100%" stopColor="#E6DDD0" />
               </radialGradient>
               <filter id={`${uid}-glow`} x="-30%" y="-30%" width="160%" height="160%">
                 <feGaussianBlur stdDeviation="7" result="b" />
@@ -371,12 +378,18 @@ export const BodyMap: React.FC<BodyMapProps> = ({
               </filter>
             </defs>
 
-            {/* Siluet arka planı */}
+            {/* Siluet arka planı (net görünür kontur) */}
             {data.outline && (
-              <path d={data.outline} fill={`url(#${uid}-bg-${view})`} stroke="#CBBFAE" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <path
+                d={data.outline}
+                fill={`url(#${uid}-bg-${view})`}
+                stroke="#7A8A84"
+                strokeWidth={2.4}
+                vectorEffect="non-scaling-stroke"
+              />
             )}
             {data.decor.map((d, i) => (
-              <path key={`decor-${i}`} d={d} fill="#D8CCBC" pointerEvents="none" />
+              <path key={`decor-${i}`} d={d} fill="#B8AC9B" pointerEvents="none" />
             ))}
 
             {/* Anatomik kas bölgeleri */}
@@ -384,8 +397,8 @@ export const BodyMap: React.FC<BodyMapProps> = ({
               const isSel = highlighted.has(z.id);
               const isHover = hovered === z.id;
               const lvl = levelOf(z.id);
-              const fill = isSel ? LEVELS[lvl].fill : isHover ? '#F5CDBF' : '#E7E1D7';
-              const stroke = isSel ? LEVELS[lvl].stroke : isHover ? '#C94A38' : '#FFFFFF';
+              const fill = isSel ? LEVELS[lvl].fill : isHover ? '#F5CDBF' : '#D9D0C3';
+              const stroke = isSel ? LEVELS[lvl].stroke : isHover ? '#C94A38' : '#FAF8F5';
               return (
                 <g
                   key={z.id}
@@ -550,27 +563,29 @@ export const BodyMap: React.FC<BodyMapProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Üst kontrol çubuğu */}
-      {interactive && (
-        <div className="rounded-2xl bg-gradient-to-r from-[#F3F7F5] to-[#FAF8F5] border border-[#DDE7E2] px-4 py-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-[#25423B] font-medium leading-relaxed min-h-[18px]">
-              {hovered ? (
-                <>
-                  Dokunun: <strong className="text-[#C94A38]">{getRegionLabel(hovered)}</strong>
-                </>
-              ) : activeId ? (
-                <>
-                  ✓ <strong className="text-[#B01E14]">{getRegionLabel(activeId)}</strong> işaretlendi — aşağıdan şiddetini seçin
-                </>
-              ) : (
-                <>Ağrı, sızı, uyuşma veya gerginlik hissettiğiniz <strong>tüm kas bölgelerine ve eklem noktalarına</strong> dokunun.</>
-              )}
+      {/* Üst kontrol çubuğu — HEM Admin (readOnly) HEM Danışan tarafında Siluet & Ön/Arka seçimi görünür! */}
+      {!compact && (
+        <div className="rounded-2xl bg-gradient-to-r from-[#F3F7F5] to-[#FAF8F5] border border-[#DDE7E2] px-3.5 py-3 space-y-2.5">
+          {interactive && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[#25423B] font-medium leading-relaxed min-h-[18px]">
+                {hovered ? (
+                  <>
+                    Dokunun: <strong className="text-[#C94A38]">{getRegionLabel(hovered)}</strong>
+                  </>
+                ) : activeId ? (
+                  <>
+                    ✓ <strong className="text-[#B01E14]">{getRegionLabel(activeId)}</strong> işaretlendi — aşağıdan şiddetini seçin
+                  </>
+                ) : (
+                  <>Ağrı, sızı, uyuşma veya gerginlik hissettiğiniz <strong>tüm kas bölgelerine ve eklem noktalarına</strong> dokunun.</>
+                )}
+              </div>
+              <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#DDE7E2] text-[11px] font-bold text-[#3B665B]">
+                <span className="w-2 h-2 rounded-full bg-[#DE4A36] animate-pulse" /> {selected.length} bölge
+              </span>
             </div>
-            <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#DDE7E2] text-[11px] font-bold text-[#3B665B]">
-              <span className="w-2 h-2 rounded-full bg-[#DE4A36] animate-pulse" /> {selected.length} bölge
-            </span>
-          </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full bg-white border border-[#DDD6CC] p-0.5 text-[11px] font-bold">
               {(['female', 'male'] as Sex[]).map((sx) => (
@@ -578,29 +593,42 @@ export const BodyMap: React.FC<BodyMapProps> = ({
                   key={sx}
                   type="button"
                   onClick={() => setSex(sx)}
-                  className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${sex === sx ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'}`}
+                  className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${sex === sx ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'}`}
                 >
-                  {sx === 'female' ? 'Kadın Siluet' : 'Erkek Siluet'}
+                  {sx === 'female' ? 'Kadın' : 'Erkek'}
                 </button>
               ))}
             </div>
-            <div className="inline-flex sm:hidden rounded-full bg-white border border-[#DDD6CC] p-0.5 text-[11px] font-bold">
-              {(['front', 'back'] as View[]).map((v) => (
+            <div className="inline-flex rounded-full bg-white border border-[#DDD6CC] p-0.5 text-[11px] font-bold">
+              {(
+                [
+                  { id: 'both', label: 'Ön + Arka' },
+                  { id: 'front', label: 'Ön' },
+                  { id: 'back', label: 'Arka' },
+                ] as const
+              ).map((vm) => (
                 <button
-                  key={v}
+                  key={vm.id}
                   type="button"
-                  onClick={() => setMobileView(v)}
-                  className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${mobileView === v ? 'bg-[#C8A97E] text-white' : 'text-[#5C6763]'}`}
+                  onClick={() => setViewMode(vm.id)}
+                  className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                    viewMode === vm.id ? 'bg-[#C8A97E] text-white' : 'text-[#5C6763]'
+                  }`}
                 >
-                  {v === 'front' ? 'Önden' : 'Arkadan'}
+                  {vm.label}
                 </button>
               ))}
             </div>
-            {selected.length > 0 && (
+            {!interactive && (
+              <span className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#DDE7E2] text-[11px] font-bold text-[#3B665B]">
+                <span className="w-2 h-2 rounded-full bg-[#DE4A36]" /> {selected.length} bölge
+              </span>
+            )}
+            {interactive && selected.length > 0 && (
               <button
                 type="button"
                 onClick={clearAll}
-                className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
+                className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" /> Temizle
               </button>
@@ -609,9 +637,15 @@ export const BodyMap: React.FC<BodyMapProps> = ({
         </div>
       )}
 
-      {/* Anatomik görünümler */}
+      {/* Anatomik görünümler — Ön ve Arka HER ZAMAN görünür */}
       <div
-        className={`grid ${compact ? 'grid-cols-2 gap-2 p-2' : 'grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-5'} bg-[#FAF8F5] rounded-3xl border border-[#E5E0D8] justify-items-center`}
+        className={`grid ${
+          compact
+            ? 'grid-cols-2 gap-2 p-2'
+            : viewMode === 'both'
+              ? 'grid-cols-2 gap-2 sm:gap-4 p-2.5 sm:p-4'
+              : 'grid-cols-1 gap-4 p-3 sm:p-5'
+        } bg-[#FAF8F5] rounded-3xl border border-[#E5E0D8] justify-items-center`}
       >
         {renderBody('front')}
         {renderBody('back')}
