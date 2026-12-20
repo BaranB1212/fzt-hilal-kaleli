@@ -109,9 +109,137 @@ const YMOVE_META = {
   'single-arm-dumbbell-row-legs-apart.mp4': { tr: 'Tek Kol Dambıl Kürek Çekiş (Sırt & Core)', region: 'Sırt & Postür', equip: 'Dambıl', domain: 'postur', preg: true },
 };
 
+async function fetchWgerVideoItems() {
+  console.log('Fetching Wger open-source real-human HD MP4 exercise videos...');
+  const vidRes = await fetch('https://wger.de/api/v2/video/?limit=200');
+  if (!vidRes.ok) {
+    console.warn('Wger video API unavailable:', vidRes.status);
+    return [];
+  }
+  const vidData = await vidRes.json();
+  const byExercise = new Map();
+  for (const v of vidData.results || []) {
+    if (!v.exercise || !v.video) continue;
+    const url = String(v.video);
+    if (!/\.(mp4|webm|mov)(\?.*)?$/i.test(url)) continue;
+    // Prefer .mp4 over .mov for universal browser playback
+    const existing = byExercise.get(v.exercise);
+    if (!existing || (/\.mov$/i.test(existing.video) && /\.mp4$/i.test(url))) {
+      byExercise.set(v.exercise, v);
+    }
+  }
+
+  const WGER_CAT_TO_REGION = {
+    Abs: 'Core & Stabilizasyon',
+    Arms: 'Kol & Dirsek & Bilek',
+    Back: 'Sırt & Postür',
+    Calves: 'Ayak Bileği & Baldır',
+    Cardio: 'Kardiyo & Mobilite',
+    Chest: 'Göğüs & Üst Gövde',
+    Legs: 'Bacak & Diz',
+    Shoulders: 'Omuz',
+  };
+
+  const WGER_EQ_TR = {
+    Barbell: 'Halter',
+    'SZ-Bar': 'EZ Bar',
+    Dumbbell: 'Dambıl',
+    'Gym mat': 'Mat',
+    'Swiss Ball': 'Pilates Topu',
+    'Pull-up bar': 'Barfiks Barı',
+    'none (bodyweight exercise)': 'Vücut Ağırlığı',
+    Bench: 'Sehpa',
+    'Incline bench': 'Eğimli Sehpa',
+    Kettlebell: 'Kettlebell',
+  };
+
+  const ids = Array.from(byExercise.keys());
+  const items = [];
+  const stripHtml = (s) =>
+    String(s || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  // Fetch exerciseinfo in parallel batches of 12
+  for (let i = 0; i < ids.length; i += 12) {
+    const batch = ids.slice(i, i + 12);
+    const infos = await Promise.all(
+      batch.map(async (exId) => {
+        try {
+          const r = await fetch(`https://wger.de/api/v2/exerciseinfo/${exId}/`);
+          if (!r.ok) return null;
+          return await r.json();
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (let j = 0; j < batch.length; j++) {
+      const exId = batch[j];
+      const info = infos[j];
+      const vid = byExercise.get(exId);
+      if (!info || !vid) continue;
+      const translations = Array.isArray(info.translations) ? info.translations : [];
+      const trTrans = translations.find((t) => t.language === 16); // Turkish if available
+      const enTrans = translations.find((t) => t.language === 2) || translations[0];
+      const chosen = trTrans && trTrans.name ? trTrans : enTrans;
+      if (!chosen || !chosen.name) continue;
+
+      const enName = (enTrans && enTrans.name) || chosen.name;
+      const displayName = chosen.name.trim();
+      const catName = (info.category && info.category.name) || '';
+      const eqRaw =
+        Array.isArray(info.equipment) && info.equipment[0] ? info.equipment[0].name : 'none (bodyweight exercise)';
+      const equipTr = WGER_EQ_TR[eqRaw] || EQUIP_TR[eqRaw.toLowerCase()] || eqRaw;
+      const muscleRaw =
+        Array.isArray(info.muscles) && info.muscles[0] ? info.muscles[0].name_en || info.muscles[0].name : catName;
+      const region = mapRegion(catName.toLowerCase(), muscleRaw, enName) || WGER_CAT_TO_REGION[catName] || 'Tüm Vücut';
+      const domain = mapDomain(eqRaw.toLowerCase().includes('bodyweight') ? 'body weight' : eqRaw.toLowerCase(), enName, catName.toLowerCase());
+      const preg = isPregnancySafe(enName, eqRaw.toLowerCase().includes('bodyweight') ? 'body weight' : eqRaw.toLowerCase(), catName.toLowerCase());
+      const desc = stripHtml(chosen.description || (enTrans && enTrans.description) || '');
+      const steps = desc
+        ? desc
+            .split(/(?<=[.!?])\s+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 10)
+            .slice(0, 4)
+        : [];
+
+      items.push({
+        id: `wger_${exId}`,
+        name: displayName,
+        englishName: enName,
+        domain,
+        region,
+        muscle: muscleRaw || region,
+        difficulty: equipTr === 'Vücut Ağırlığı' || equipTr === 'Mat' ? 'Başlangıç' : 'Orta',
+        equipment: equipTr,
+        pregnancySafe: preg,
+        videoUrl: vid.video,
+        instructions: steps.length
+          ? steps
+          : [
+              'Hareketi videodaki form ve tempoya sadık kalarak kontrollü şekilde uygulayın.',
+              'Zorlanma fazında nefes verin, başlangıç pozisyonuna yavaşça dönün.',
+              'Eklemde keskin batma veya 3/10 üzeri ağrı hissederseniz hareketi durdurun.',
+            ],
+        cautions: `Hedef kas: ${muscleRaw || region}. Omurga hizasını koruyun, nefesinizi tutmayın.`,
+        source: 'Wger HD Video',
+      });
+    }
+  }
+  console.log(`Loaded ${items.length} verified Wger HD MP4/WebM videos.`);
+  return items;
+}
+
 async function main() {
   console.log('Fetching ExerciseDB 1500 animated GIF dataset...');
-  const res = await fetch('https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/src/data/exercises.json');
+  const [res, wgerItems] = await Promise.all([
+    fetch('https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/src/data/exercises.json'),
+    fetchWgerVideoItems(),
+  ]);
   if (!res.ok) throw new Error('ExerciseDB fetch failed: ' + res.status);
   const raw = await res.json();
 
@@ -124,7 +252,8 @@ async function main() {
       englishName: titleCase(slug.replace(/-[a-f0-9]{6}$/, '').replace(/-/g, ' ')),
       domain: meta.domain,
       region: meta.region,
-      difficulty: 'orta',
+      muscle: meta.region,
+      difficulty: 'Orta',
       equipment: meta.equip,
       pregnancySafe: meta.preg,
       videoUrl: `${ymoveBase}${file}`,
@@ -135,10 +264,7 @@ async function main() {
         'Eklemde keskin batma veya 3/10 üzeri ağrı hissederseniz hareketi durdurun.',
       ],
       cautions: 'Kontrollü tempo ve tam eklem hizası ile uygulayın; nefes tutmayın.',
-      defaultSets: '3',
-      defaultReps: '12',
-      defaultHold: '1 sn',
-      source: 'ymove',
+      source: 'YMove HD Video',
     };
   });
 
@@ -162,7 +288,8 @@ async function main() {
         englishName: cleanName,
         domain,
         region,
-        difficulty: eqRaw === 'body weight' || eqRaw === 'band' ? 'baslangic' : 'orta',
+        muscle: target ? titleCase(target) : region,
+        difficulty: eqRaw === 'body weight' || eqRaw === 'band' ? 'Başlangıç' : 'Orta',
         equipment: equipTr,
         pregnancySafe: preg,
         gifUrl: e.gifUrl,
@@ -170,18 +297,20 @@ async function main() {
           ? steps
           : ['Hareketi animasyondaki formda, kontrollü ve nefesle uyumlu uygulayın.'],
         cautions: `Hedef kas: ${target || region}. Ağrısız eklem açıklığında, nefesinizi tutmadan uygulayın.`,
-        defaultSets: '3',
-        defaultReps: '12',
-        defaultHold: '2 sn',
-        source: 'exercisedb',
+        source: 'ExerciseDB Akıcı Animasyon',
       };
     });
 
-  const combined = [...ymoveItems, ...exdbItems];
+  // Put ALL real HD MP4 videos FIRST, followed by smooth animated GIFs (ZERO 2-photo slideshows!)
+  const combined = [...ymoveItems, ...wgerItems, ...exdbItems];
   const outPath = path.join(__dirname, '..', 'public', 'data', 'exercisedb-gifs.json');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(combined), 'utf8');
-  console.log(`Wrote ${combined.length} exercises (${ymoveItems.length} HD MP4 videos + ${exdbItems.length} smooth animated GIFs) -> ${outPath} (${(fs.statSync(outPath).size / 1024).toFixed(0)} KB)`);
+  console.log(
+    `Wrote ${combined.length} exercises (${ymoveItems.length + wgerItems.length} HD MP4 videos + ${exdbItems.length} smooth animated GIFs) -> ${outPath} (${(
+      fs.statSync(outPath).size / 1024
+    ).toFixed(0)} KB)`
+  );
 }
 
 main().catch((err) => {

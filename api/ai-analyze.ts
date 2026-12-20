@@ -75,10 +75,10 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
   }
 
-  // Multimodal Vision & PDF support for uploaded MR / X-ray / DICOM slices & e-Nabiz PDF reports (up to 10 files)
-  const validImages: { mimeType: string; data: string }[] = Array.isArray(images)
+  // Multimodal Vision & PDF support for uploaded MR / X-ray / DICOM contact-sheets & e-Nabiz PDF reports (up to 16 attachments)
+  const validImages: { name: string; label?: string; mimeType: string; data: string }[] = Array.isArray(images)
     ? images
-        .slice(0, 10)
+        .slice(0, 16)
         .filter(
           (img: any) =>
             img &&
@@ -88,18 +88,28 @@ export default async function handler(req: any, res: any) {
             img.data.length > 50 &&
             img.data.length < 3_600_000
         )
-        .map((img: any) => ({ mimeType: img.mimeType, data: img.data }))
+        .map((img: any, idx: number) => ({
+          name: typeof img.name === 'string' && img.name.trim() ? img.name.trim().slice(0, 140) : `dosya_${idx + 1}`,
+          label: typeof img.label === 'string' ? img.label.slice(0, 180) : undefined,
+          mimeType: img.mimeType,
+          data: img.data,
+        }))
     : [];
 
   const parts: any[] = [{ text: prompt }];
-  for (const img of validImages) {
+  validImages.forEach((img, idx) => {
+    const kind = img.mimeType === 'application/pdf' ? 'PDF Belge' : 'Görsel';
+    parts.push({
+      text: `\n--- EKLİ DOSYA #${idx + 1}: "${img.name}" (${kind}${img.label ? ` • ${img.label}` : ''}) ---\nBu dosyayı bağımsız olarak incele; gerçek bir tıbbi görüntü/rapor mu yoksa ilgisiz/sahte bir belge mi olduğunu kesin olarak doğrula ve fileVerifications dizisine ekle.`,
+    });
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
-  }
+  });
 
-  const candidateModels = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+  const candidateModels = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.5-flash'];
+  let lastError = '';
   for (const model of candidateModels) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 18000);
+    const timer = setTimeout(() => controller.abort(), 38000);
     try {
       const upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -111,23 +121,27 @@ export default async function handler(req: any, res: any) {
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.15, maxOutputTokens: 4096 },
           }),
         }
       );
       clearTimeout(timer);
 
-      if (!upstream.ok) continue;
+      if (!upstream.ok) {
+        lastError = `${model}: HTTP ${upstream.status}`;
+        continue;
+      }
       const data = await upstream.json();
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
       return res.status(200).json({ ok: true, model, visionCount: validImages.length, result: parsed });
-    } catch {
+    } catch (err: any) {
       clearTimeout(timer);
+      lastError = `${model}: ${err?.name === 'AbortError' ? 'Zaman aşımı' : err?.message || 'Hata'}`;
       // try next model
     }
   }
 
-  return res.status(502).json({ error: 'Gemini AI servisine ulaşılamadı.' });
+  return res.status(502).json({ error: `Gemini AI servisine ulaşılamadı (${lastError || 'bilinmeyen hata'}).` });
 }

@@ -34,10 +34,19 @@ export interface PackageRecommendation {
   priority: 'birincil' | 'ek_hizmet';
 }
 
+export interface FileVerificationItem {
+  fileName: string;
+  verdict: 'gecerli_tibbi_goruntu' | 'gecerli_tibbi_rapor' | 'gecersiz_sahte_belge' | 'okunamiyor';
+  detectedContent: string;
+  clinicalNote: string;
+}
+
 export interface ClinicalAnalysisResult {
   source: 'gemini' | 'local';
   modelUsed?: string;
+  fallbackReason?: string;
   visionImagesAnalyzed?: number;
+  fileVerifications?: FileVerificationItem[];
   imagingVisionFindings?: string[];
   clinicalScore: ClinicalScoreBreakdown;
   summary: string;
@@ -342,48 +351,71 @@ export async function runGeminiAnalysis(
   const anm = patient.anamnesis;
   const painCats = painCategorySet(anm.painAreas);
   const scoredCatalog = [...catalog]
+    .filter((e) => Boolean(e.videoUrl || e.gifUrl))
     .filter((e) => !anm.pregnancy.isApplicable || e.pregnancySafe)
     .filter((e) => e.domain !== 'fitness' || anm.focusAreas.includes('fitness'))
     .sort((a, b) => {
       const score = (e: ExerciseItem) => {
-        let s = e.domain === 'fizyoterapi' ? 3 : e.domain === 'postur' ? 2 : 1;
-        if (painCats.has('diz') && (e.region === 'Bacak & Diz' || e.region === 'Kalça')) s += 5;
-        if ((painCats.has('bel') || painCats.has('kalca')) && (e.region === 'Bel & Omurga' || e.region === 'Kalça')) s += 5;
-        if ((painCats.has('boyun') || painCats.has('sirt')) && (e.region === 'Boyun' || e.region === 'Sırt & Postür')) s += 5;
-        if (painCats.has('omuz') && (e.region === 'Omuz' || e.region === 'Sırt & Postür')) s += 5;
-        if (anm.pregnancy.isApplicable && e.domain === 'hamilelik') s += 6;
+        let s = e.domain === 'fizyoterapi' ? 4 : e.domain === 'postur' ? 3 : 1;
+        if (e.videoUrl) s += 3; // Prioritize real HD MP4 trainer videos
+        if (painCats.has('diz') && (e.region === 'Bacak & Diz' || e.region === 'Kalça')) s += 6;
+        if ((painCats.has('bel') || painCats.has('kalca')) && (e.region === 'Bel & Omurga' || e.region === 'Kalça' || e.region === 'Core & Stabilizasyon')) s += 6;
+        if ((painCats.has('boyun') || painCats.has('sirt')) && (e.region === 'Boyun' || e.region === 'Sırt & Postür')) s += 6;
+        if (painCats.has('omuz') && (e.region === 'Omuz' || e.region === 'Sırt & Postür')) s += 6;
+        if (anm.pregnancy.isApplicable && e.domain === 'hamilelik') s += 7;
         return s;
       };
       return score(b) - score(a);
     })
-    .slice(0, 75);
+    .slice(0, 95);
 
   const physioCatalogSummary = scoredCatalog
     .map(
       (e) =>
-        `${e.id} | ${e.name} | Bölge:${e.region} | Alan:${e.domain} | Ekipman:${e.equipment} | HamilelikGüvenli:${
-          e.pregnancySafe ? 'Evet' : 'Hayır'
-        }`
+        `${e.id} | ${e.name} | Bölge:${e.region} | Kas:${e.muscle} | Alan:${e.domain} | Ekipman:${e.equipment} | Medya:${
+          e.videoUrl ? 'HD-Video' : 'GIF'
+        } | HamilelikGüvenli:${e.pregnancySafe ? 'Evet' : 'Hayır'}`
     )
     .join('\n');
 
   const prompt = `Sen Fizyoterapist Hilal Kaleli'nin kliniğinde 15+ yıl deneyimli, kanıta dayalı çalışan kıdemli bir Ortopedik, Omurga, Spor & Kadın Sağlığı Uzman Fizyoterapistisin (MSc PT).
-Görevin: Fzt. Hilal Kaleli'nin klinik iş yükünün %85'ini üstlenmek — danışanın tüm anamnezini, ağrı haritasını (bölge + hafif/orta/şiddetli yoğunluğu), MR/röntgen bulgularını, doktor tanısını ve yasaklarını, kırmızı bayrakları, kronik hastalıklarını/ilaçlarını, hamilelik durumunu, mesleğini, oturma süresini ve evdeki ekipmanlarını derinlemesine analiz ederek doğrudan uygulanabilir, kusursuz bir klinik değerlendirme, 5-7 hareketlik fazlandırılmış egzersiz reçetesi ve danışana gönderilmeye hazır profesyonel rapor üretmek.
+Görevin: Danışanın anamnezini ve EKLİ TÜM GÖRSEL / PDF / DICOM DOSYALARINI gerçek gözle, sıfır uydurma (sıfır halüsinasyon) prensibiyle analiz etmek.
 
-KLİNİK ALTIN KURALLAR:
-1. Hamilelik/doğum sonrası varsa SADECE HamilelikGüvenli:Evet egzersizleri seç; 20. haftadan sonra uzun sırtüstü düz yatış ve Valsalva'yı kontrendike listesine yaz.
-2. Doktorun yasakladığı hareketlerle çelişen hiçbir egzersizi reçeteye koyma.
-3. Kırmızı bayrak (gece ağrısı, uyuşma/karıncalanma, güç kaybı, idrar/dışkı kontrol kaybı, denge kaybı, yakın travma) varsa riskAlerts içine en başa hekim yönlendirme uyarısı ekle.
-4. Egzersiz reçetesini danışanın haftalık müsait gün sayısına (${anm.fitness.weeklyDaysAvailable || 3} gün) ve evdeki ekipmanlarına (${anm.fitness.availableEquipment.join(', ') || 'Ekipmansız'}) göre 1-2 ısınma/mobilite ("isinma"), 3-4 ana kuvvet/stabilizasyon ("ana"), 1 soğuma/esneme ("soguma") olacak şekilde 5-7 hareketten oluştur.
-5. Danışana gönderilecek "patientFacingReport" metninde ASLA "yapay zeka", "AI", "sistem", "algoritma", "otomatik" gibi kelimeler geçmesin; tamamen Fzt. Hilal Kaleli'nin kendi kaleminden çıkmış gibi 1. tekil şahısla ("inceledim", "planladım", "öneriyorum") sıcak, güven verici, tıbbi açıdan doyurucu ve "Sağlıklı ve ağrısız günler dilerim,\nFzt. Hilal Kaleli" imzasıyla bitsin.
+ÇOK KRİTİK — DOSYA DOĞRULAMA VE SAHTE/İLGİSİZ BELGE TESPİT PROTOKOLÜ (ASLA İHLAL ETME):
+1. Sana ekte gönderilen her bir dosyayı ("EKLİ DOSYA #1", "#2"...) ÖNCE gerçekte ne olduğuna bakarak doğrula:
+   - Gerçek bir tıbbi görüntü mü (MR kesiti, 4x4 DICOM MR serisi mozaiği, Röntgen, BT, USG, postür fotoğrafı)? -> verdict: "gecerli_tibbi_goruntu"
+   - Gerçek bir tıbbi rapor mu (e-Nabız çıktısı, radyoloji MR/röntgen raporu, doktor epikrizi, fizik tedavi/ortopedi raporu)? -> verdict: "gecerli_tibbi_rapor"
+   - İlgisiz/sahte bir dosya mı (fatura, CV, ders notu, sözleşme, rastgele metin PDF'i, manzara/oda/nesne/selfie/bilgisayar ekranı/alakasız fotoğraf)? -> verdict: "gecersiz_sahte_belge"
+   - Aşırı bulanık veya tamamen okunaksız mı? -> verdict: "okunamiyor"
+2. SAHTE VEYA İLGİSİZ DOSYA YAKALARSAN:
+   - ASLA anamnezdeki şikayetlere bakıp sanki o dosyada MR/röntgen bulgusu görmüşsün gibi UYDURMA!
+   - "detectedContent" alanına dosyanın içinde GERÇEKTE ne gördüğünü/okuduğunu dürüstçe yaz (ör: "Bu PDF bir elektrik faturası / CV / alakasız belge olup tıbbi rapor değildir; üzerinde '...' yazmaktadır" veya "Bu görsel bir oda/masa/ekran görüntüsü fotoğrafıdır, MR veya röntgen değildir").
+   - "riskAlerts" dizisinin EN BAŞINA şu uyarıyı ekle: "GEÇERSİZ DOSYA UYARISI: '[dosya adı]' tıbbi görüntü veya rapor değildir ([gerçekte ne olduğu]). Danışandan doğru MR/röntgen veya e-Nabız raporunu yüklemesi istenmelidir."
+3. GERÇEK MR / DICOM SERİSİ (4x4 NUMARALI KESİT MOZAİĞİ) VEYA GERÇEK PDF RAPORU VARSA:
+   - PDF'teki tıbbi metni gerçekten oku (rapor tarihi, çekilen bölge, radyolog sonuç cümleleri, disk seviyeleri L4-L5/C5-C6, menisküs grade, bağ/tendon bulguları vb.) ve kelimesi kelimesine sadık kalarak özetle.
+   - DICOM kesit mozaiği varsa kesit numaralarına atıf yap (ör: "Kesit #12-#18 arası sagittal kesitlerde..."). Görüntüde gerçekten seçilemeyen detayı uydurma; fizyoterapi ön-değerlendirme sınırı içinde kal.
+4. KLİNİK EGZERSİZ REÇETESİ KURALLARI:
+   - Hamilelik/doğum sonrası varsa SADECE HamilelikGüvenli:Evet egzersizleri seç.
+   - Doktorun yasakladığı hareketlerle çelişen hiçbir egzersizi koyma.
+   - Danışanın haftalık müsait gün sayısına (${anm.fitness.weeklyDaysAvailable || 3} gün), evdeki ekipmanlarına (${anm.fitness.availableEquipment.join(', ') || 'Ekipmansız'}), ağrı haritasına ve GERÇEKTEN DOĞRULANMIŞ MR/rapor bulgularına göre 6-7 hareketlik fazlı program oluştur (1-2 "isinma", 3-4 "ana", 1 "soguma"). Mümkün olduğunca "HD-Video" etiketli hareketleri önceliklendir.
+   - Her hareketin "selectionReason" ve "customNote" alanında GENEL LAF YAZMA; bu danışanın tam şikayetine, ağrı şiddetine (VAS ${anm.vasPainActivity}/10), mesleğine veya MR bulgusuna özel klinik gerekçe yaz.
+5. Danışana gönderilecek "patientFacingReport" metninde ASLA "yapay zeka", "AI", "sistem", "algoritma" kelimeleri geçmesin; tamamen Fzt. Hilal Kaleli'nin kendi kaleminden 1. tekil şahısla yazılmış, "Sağlıklı ve ağrısız günler dilerim,\nFzt. Hilal Kaleli" imzasıyla bitsin. Eğer geçersiz/sahte dosya yüklendiyse raporda danışana nazikçe "Yüklediğiniz bazı dosyalar tıbbi görüntü/rapor olarak okunamadığı için lütfen e-Nabız raporunuzu veya MR görüntülerinizi tekrar paylaşınız" notunu ekle.
 
 YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
 {
-  "summary": "5-6 cümlelik derin klinik değerlendirme ve olası biyomekanik/doku kaynağı yorumu (yalnızca Fzt. Hilal Kaleli görür; MR/tanı, VAS, ağrı karakteri ve kırmızı bayrak korelasyonuyla)",
-  "imagingVisionFindings": ["Eğer ekte MR/Röntgen/DICOM kesit görselleri veya e-Nabız PDF raporları varsa, tüm PDF metinlerini ve görüntüleri dikkatle okuyup incele; bulguları (disk seviyesi, menisküs/bağ derecesi, açılanma vb.) ve fizyoterapi açısından ön-değerlendirmeyi madde madde yaz (kesin tıbbi tanı değil, fizyoterapi klinik destek notu olarak). Ek dosya yoksa boş dizi [] döndür."],
+  "summary": "5-6 cümlelik derin klinik değerlendirme (yalnızca Fzt. Hilal Kaleli görür; anamnez + doğrulanan MR/rapor bulguları korelasyonuyla)",
+  "fileVerifications": [
+    {
+      "fileName": "ekli dosyanın tam adı",
+      "verdict": "gecerli_tibbi_goruntu | gecerli_tibbi_rapor | gecersiz_sahte_belge | okunamiyor",
+      "detectedContent": "Bu dosyanın içinde GERÇEKTE ne gördüğünün / okuduğunun somut açıklaması",
+      "clinicalNote": "Geçerli tıbbi belge ise fizyoterapi klinik bulgusu; geçersiz ise 'Tıbbi belge olmadığı için klinik analize dahil edilmedi.'"
+    }
+  ],
+  "imagingVisionFindings": ["Yalnızca GEÇERLİ tıbbi görüntü/PDF raporlarından gerçekten okunan bulgular. Hiç geçerli tıbbi dosya yoksa veya sahte dosya yüklendiyse bunu netçe belirten 1 uyarı cümlesi yaz; asla bulgu uydurma."],
   "biomechanicalInsight": "3-4 cümlelik postür, mesleki yüklenme, oturma süresi, BKİ ve kinetik zincir ilişkisi analizi",
-  "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı, anlaşılır ve güven veren Türkçe değerlendirme raporu.",
-  "riskAlerts": ["kırmızı bayraklar, MR güncelliği, doktor kısıtları, ilaç/kronik hastalık dikkat noktaları"],
+  "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı Türkçe değerlendirme raporu.",
+  "riskAlerts": ["geçersiz dosya uyarıları, kırmızı bayraklar, MR güncelliği, doktor kısıtları"],
   "contraindicatedMovements": ["bu danışanın kesinlikle kaçınması gereken 3-5 spesifik hareket veya günlük yaşam alışkanlığı"],
   "phasedPlan": {
     "phase1": "Hafta 1-2: Somut hedef, yükleme stratejisi (RPE/VAS sınırı) ve günlük yaşam ergonomisi",
@@ -393,10 +425,10 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
   "recommendedPrinciples": ["4-5 somut, bu vakaya özel fizyoterapi ve ergonomi prensibi"],
   "packageRecommendations": [
     {
-      "packageTitle": "Önerilen paket adı (örn: 3 Aylık Kapsamlı Omurga Paketi veya Evde Manuel Terapi 5'li Paket)",
+      "packageTitle": "Önerilen paket adı",
       "category": "online | evde_terapi",
       "suggestedDuration": "örn: 12 Hafta veya 5 Seans",
-      "reason": "Danışanın öyküsüne göre neden bu paketin/ek hizmetin önerildiğini açıklayan 1-2 cümle. KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi (manuel terapi, TENS, masaj) önerme, sadece 1 adet online paket öner! Danışan KADIN ise MUTLAKA 2 öneri döndür: 1 adet birincil online paket VE 1 adet evde_terapi (Manuel Terapi / TENS Elektroterapi / Perküsif Masaj) paketi!",
+      "reason": "KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi önerme, sadece 1 online paket öner! Danışan KADIN ise MUTLAKA 1 online + 1 evde_terapi paketi öner!",
       "priority": "birincil | ek_hizmet"
     }
   ],
@@ -413,7 +445,7 @@ YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
       "frequency": "Haftada 4 gün",
       "daysOfWeek": ["Pzt", "Çar", "Cum", "Paz"],
       "customNote": "Bu danışana özel Türkçe yapılış, nefes, ağrı sınırı ve form ipucu",
-      "selectionReason": "Fizyoterapiste bu hareketin neden bu vakada seçildiğini açıklayan 1 cümlelik klinik gerekçe"
+      "selectionReason": "Fizyoterapiste bu hareketin neden bu vakada seçildiğini açıklayan somut klinik gerekçe"
     }
   ]
 }
@@ -496,8 +528,11 @@ ${physioCatalogSummary}`;
 
     return {
       source: 'gemini',
-      modelUsed: modelUsed || 'gemini-3.5-flash-lite',
+      modelUsed: modelUsed || 'gemini-flash-latest',
       visionImagesAnalyzed: visionCount,
+      fileVerifications: Array.isArray(parsed.fileVerifications)
+        ? parsed.fileVerifications.filter((v: any) => v && typeof v.fileName === 'string')
+        : [],
       imagingVisionFindings: Array.isArray(parsed.imagingVisionFindings)
         ? parsed.imagingVisionFindings.filter((s: any) => typeof s === 'string' && s.trim())
         : [],
@@ -519,16 +554,18 @@ ${physioCatalogSummary}`;
     };
   };
 
-  // Extract up to 10 uploaded MR / X-ray / DICOM images & PDF reports (staying under Vercel 4MB JSON budget)
-  const visionImages: { name: string; mimeType: string; data: string }[] = [];
+  // Extract up to 16 uploaded MR / X-ray / DICOM contact-sheets & PDF reports (staying under Vercel 4MB JSON budget)
+  const visionImages: { name: string; label?: string; mimeType: string; data: string }[] = [];
   let totalBytes = 0;
-  for (const img of (anm.imaging.images || []).slice(0, 10)) {
+  for (const img of (anm.imaging.images || []).slice(0, 16)) {
     const m = /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,(.+)$/.exec(img.dataUrl || '');
     if (!m) continue;
-    if (totalBytes + m[2].length > 3_400_000) continue; // keep payload safely below 4.5MB Vercel limit
+    if (totalBytes + m[2].length > 3_500_000) continue; // keep payload safely below 4.5MB Vercel limit
     totalBytes += m[2].length;
-    visionImages.push({ name: img.name, mimeType: m[1], data: m[2] });
+    visionImages.push({ name: img.name, label: img.note || img.type, mimeType: m[1], data: m[2] });
   }
+
+  let fallbackReason = '';
 
   // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
   try {
@@ -546,15 +583,42 @@ ${physioCatalogSummary}`;
       if (proxyData?.ok && proxyData?.result) {
         return mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0);
       }
+      fallbackReason = proxyData?.error || 'Sunucu boş yanıt döndürdü.';
+    } else {
+      let errMsg = `HTTP ${proxyRes.status}`;
+      try {
+        const errJson = await proxyRes.json();
+        if (errJson?.error) errMsg = errJson.error;
+      } catch {
+        // non-JSON (e.g. local Vite 404)
+      }
+      fallbackReason =
+        proxyRes.status === 404
+          ? 'Yerel geliştirme sunucusunda /api/ai-analyze aktif değil (canlı Vercel sitesinde çalışır).'
+          : proxyRes.status === 401
+            ? 'Fzt. Hilal oturum doğrulaması yenilenmeli — çıkış yapıp tekrar giriş yapın.'
+            : proxyRes.status === 413
+              ? 'Yüklenen dosyaların toplam boyutu sunucu limitini (4.5 MB) aştı.'
+              : errMsg;
     }
-  } catch {
-    // Fallback to local key only in offline/local dev
+  } catch (err: any) {
+    fallbackReason = err?.message || 'Sunucu bağlantı hatası.';
   }
 
   // 2. Fallback (Local Dev only if user manually provided a key in local settings)
-  if (!apiKey.trim()) return baseline;
+  if (!apiKey.trim()) {
+    return { ...baseline, fallbackReason };
+  }
 
-  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
+  const localParts: any[] = [{ text: prompt }];
+  visionImages.forEach((img, idx) => {
+    localParts.push({
+      text: `\n--- EKLİ DOSYA #${idx + 1}: "${img.name}" (${img.mimeType === 'application/pdf' ? 'PDF Belge' : 'Görsel'}) ---`,
+    });
+    localParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+  });
+
+  const candidateModels = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.5-flash'];
   for (const model of candidateModels) {
     try {
       const res = await fetch(
@@ -565,8 +629,8 @@ ${physioCatalogSummary}`;
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
+            contents: [{ parts: localParts }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.15, maxOutputTokens: 4096 },
           }),
         }
       );
@@ -575,10 +639,10 @@ ${physioCatalogSummary}`;
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
-      return mapParsedResult(parsed);
+      return mapParsedResult(parsed, model, visionImages.length);
     } catch {
       // try next model
     }
   }
-  return baseline;
+  return { ...baseline, fallbackReason: fallbackReason || 'Gemini AI yanıt vermedi.' };
 }

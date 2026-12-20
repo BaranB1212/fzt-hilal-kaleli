@@ -1,8 +1,5 @@
 import { ExerciseItem } from '../types/clinic';
 
-const FE = (path: string) =>
-  `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${path}`;
-
 export const PHYSIO_EXERCISES: ExerciseItem[] = [
   // ================= BEL & OMURGA =================
   {
@@ -14,7 +11,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Omurga & Core',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Cat_Stretch/0.jpg'), FE('Cat_Stretch/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/JbC2iaV.gif',
     instructions: [
       'Dört ayak (eller omuz altında, dizler kalça altında) pozisyonuna gelin.',
       'Nefes verirken sırtınızı tavana doğru yumuşakça kamburlaştırın, başınızı serbest bırakın.',
@@ -24,7 +21,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Akut bel fıtığı atağında aşırı bel çukurlaştırma veya ağrı yaratan uç noktalardan kaçının.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'boyun_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_mckenzie',
@@ -35,7 +32,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Lomber Omurga & Multifidus',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Superman/0.jpg'), FE('Superman/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/DIVyqrU.gif',
     instructions: [
       'Yüzüstü uzanın, kalça ve bel kaslarınızı başlangıçta tamamen gevşetin.',
       'Nefes verirken göğsünüzü yerden nazikçe ve ağrısız aralıkta yukarı kaldırın.',
@@ -44,7 +41,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Bacağa yayılan ağrı veya uyuşma artarsa hareketi derhal sonlandırın. Hamilelikte uygulanmaz.',
     pregnancySafe: false,
     safeFor: ['bel_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_pelvic_tilt',
@@ -55,7 +52,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Derin Karın (Transversus Abdominis) & Pelvis',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Pelvic_Tilt_Into_Bridge/0.jpg'), FE('Pelvic_Tilt_Into_Bridge/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/D9qe7CM.gif',
     instructions: [
       'Dizler bükülü, ayaklar yere basılı şekilde sırtüstü pozisyon alın.',
       'Nefes verirken alt karnınızı nazikçe içeri çekerek bel boşluğunu yere doğru yaklaştırın.',
@@ -64,7 +61,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Nefesinizi tutmayın; 20. haftadan sonra hamilelerde ayakta/duvarda Pelvik Tilt uygulayın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_standing_pelvic_tilt',
@@ -75,7 +72,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Pelvis & Derin Core',
     equipment: 'Duvar / Ekipmansız',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Standing_Pelvic_Tilt/0.jpg'), FE('Standing_Pelvic_Tilt/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/cuKYxhu.gif',
     instructions: [
       'Sırtınızı duvara yaslayarak veya ayakta dizler hafif yumuşak durun.',
       'Nefes verirken kuyruk sokumunuzu nazikçe öne doğru çevirip bel boşluğunu düzleştirin.',
@@ -84,7 +81,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Tüm gebelik trimesterlerinde ve bel fıtığında güvenle uygulanabilir.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'postur', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_dead_bug',
@@ -95,7 +92,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Transversus Abdominis & Core',
     equipment: 'Mat',
     difficulty: 'Orta',
-    photoFrames: [FE('Bent-Knee_Hip_Raise/0.jpg'), FE('Bent-Knee_Hip_Raise/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/iny3m5y.gif',
     instructions: [
       'Sırtüstü uzanın, dizlerinizi bükülü tutarak belinizi mata kontrollü yaklaştırın.',
       'Nefes verirken alt karnınızı toplayarak dizlerinizi kontrollü şekilde göğse doğru yaklaştırın.',
@@ -104,7 +101,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Belde kavislenme veya keskin ağrı olursa hareket açısını küçültün. Hamilelikte uygulanmaz.',
     pregnancySafe: false,
     safeFor: ['bel_fitigi', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_childs_pose',
@@ -115,7 +112,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Lomber Ekstansörler & Latissimus',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Childs_Pose/0.jpg'), FE('Childs_Pose/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/QFmz6ch.gif',
     instructions: [
       'Dizlerinizin üzerine çökün (hamilelikte dizleri yanlara geniş açın).',
       'Kalçanızı topuklarınıza doğru yaklaştırırken kollarınızı öne uzatıp alnınızı mata yaklaştırın.',
@@ -124,7 +121,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'İleri diz menisküs ağrısında diz altına yastık yerleştirerek açıyı azaltın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_nerve_glide',
@@ -135,7 +132,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Siyatik Sinir & Hamstring Mobilizasyonu',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('90_90_Hamstring/0.jpg'), FE('90_90_Hamstring/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/sU5BrfP.gif',
     instructions: [
       'Sırtüstü uzanın, çalışan bacağınızın uyluk arkasından ellerinizle 90° açıda destekleyin.',
       'Dizinizi tavana doğru nazikçe düzleştirip hafif gerginlik noktasında 2 saniye tutun ve bükün.',
@@ -144,7 +141,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Şiddetli elektriklenme veya uyuşma artışı olursa diz açısını azaltın.',
     pregnancySafe: false,
     safeFor: ['bel_fitigi', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
   // ================= DİZ & MENİSKÜS & KALÇA =================
@@ -157,7 +154,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Kuadriseps (VMO) & Kalça Fleksörleri',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Flat_Bench_Lying_Leg_Raise/0.jpg'), FE('Flat_Bench_Lying_Leg_Raise/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/bbLR7fB.gif',
     instructions: [
       'Sırtüstü uzanın; çalışan bacağın dizini tam düz kilitleyin ve ayak parmaklarını kendinize çekin.',
       'Diz bükülmeden bacağı 45° yüksekliğe kadar kontrollü kaldırın.',
@@ -166,7 +163,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Menisküs ve diz ameliyatı sonrası temel kuadriseps egzersizidir; beliniz yerden kalkmamalıdır.',
     pregnancySafe: false,
     safeFor: ['diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_band_hip_abduction',
@@ -177,7 +174,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Gluteus Medius & Kalça Stabilizatörleri',
     equipment: 'Direnç Bandı',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Band_Hip_Adductions/0.jpg'), FE('Band_Hip_Adductions/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/0xDpB4L.gif',
     instructions: [
       'Dik durun, gerekirse duvar veya sandalyeden hafif destek alın.',
       'Direnç bandı ayak bileğinizdeyken diz kapağını zorlamadan bacağı kontrollü hareket ettirin.',
@@ -186,7 +183,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Menisküs ve hamilelik döneminde diz eklemine aşırı yük bindirmeden kalça kuvvetlendirmek için idealdir.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_clamshell',
@@ -197,7 +194,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Gluteus Medius & Piriformis',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Ankle_On_The_Knee/0.jpg'), FE('Ankle_On_The_Knee/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/WL4EmxJ.gif',
     instructions: [
       'Sırtüstü uzanın, dizler bükülü olsun; bir ayak bileğinizi diğer dizinizin üzerine yerleştirin.',
       'Üstteki dizinizi nazikçe dışa doğru açarak kalça dış kısmında rahatlatıcı gerilme hissedin.',
@@ -206,7 +203,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Diz içinde batma olursa ayak bileğini hafifçe serbest bırakın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_glute_bridge',
@@ -217,7 +214,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Gluteus Maksimus & Hamstring',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Butt_Lift_Bridge/0.jpg'), FE('Butt_Lift_Bridge/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/rmEukuS.gif',
     instructions: [
       'Sırtüstü uzanın, dizler bükülü ve ayaklar kalça genişliğinde açık olsun.',
       'Nefes verirken kalça kaslarınızı sıkarak leğen kemiğinizi omuz-diz düz bir çizgi olana dek kaldırın.',
@@ -226,7 +223,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Belinizi aşırı yukarı itip çukurlaştırmayın; güç belden değil kalça ve topuklardan gelmelidir.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_quad_stretch',
@@ -237,10 +234,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Kuadriseps & İliopsoas',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [
-      FE('Intermediate_Hip_Flexor_and_Quad_Stretch/0.jpg'),
-      FE('Intermediate_Hip_Flexor_and_Quad_Stretch/1.jpg'),
-    ],
+    gifUrl: 'https://static.exercisedb.dev/media/tFGKm99.gif',
     instructions: [
       'Ön diz 90° bükülü, arka diz matın (veya yumuşak yastığın) üzerinde pozisyon alın.',
       'Kalçanızı nazikçe öne doğru kaydırarak arka bacağın ön kısmında rahat bir esneme hissedin.',
@@ -249,7 +243,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Diz kapağı hassasiyeti varsa arka dizin altına katlanmış havlu koyun.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_piriformis_stretch',
@@ -260,7 +254,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Piriformis & Gluteus',
     equipment: 'Foam Roller',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Piriformis-SMR/0.jpg'), FE('Piriformis-SMR/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/QY39eBr.gif',
     instructions: [
       'Foam roller üzerine oturun, bir ayak bileğinizi diğer dizinizin üzerine koyun.',
       'Ağırlığınızı hafifçe o kalça tarafına verip yavaş ve kontrollü ileri-geri masaj uygulayın.',
@@ -269,7 +263,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Doğrudan kemik çıkıntısı veya şiddetli siyatik sinir hattı üzerine sert baskı yapmayın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_calf_raise',
@@ -280,7 +274,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Gastroknemius & Soleus (Baldır)',
     equipment: 'Direnç Bandı / Ekipmansız',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Calf_Raises_-_With_Bands/0.jpg'), FE('Calf_Raises_-_With_Bands/1.jpg')],
+    videoUrl: 'https://wger.de/media/exercise-video/622/53776e4d-a2f3-4042-b3c1-b0f2be2d99af.mp4',
     instructions: [
       'Dik durun, gerekirse duvar veya sandalyeden hafif destek alın.',
       'Ayak parmak uçlarınıza doğru yavaşça yükselin, tepede 2 saniye bekleyin.',
@@ -289,7 +283,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Hamilelikte bacak ödemi ve kramp azaltmaya yardımcı olur; ani bırakmadan yavaş inin.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_wall_calf_stretch',
@@ -300,10 +294,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Baldır & Aşil Tendonu',
     equipment: 'Duvar',
     difficulty: 'Başlangıç',
-    photoFrames: [
-      FE('Calf_Stretch_Hands_Against_Wall/0.jpg'),
-      FE('Calf_Stretch_Hands_Against_Wall/1.jpg'),
-    ],
+    gifUrl: 'https://static.exercisedb.dev/media/m0tCHqc.gif',
     instructions: [
       'Ellerinizi omuz hizasında duvara yaslayın; bir ayağınızı geriye alın.',
       'Arka topuğunuzu yerden kaldırmadan ön dizinizi duvara doğru yaklaştırın.',
@@ -312,7 +303,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Belinizi aşırı çukurlaştırmayın; arka topuk yerden kesinlikle kalkmamalıdır.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
   // ================= OMUZ & ROTATOR MANŞET =================
@@ -325,7 +316,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'İnfraspinatus & Teres Minor (Rotator Manşet)',
     equipment: 'Direnç Bandı',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('External_Rotation_with_Band/0.jpg'), FE('External_Rotation_with_Band/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/FWdVhcW.gif',
     instructions: [
       'Dik durun, dirseğinizi 90° büküp gövdenize yakın sabitleyin (araya küçük havlu koyabilirsiniz).',
       'Direnç bandını tutarak önkolunuzu gövdeden dışa doğru yavaşça açın.',
@@ -334,7 +325,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Omuzu yukarı kaldırmayın, ağrısız eklem açıklığında çalışın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'omuz', 'postur', 'boyun_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_rotator_er_cable',
@@ -345,7 +336,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Rotator Manşet',
     equipment: 'Kablo / Direnç Bandı',
     difficulty: 'Orta',
-    photoFrames: [FE('External_Rotation_with_Cable/0.jpg'), FE('External_Rotation_with_Cable/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/FWdVhcW.gif',
     instructions: [
       'Gövde dik, kürek kemikleri hafif geride durun.',
       'Dirsek 90° sabitken kolu dışa doğru kontrollü döndürün.',
@@ -354,7 +345,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Omuz önünde sıkışma ağrısı olursa açıyı küçültün ve direnci azaltın.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'omuz', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
   // ================= BOYUN & POSTÜR =================
@@ -367,10 +358,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Derin Boyun Fleksörleri & Servikal Stabilizatörler',
     equipment: 'Ekipmansız',
     difficulty: 'Başlangıç',
-    photoFrames: [
-      FE('Isometric_Neck_Exercise_-_Front_And_Back/0.jpg'),
-      FE('Isometric_Neck_Exercise_-_Front_And_Back/1.jpg'),
-    ],
+    gifUrl: 'https://static.exercisedb.dev/media/oQRJYkC.gif',
     instructions: [
       'Dik oturun, bakışlarınız tam karşıda ve omuzlarınız gevşek olsun.',
       'Elinizi alnınıza (veya başınızın arkasına) yerleştirip başınızı hareket ettirmeden %30 güçle elinize doğru itin.',
@@ -379,7 +367,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Boyun fıtığı ve düzleşmede güvenlidir; kola yayılan uyuşma veya baş dönmesi olursa durun.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'boyun_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_neck_side_stretch',
@@ -390,10 +378,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Üst Trapez, Sternokleidomastoid & Levator Skapula',
     equipment: 'Sandalye / Ekipmansız',
     difficulty: 'Başlangıç',
-    photoFrames: [
-      FE('Isometric_Neck_Exercise_-_Sides/0.jpg'),
-      FE('Isometric_Neck_Exercise_-_Sides/1.jpg'),
-    ],
+    gifUrl: 'https://static.exercisedb.dev/media/x2chWLO.gif',
     instructions: [
       'Dik oturun, omuzlarınızı aşağıda ve rahat tutun.',
       'Elinizi şakağınızın yanına koyup başınızı hareket ettirmeden hafifçe (%30) elinize doğru bastırın.',
@@ -402,7 +387,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Başınızı sertçe itmeyin; baş dönmesi veya kolda elektriklenme olursa durun.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'boyun_fitigi', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_scapular_retraction',
@@ -413,7 +398,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Romboidler & Orta Trapez',
     equipment: 'Direnç Bandı',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Band_Pull_Apart/0.jpg'), FE('Band_Pull_Apart/1.jpg')],
+    videoUrl: 'https://raw.githubusercontent.com/ymove-app/exercise-api/main/free-videos/cable-rope-face-pull.mp4',
     instructions: [
       'Dik durun, direnç bandını omuz hizasında önünüzde tutun.',
       'Omuzlarınızı aşağıda tutarak kürek kemiklerinizi birbirine yaklaştırıp bandı iki yana açın.',
@@ -422,7 +407,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Boynunuzu öne uzatmayın ve omuzları kulaklara doğru çekmeyin.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'boyun_fitigi', 'omuz', 'postur'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_spine_twist',
@@ -433,7 +418,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Torasik Omurga & Oblikler',
     equipment: 'Mat',
     difficulty: 'Başlangıç',
-    photoFrames: [FE('Dancers_Stretch/0.jpg'), FE('Dancers_Stretch/1.jpg')],
+    gifUrl: 'https://static.exercisedb.dev/media/2jl9K55.gif',
     instructions: [
       'Matta dik oturun ve omurganızı tavana doğru uzatın.',
       'Nefes verirken üst gövdenizi kontrollü ve ağrısız şekilde yana doğru çevirin.',
@@ -442,7 +427,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Akut bel fıtığında derin ve zorlayıcı rotasyon yapmayın.',
     pregnancySafe: false,
     safeFor: ['postur', 'boyun_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
     id: 'physio_chest_ball_stretch',
@@ -453,10 +438,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     muscle: 'Pektoral & Torasik Açılım',
     equipment: 'Pilates Topu',
     difficulty: 'Başlangıç',
-    photoFrames: [
-      FE('Chest_Stretch_on_Stability_Ball/0.jpg'),
-      FE('Chest_Stretch_on_Stability_Ball/1.jpg'),
-    ],
+    gifUrl: 'https://static.exercisedb.dev/media/ykA5tU7.gif',
     instructions: [
       'Pilates topunun yanında dizleriniz yumuşak pozisyon alın ve kolunuzu topun üzerine yerleştirin.',
       'Göğsünüzü nazikçe yere doğru yaklaştırarak göğüs ön kaslarında rahatlatıcı bir açılma hissedin.',
@@ -465,6 +447,6 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     cautions: 'Omuz önünde keskin batma olursa açıyı küçültün.',
     pregnancySafe: true,
     safeFor: ['hamilelik', 'omuz', 'postur', 'boyun_fitigi'],
-    source: 'Fzt. Hilal Kaleli Klinik • Gerçek İnsan Görseli',
+    source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 ];

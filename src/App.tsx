@@ -63,7 +63,6 @@ const ClinicianApp: React.FC = () => {
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [settings, setSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
   const [exerciseDbAnimated, setExerciseDbAnimated] = useState<ExerciseItem[]>([]);
-  const [freePhotoExercises, setFreePhotoExercises] = useState<ExerciseItem[]>([]);
   const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [openNewPatientModal, setOpenNewPatientModal] = useState(false);
@@ -129,16 +128,11 @@ const ClinicianApp: React.FC = () => {
 
   useEffect(() => {
     refreshAll();
-    // Load 1,525 smooth animated ExerciseDB GIFs + 25 real HD trainer MP4 videos (ymove)
+    // Load 118 real-human HD MP4 videos (Wger + YMove) + 1,500 smooth animated ExerciseDB GIFs (0 two-photo slideshows!)
     fetch('/data/exercisedb-gifs.json')
       .then((r) => (r.ok ? r.json() : []))
       .then((data: ExerciseItem[]) => setExerciseDbAnimated(data))
       .catch(() => setExerciseDbAnimated([]));
-    // Load 873 100% real-human photo-sequence exercises (free-exercise-db)
-    fetch('/data/free-exercises.json')
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: ExerciseItem[]) => setFreePhotoExercises(data))
-      .catch(() => setFreePhotoExercises([]));
   }, []);
 
   // Auto-sync live patient activity every 30 seconds while Admin panel is open
@@ -150,10 +144,14 @@ const ClinicianApp: React.FC = () => {
     return () => window.clearInterval(poll);
   }, [isAdminAuth]);
 
-  const allExercises = useMemo(
-    () => [...customExercises, ...PHYSIO_EXERCISES, ...exerciseDbAnimated, ...freePhotoExercises],
-    [customExercises, exerciseDbAnimated, freePhotoExercises]
-  );
+  const allExercises = useMemo(() => {
+    const merged = [...customExercises, ...PHYSIO_EXERCISES, ...exerciseDbAnimated];
+    // Keep custom & real HD MP4 videos prioritized at the top, followed by smooth animated GIFs
+    return merged.sort((a, b) => {
+      const score = (e: ExerciseItem) => (e.isCustom ? 4 : e.videoUrl ? 3 : e.id.startsWith('physio_') ? 2 : 1);
+      return score(b) - score(a);
+    });
+  }, [customExercises, exerciseDbAnimated]);
 
   const selectedPatient = useMemo(
     () => patients.find((p) => p.id === selectedPatientId) || null,

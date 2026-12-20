@@ -7,11 +7,20 @@
 
 export interface ParsedDicomResult {
   dataUrl?: string;
+  canvas?: HTMLCanvasElement;
   modality?: string;
   studyDate?: string;
   bodyPart?: string;
   description?: string;
+  instanceNumber?: number;
   summary: string;
+}
+
+export interface DicomSeriesSheet {
+  name: string;
+  dataUrl: string;
+  note: string;
+  sliceCount: number;
 }
 
 function readAscii(view: DataView, offset: number, len: number): string {
@@ -39,6 +48,7 @@ export async function parseDicomFile(file: File): Promise<ParsedDicomResult> {
   let studyDate = '';
   let bodyPart = '';
   let description = '';
+  let instanceNumber: number | undefined;
   let rows = 0;
   let cols = 0;
   let bitsAllocated = 16;
@@ -111,6 +121,10 @@ export async function parseDicomFile(file: File): Promise<ParsedDicomResult> {
     else if (group === 0x0008 && elem === 0x1030) description = readAscii(view, pos, len);
     else if (group === 0x0008 && elem === 0x103e && !description) description = readAscii(view, pos, len);
     else if (group === 0x0018 && elem === 0x0015) bodyPart = readAscii(view, pos, len);
+    else if (group === 0x0020 && elem === 0x0013) {
+      const n = Number(readAscii(view, pos, len));
+      if (!Number.isNaN(n)) instanceNumber = n;
+    }
     else if (group === 0x0028 && elem === 0x0002 && len >= 2) samplesPerPixel = view.getUint16(pos, true);
     else if (group === 0x0028 && elem === 0x0010 && len >= 2) rows = view.getUint16(pos, true);
     else if (group === 0x0028 && elem === 0x0011 && len >= 2) cols = view.getUint16(pos, true);
@@ -126,6 +140,7 @@ export async function parseDicomFile(file: File): Promise<ParsedDicomResult> {
   }
 
   let dataUrl: string | undefined;
+  let renderedCanvas: HTMLCanvasElement | undefined;
 
   // Render uncompressed grayscale slice onto canvas (auto min-max windowing)
   if (
@@ -170,6 +185,7 @@ export async function parseDicomFile(file: File): Promise<ParsedDicomResult> {
             imgData.data[idx + 3] = 255;
           }
           ctx.putImageData(imgData, 0, 0);
+          renderedCanvas = canvas;
           // Scale down to max 720px for fast Supabase & Gemini Vision upload
           const maxDim = 720;
           const scale = Math.min(1, maxDim / Math.max(cols, rows));
@@ -198,10 +214,121 @@ export async function parseDicomFile(file: File): Promise<ParsedDicomResult> {
 
   return {
     dataUrl,
+    canvas: renderedCanvas,
     modality,
     studyDate: fmtDate,
     bodyPart,
     description,
+    instanceNumber,
     summary: parts.join(' • '),
   };
+}
+
+/**
+ * Processes an entire MR / CT DICOM series (50–200+ slices) WITHOUT dropping slices to a 10-file limit.
+ * Packs every 16 slices into a crisp 4x4 numbered anatomical contact-sheet JPEG (1280x1280)
+ * so Gemini Vision & Fzt. Hilal can inspect ALL slices with exact slice numbers (#1..#N).
+ */
+export async function buildDicomSeriesSheets(files: File[]): Promise<{
+  sheets: DicomSeriesSheet[];
+  totalSlices: number;
+  unreadableCount: number;
+}> {
+  const capped = files.slice(0, 200);
+  const parsedList: { file: File; parsed: ParsedDicomResult }[] = [];
+  for (const file of capped) {
+    try {
+      const parsed = await parseDicomFile(file);
+      parsedList.push({ file, parsed });
+    } catch {
+      // ignore corrupted entry
+    }
+  }
+
+  // Sort anatomically by InstanceNumber, falling back to natural filename order
+  parsedList.sort((a, b) => {
+    const na = a.parsed.instanceNumber;
+    const nb = b.parsed.instanceNumber;
+    if (typeof na === 'number' && typeof nb === 'number' && na !== nb) return na - nb;
+    return a.file.name.localeCompare(b.file.name, undefined, { numeric: true });
+  });
+
+  const rendered = parsedList.filter((p) => Boolean(p.parsed.canvas));
+  const unreadableCount = parsedList.length - rendered.length;
+
+  // Small batch (<= 6 slices): return individual full-res slices
+  if (rendered.length <= 6) {
+    const sheets: DicomSeriesSheet[] = rendered.map((item, idx) => ({
+      name: item.file.name,
+      dataUrl: item.parsed.dataUrl || '',
+      note: `${item.parsed.summary} (Kesit #${idx + 1}/${rendered.length})`,
+      sliceCount: 1,
+    }));
+    if (sheets.length === 0 && parsedList.length > 0) {
+      sheets.push({
+        name: `${parsedList[0].file.name} (+${parsedList.length - 1} kesit)`,
+        dataUrl: '',
+        note: `${parsedList[0].parsed.summary} • ${parsedList.length} sıkıştırılmış DICOM kesiti (görüntülemek için e-Nabız PDF raporu veya ekran görüntüsü ekleyin)`,
+        sliceCount: parsedList.length,
+      });
+    }
+    return { sheets, totalSlices: parsedList.length, unreadableCount };
+  }
+
+  // Large MR series (7–200 slices): build 4x4 (16 slices per sheet) numbered contact sheets
+  const PER_SHEET = 16;
+  const GRID = 4;
+  const CELL = 320; // 4 * 320 = 1280x1280 crisp medical sheet
+  const sheets: DicomSeriesSheet[] = [];
+  const metaSummary = rendered[0].parsed.summary || 'DICOM MR Serisi';
+
+  for (let start = 0; start < rendered.length; start += PER_SHEET) {
+    const chunk = rendered.slice(start, start + PER_SHEET);
+    const sheetCanvas = document.createElement('canvas');
+    sheetCanvas.width = GRID * CELL;
+    sheetCanvas.height = GRID * CELL;
+    const ctx = sheetCanvas.getContext('2d');
+    if (!ctx) continue;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+    chunk.forEach((item, localIdx) => {
+      const col = localIdx % GRID;
+      const row = Math.floor(localIdx / GRID);
+      const x = col * CELL;
+      const y = row * CELL;
+      const src = item.parsed.canvas!;
+      // Fit slice with aspect ratio preserved inside CELL x CELL
+      const scale = Math.min((CELL - 4) / src.width, (CELL - 4) / src.height);
+      const dw = Math.round(src.width * scale);
+      const dh = Math.round(src.height * scale);
+      const dx = x + Math.round((CELL - dw) / 2);
+      const dy = y + Math.round((CELL - dh) / 2);
+      ctx.drawImage(src, dx, dy, dw, dh);
+
+      // Grid divider & crisp slice number label
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+
+      const sliceNum = start + localIdx + 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillRect(x + 4, y + 4, 62, 22);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`#${sliceNum}`, x + 10, y + 19);
+    });
+
+    const endNum = start + chunk.length;
+    const sheetIdx = Math.floor(start / PER_SHEET) + 1;
+    sheets.push({
+      name: `MR_DICOM_Seri_Sayfa${sheetIdx}_Kesit_${start + 1}-${endNum}.jpg`,
+      dataUrl: sheetCanvas.toDataURL('image/jpeg', 0.78),
+      note: `${metaSummary} • 4×4 Mozaik Kesit #${start + 1}–#${endNum} (Toplam ${rendered.length} kesit)`,
+      sliceCount: chunk.length,
+    });
+  }
+
+  return { sheets, totalSlices: parsedList.length, unreadableCount };
 }

@@ -65,6 +65,7 @@ import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection } from '../components/PatientPackagesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
+import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import {
   CLINICAL_TEMPLATES,
   ClinicalTemplate,
@@ -672,16 +673,112 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const handleUploadMedicalImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files?.length || !patient.anamnesis) return;
+    const selectedList = Array.from(files);
+    const dicomFiles = selectedList.filter((f) => {
+      const l = f.name.toLowerCase();
+      return l.endsWith('.dcm') || l.endsWith('.dicom');
+    });
+    const normalFiles = selectedList.filter((f) => !dicomFiles.includes(f));
     const added: UploadedImage[] = [];
-    for (const f of Array.from(files)) {
-      const dataUrl = await compressImageFile(f);
-      added.push({
-        id: generateId('img'),
-        name: f.name,
-        type: 'mr',
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-      });
+
+    if (dicomFiles.length > 0) {
+      const res = await buildDicomSeriesSheets(dicomFiles);
+      for (const sheet of res.sheets) {
+        added.push({
+          id: generateId('dcm'),
+          name: sheet.name,
+          type: 'dicom',
+          mimeType: sheet.dataUrl ? 'image/jpeg' : 'application/dicom',
+          dataUrl: sheet.dataUrl,
+          uploadedAt: new Date().toISOString(),
+          note: sheet.note,
+        });
+      }
+    }
+
+    for (const f of normalFiles) {
+      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        if (f.size > 2.6 * 1024 * 1024) {
+          alert(`"${f.name}" dosyası 2.5 MB sınırını aşıyor.`);
+          continue;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('PDF okunamadı'));
+          reader.readAsDataURL(f);
+        });
+        added.push({
+          id: generateId('pdf'),
+          name: f.name,
+          type: 'rapor_pdf',
+          mimeType: 'application/pdf',
+          dataUrl,
+          uploadedAt: new Date().toISOString(),
+          note: `PDF Rapor (${Math.max(1, Math.round(f.size / 1024))} KB)`,
+        });
+      } else {
+        const dataUrl = await compressImageFile(f);
+        added.push({
+          id: generateId('img'),
+          name: f.name,
+          type: 'mr',
+          mimeType: 'image/jpeg',
+          dataUrl,
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    if (added.length > 0) {
+      const next = appendActivity(
+        {
+          ...patient,
+          anamnesis: {
+            ...patient.anamnesis,
+            imaging: {
+              ...patient.anamnesis.imaging,
+              images: [...patient.anamnesis.imaging.images, ...added],
+            },
+          },
+        },
+        'fizyoterapist',
+        `${added.length} adet MR/Röntgen/PDF/DICOM dosyası eklendi`
+      );
+      await onUpdatePatient(next);
+    }
+    e.target.value = '';
+  };
+
+  const handleDeleteMedicalImage = async (imgId: string) => {
+    if (!patient.anamnesis) return;
+    const nextImages = patient.anamnesis.imaging.images.filter((i) => i.id !== imgId);
+    const next = appendActivity(
+      {
+        ...patient,
+        anamnesis: {
+          ...patient.anamnesis,
+          imaging: {
+            ...patient.anamnesis.imaging,
+            images: nextImages,
+          },
+        },
+      },
+      'fizyoterapist',
+      'Bir MR/Röntgen/PDF dosyası veritabanından silindi (analiz ve rapor korundu)'
+    );
+    await onUpdatePatient(next);
+  };
+
+  const handleClearAllMedicalImages = async () => {
+    if (!patient.anamnesis || patient.anamnesis.imaging.images.length === 0) return;
+    if (
+      !window.confirm(
+        `Yüklenen ${patient.anamnesis.imaging.images.length} adet MR/Röntgen/PDF/DICOM dosyası veritabanından silinecek (yazılı klinik analiz ve danışan raporunuz korunacaktır). Onaylıyor musunuz?`
+      )
+    ) {
+      return;
     }
     const next = appendActivity(
       {
@@ -690,15 +787,14 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           ...patient.anamnesis,
           imaging: {
             ...patient.anamnesis.imaging,
-            images: [...patient.anamnesis.imaging.images, ...added],
+            images: [],
           },
         },
       },
       'fizyoterapist',
-      `${added.length} adet MR/Röntgen görseli eklendi`
+      'Tüm MR/Röntgen/PDF/DICOM dosyaları yer açmak için temizlendi'
     );
     await onUpdatePatient(next);
-    e.target.value = '';
   };
 
   const portalLink = getShareLink('portal', patient.token);
@@ -1152,11 +1248,29 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 {/* MR / X-Ray & Images */}
                 <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-editorial text-xl font-bold text-[#3B665B]">MR / Röntgen &amp; Görseller</h2>
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EBF2EF] text-[#25423B] text-xs font-bold cursor-pointer">
-                      <ImagePlus className="w-4 h-4" /> Görsel Ekle
-                      <input type="file" accept="image/*" multiple onChange={handleUploadMedicalImage} className="hidden" />
-                    </label>
+                    <h2 className="font-editorial text-xl font-bold text-[#3B665B]">MR / Röntgen, DICOM &amp; PDF Raporlar</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-xs font-bold cursor-pointer">
+                        <ImagePlus className="w-4 h-4" /> MR / PDF / .DCM Ekle
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf,.dcm,.dicom"
+                          multiple
+                          onChange={handleUploadMedicalImage}
+                          className="hidden"
+                        />
+                      </label>
+                      {patient.anamnesis.imaging.images.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllMedicalImages}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-xs font-bold cursor-pointer"
+                          title="Analiz bittikten sonra veritabanında yer açmak için dosyaları temizler; klinik raporunuz silinmez."
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Tüm Dosyaları Temizle
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div className="bg-[#F3F7F5] p-4 rounded-2xl border border-[#DDE7E2]">
@@ -1174,40 +1288,53 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {patient.anamnesis.imaging.images.map((img) => {
                         const isPdf = img.type === 'rapor_pdf' || img.mimeType === 'application/pdf';
-                        return isPdf ? (
-                          <a
-                            key={img.id}
-                            href={img.dataUrl}
-                            download={img.name}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex flex-col items-center justify-center p-3 h-28 rounded-xl border border-[#E6CBB5] bg-[#FDF8F4] hover:border-[#8A4F2B] text-center gap-1"
-                          >
-                            <FileText className="w-6 h-6 text-[#8A4F2B]" />
-                            <span className="text-[11px] font-bold text-[#4A2E1B] line-clamp-2">{img.name}</span>
-                            <span className="text-[10px] font-semibold text-[#8A4F2B]">PDF Raporu Aç / İndir</span>
-                          </a>
-                        ) : img.dataUrl ? (
-                          <div key={img.id} className="relative">
-                            <img
-                              src={img.dataUrl}
-                              alt={img.name}
-                              onClick={() => setLightboxImg(img.dataUrl)}
-                              className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in bg-black"
-                            />
-                            {img.type === 'dicom' && (
-                              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold">
-                                DICOM
-                              </span>
+                        return (
+                          <div key={img.id} className="relative group">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMedicalImage(img.id)}
+                              title="Bu dosyayı veritabanından sil"
+                              className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-[#9E3223]/90 hover:bg-[#7D2418] text-white flex items-center justify-center shadow-sm cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                            {isPdf ? (
+                              <a
+                                href={img.dataUrl}
+                                download={img.name}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex flex-col items-center justify-center p-3 h-28 rounded-xl border border-[#E6CBB5] bg-[#FDF8F4] hover:border-[#8A4F2B] text-center gap-1"
+                              >
+                                <FileText className="w-6 h-6 text-[#8A4F2B]" />
+                                <span className="text-[11px] font-bold text-[#4A2E1B] line-clamp-2">{img.name}</span>
+                                <span className="text-[10px] font-semibold text-[#8A4F2B]">PDF Raporu Aç / İndir</span>
+                              </a>
+                            ) : img.dataUrl ? (
+                              <div className="relative">
+                                <img
+                                  src={img.dataUrl}
+                                  alt={img.name}
+                                  onClick={() => setLightboxImg(img.dataUrl)}
+                                  className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in bg-black"
+                                />
+                                {img.type === 'dicom' && (
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[#FDE68A] text-[9px] font-bold">
+                                    DICOM
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center p-2 h-28 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-center">
+                                <span className="text-[10px] font-bold text-[#25423B]">DICOM Kesit</span>
+                                <span className="text-[10px] text-[#5C6763] line-clamp-3 mt-1">{img.note || img.name}</span>
+                              </div>
                             )}
-                          </div>
-                        ) : (
-                          <div
-                            key={img.id}
-                            className="flex flex-col items-center justify-center p-2 h-28 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-center"
-                          >
-                            <span className="text-[10px] font-bold text-[#25423B]">DICOM Kesit</span>
-                            <span className="text-[10px] text-[#5C6763] line-clamp-3 mt-1">{img.note || img.name}</span>
+                            {img.note && (
+                              <div className="text-[10px] text-[#5C6763] truncate mt-1" title={img.note}>
+                                {img.note}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -1388,6 +1515,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey || '');
                         setAiResult(res);
                         if (res.patientFacingReport) setReportDraft(res.patientFacingReport);
+                        if (res.source !== 'gemini') {
+                          setAiLoading(false);
+                          alert(
+                            `Canlı Google Gemini AI bağlantısı kurulamadı (${res.fallbackReason || 'sunucu hatası'}). Yüklenen MR/raporlar okunamadığı için otomatik şablon uygulanmadı. Lütfen canlı site (fzt-hilal-kaleli.vercel.app) üzerinden tekrar deneyin.`
+                          );
+                          return;
+                        }
                         if (res.suggestedPrescription?.length) {
                           applyAiPrescription(res.suggestedPrescription);
                         }
@@ -2010,6 +2144,85 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
           {aiResult && (
             <div className="space-y-5 pt-2">
+              {/* Explicit warning whenever live Gemini Vision API could NOT be reached */}
+              {aiResult.source !== 'gemini' && (
+                <div className="bg-[#FDF4F2] border-2 border-[#E6A399] rounded-2xl p-4 flex items-start gap-3 text-xs text-[#7D2418]">
+                  <AlertTriangle className="w-5 h-5 text-[#B42318] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-bold text-sm text-[#9E3223]">
+                      Canlı Google Gemini AI Bağlantısı Kurulamadı — Yüklenen MR/PDF Dosyaları Okunamadı!
+                    </div>
+                    <div>
+                      <strong>Sebep:</strong> {aiResult.fallbackReason || 'Sunucu API yanıtı alınamadı.'}
+                    </div>
+                    <div className="text-[11px] text-[#7D2418]/90">
+                      Aşağıda yalnızca anamnez formundaki yazılı bilgilere dayanan temel özet gösterilmektedir. Gerçek MR/Röntgen/PDF görsel doğrulaması ve kişiye özel yapay zeka reçetesi için lütfen canlı site (<strong>fzt-hilal-kaleli.vercel.app</strong>) üzerinden Fzt. Hilal oturumuyla analiz edin.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Per-File Authenticity & Medical Verification Cards (Catches Fake PDFs & Unrelated Images) */}
+              {aiResult.fileVerifications && aiResult.fileVerifications.length > 0 && (
+                <div className="bg-white border-2 border-[#BDD4E4] rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#1B4965] uppercase tracking-wider">
+                      Yüklenen Dosya Doğrulama &amp; İçerik Denetimi ({aiResult.fileVerifications.length} Dosya)
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#3C6E8F]">
+                      Sahte/ilgisiz PDF ve görüntüler otomatik ayıklanır
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {aiResult.fileVerifications.map((fv, idx) => {
+                      const isInvalid = fv.verdict === 'gecersiz_sahte_belge';
+                      const isUnreadable = fv.verdict === 'okunamiyor';
+                      return (
+                        <div
+                          key={`${fv.fileName}-${idx}`}
+                          className={`rounded-xl p-3 border text-xs space-y-1 ${
+                            isInvalid
+                              ? 'bg-[#FDF4F2] border-[#E6A399] text-[#7D2418]'
+                              : isUnreadable
+                                ? 'bg-[#FFF8EB] border-[#E6CBB5] text-[#6E4429]'
+                                : 'bg-[#F0F9F4] border-[#A6D8BC] text-[#17422A]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold">{fv.fileName}</span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                isInvalid
+                                  ? 'bg-[#B42318] text-white'
+                                  : isUnreadable
+                                    ? 'bg-[#D97706] text-white'
+                                    : 'bg-[#16A34A] text-white'
+                              }`}
+                            >
+                              {fv.verdict === 'gecerli_tibbi_goruntu'
+                                ? '✓ GEÇERLİ TIBBİ GÖRÜNTÜ'
+                                : fv.verdict === 'gecerli_tibbi_rapor'
+                                  ? '✓ GEÇERLİ TIBBİ RAPOR'
+                                  : isInvalid
+                                    ? '✕ GEÇERSİZ / TIBBİ BELGE DEĞİL'
+                                    : '⚠ OKUNAMIYOR / BULANIK'}
+                            </span>
+                          </div>
+                          <div>
+                            <strong>Tespit Edilen İçerik:</strong> {fv.detectedContent}
+                          </div>
+                          {fv.clinicalNote && (
+                            <div className="opacity-90">
+                              <strong>Klinik Not:</strong> {fv.clinicalNote}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* AI Clinical Score (0-100) Visual Dashboard */}
               <div className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white rounded-3xl p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
                 <div className="flex items-center gap-4">

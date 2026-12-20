@@ -33,7 +33,7 @@ import {
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
-import { parseDicomFile } from '../lib/dicomParser';
+import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 const FOCUS_OPTIONS: { id: ClinicalFocus; label: string; desc: string }[] = [
@@ -235,7 +235,7 @@ export const PublicAnamnesisPage: React.FC = () => {
   const toggleArray = <T extends string>(arr: T[], item: T): T[] =>
     arr.includes(item) ? arr.filter((i) => i !== item) : [...arr, item];
 
-  const MAX_IMAGING_FILES = 10;
+  const MAX_NORMAL_FILES = 10;
 
   const readFileAsDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -252,96 +252,94 @@ export const PublicAnamnesisPage: React.FC = () => {
     const files = e.target.files;
     if (!files || !files.length) return;
     setUploadNotice('');
-    const currentCount = form.imaging.images.length;
-    const remainingSlots = MAX_IMAGING_FILES - currentCount;
-    if (remainingSlots <= 0) {
-      setUploadNotice(`En fazla ${MAX_IMAGING_FILES} dosya/görsel yükleyebilirsiniz. Yeni eklemek için önce mevcutlardan birini silin.`);
-      e.target.value = '';
-      return;
-    }
-
     setUploading(true);
+
     try {
       const selectedList = Array.from(files);
-      // Eğer çok sayıda DICOM kesiti seçildiyse, orta kesitleri dengeli örnekle
-      const filesToProcess =
-        selectedList.length > remainingSlots
-          ? Array.from({ length: remainingSlots }, (_, idx) => {
-              const pickIdx = Math.floor((idx * selectedList.length) / remainingSlots);
-              return selectedList[pickIdx];
-            })
-          : selectedList;
+      const dicomFiles = selectedList.filter((f) => {
+        const l = f.name.toLowerCase();
+        return l.endsWith('.dcm') || l.endsWith('.dicom');
+      });
+      const normalFiles = selectedList.filter((f) => !dicomFiles.includes(f));
 
-      if (selectedList.length > remainingSlots) {
-        setUploadNotice(
-          `${selectedList.length} dosya seçildi; en fazla ${MAX_IMAGING_FILES} dosya limiti nedeniyle en temsili ${remainingSlots} dosya işlendi.`
+      const added: UploadedImage[] = [];
+      const notices: string[] = [];
+
+      // 1. DICOM Series (NO 10-file cap! Up to 200 slices packed into numbered 4x4 high-res contact-sheets)
+      if (dicomFiles.length > 0) {
+        const res = await buildDicomSeriesSheets(dicomFiles);
+        for (const sheet of res.sheets) {
+          added.push({
+            id: generateId('dcm'),
+            name: sheet.name,
+            type: 'dicom',
+            mimeType: sheet.dataUrl ? 'image/jpeg' : 'application/dicom',
+            dataUrl: sheet.dataUrl,
+            uploadedAt: new Date().toISOString(),
+            note: sheet.note,
+          });
+        }
+        notices.push(
+          `${res.totalSlices} adet DICOM MR kesiti işlendi ve ${res.sheets.length} adet numaralı analiz sayfasına dönüştürüldü (hiçbir kesit atlanmadı).`
         );
       }
 
-      const added: UploadedImage[] = [];
-      for (const file of filesToProcess) {
-        const lowerName = file.name.toLowerCase();
-        const isDicom = lowerName.endsWith('.dcm') || lowerName.endsWith('.dicom');
-        const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
-
-        if (isDicom) {
-          const parsed = await parseDicomFile(file);
-          if (parsed.dataUrl) {
-            added.push({
-              id: generateId('dcm'),
-              name: file.name,
-              type: 'dicom',
-              mimeType: 'image/jpeg',
-              dataUrl: parsed.dataUrl,
-              uploadedAt: new Date().toISOString(),
-              note: parsed.summary,
-            });
-          } else {
-            added.push({
-              id: generateId('dcm'),
-              name: file.name,
-              type: 'dicom',
-              mimeType: 'application/dicom',
-              dataUrl: '',
-              uploadedAt: new Date().toISOString(),
-              note: `${parsed.summary} (Sıkıştırılmış DICOM — net görüntü için e-Nabız ekran görüntüsü veya PDF raporunu da eklemeniz önerilir)`,
-            });
-          }
-        } else if (isPdf) {
-          if (file.size > 2.6 * 1024 * 1024) {
-            setUploadNotice(
-              `"${file.name}" dosyası 2.5 MB sınırını aşıyor. Lütfen raporun ekran görüntüsünü yükleyin veya daha küçük bir PDF seçin.`
-            );
-            continue;
-          }
-          const dataUrl = await readFileAsDataUrl(file);
-          added.push({
-            id: generateId('pdf'),
-            name: file.name,
-            type: 'rapor_pdf',
-            mimeType: 'application/pdf',
-            dataUrl,
-            uploadedAt: new Date().toISOString(),
-            note: `PDF Rapor (${Math.max(1, Math.round(file.size / 1024))} KB)`,
-          });
+      // 2. Normal Images & PDF Reports (up to 10 non-DICOM files)
+      if (normalFiles.length > 0) {
+        const currentNormalCount = form.imaging.images.filter((i) => i.type !== 'dicom').length;
+        const remainingNormal = Math.max(0, MAX_NORMAL_FILES - currentNormalCount);
+        if (remainingNormal <= 0) {
+          notices.push(
+            `Normal fotoğraf ve PDF raporlarında en fazla ${MAX_NORMAL_FILES} dosya yükleyebilirsiniz (DICOM MR kesitleri bu limite dahil değildir).`
+          );
         } else {
-          const dataUrl = await compressImageFile(file);
-          added.push({
-            id: generateId('img'),
-            name: file.name,
-            type: imgType,
-            mimeType: 'image/jpeg',
-            dataUrl,
-            uploadedAt: new Date().toISOString(),
-          });
+          const toProcess = normalFiles.slice(0, remainingNormal);
+          if (normalFiles.length > remainingNormal) {
+            notices.push(
+              `${normalFiles.length} normal dosya seçildi; kalan ${remainingNormal} kontenjan kadar dosya eklendi.`
+            );
+          }
+          for (const file of toProcess) {
+            const lowerName = file.name.toLowerCase();
+            const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+            if (isPdf) {
+              if (file.size > 2.6 * 1024 * 1024) {
+                notices.push(
+                  `"${file.name}" dosyası 2.5 MB sınırını aşıyor. Lütfen raporun ekran görüntüsünü yükleyin veya daha küçük bir PDF seçin.`
+                );
+                continue;
+              }
+              const dataUrl = await readFileAsDataUrl(file);
+              added.push({
+                id: generateId('pdf'),
+                name: file.name,
+                type: 'rapor_pdf',
+                mimeType: 'application/pdf',
+                dataUrl,
+                uploadedAt: new Date().toISOString(),
+                note: `PDF Rapor (${Math.max(1, Math.round(file.size / 1024))} KB)`,
+              });
+            } else {
+              const dataUrl = await compressImageFile(file);
+              added.push({
+                id: generateId('img'),
+                name: file.name,
+                type: imgType,
+                mimeType: 'image/jpeg',
+                dataUrl,
+                uploadedAt: new Date().toISOString(),
+              });
+            }
+          }
         }
       }
 
+      if (notices.length > 0) setUploadNotice(notices.join(' '));
       if (added.length > 0) {
         updateForm({
           imaging: {
             ...form.imaging,
-            images: [...form.imaging.images, ...added].slice(0, MAX_IMAGING_FILES),
+            images: [...form.imaging.images, ...added],
           },
         });
       }
@@ -1074,7 +1072,9 @@ export const PublicAnamnesisPage: React.FC = () => {
                   Görüntü &amp; Rapor Yükleme Alanı (Ayrı Ayrı Yükleyebilirsiniz)
                 </div>
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#25423B]">
-                  {form.imaging.images.length} / {MAX_IMAGING_FILES} dosya
+                  {form.imaging.images.filter((i) => i.type !== 'dicom').length} / {MAX_NORMAL_FILES} normal dosya
+                  {form.imaging.images.some((i) => i.type === 'dicom') &&
+                    ` + ${form.imaging.images.filter((i) => i.type === 'dicom').length} DICOM sayfası`}
                 </span>
               </div>
 
@@ -1088,18 +1088,18 @@ export const PublicAnamnesisPage: React.FC = () => {
                         1. MR / Röntgen Görüntüsü &amp; DICOM (.dcm)
                       </div>
                       <div className="text-[11px] text-[#5C6763] mt-0.5 leading-relaxed">
-                        MR/röntgen fotoğrafı veya hastane CD/PACS <strong>.dcm (DICOM)</strong> kesitlerini yükleyin. Çoklu kesit seçerseniz en temsili kesitler otomatik işlenir.
+                        MR/röntgen fotoğrafı veya hastane CD/PACS <strong>.dcm (DICOM)</strong> kesitlerini yükleyin. 50–200 kesitlik tam MR serisi seçerseniz <strong>hiç kesit atlanmadan</strong> numaralı 4×4 analiz sayfalarına dönüştürülür.
                       </div>
                     </div>
                   </div>
                   <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer transition-colors">
                     <Upload className="w-4 h-4" />
-                    {uploading ? 'İşleniyor...' : 'MR / Röntgen / .DCM Seç'}
+                    {uploading ? 'İşleniyor...' : 'MR / Röntgen / .DCM Serisi Seç'}
                     <input
                       type="file"
                       accept="image/*,.dcm,.dicom"
                       multiple
-                      disabled={uploading || form.imaging.images.length >= MAX_IMAGING_FILES}
+                      disabled={uploading}
                       onChange={(e) => handleImageUpload(e, 'mr')}
                       className="hidden"
                     />
@@ -1126,7 +1126,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                       type="file"
                       accept="application/pdf,image/*"
                       multiple
-                      disabled={uploading || form.imaging.images.length >= MAX_IMAGING_FILES}
+                      disabled={uploading || form.imaging.images.filter((i) => i.type !== 'dicom').length >= MAX_NORMAL_FILES}
                       onChange={(e) => handleImageUpload(e, 'rapor')}
                       className="hidden"
                     />

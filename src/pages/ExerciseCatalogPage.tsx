@@ -19,7 +19,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'animated_gif' | 'real_photo'>('all');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'animated_gif'>('all');
   const [region, setRegion] = useState('all');
   const [conditionFilters, setConditionFilters] = useState<ClinicalConditionTag[]>([]);
   const [visibleCount, setVisibleCount] = useState(24);
@@ -47,13 +47,12 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      // Zero blank exercises: require real HD video, smooth animated GIF, or real human photo frames
-      const hasMedia = Boolean(ex.videoUrl || ex.gifUrl || (ex.photoFrames && ex.photoFrames.length > 0));
+      // Zero blank exercises & zero 2-photo slideshows: require real HD video or smooth multi-frame animated GIF
+      const hasMedia = Boolean(ex.videoUrl || ex.gifUrl);
       if (!hasMedia) return false;
       if (domain !== 'all' && ex.domain !== domain) return false;
       if (mediaFilter === 'video' && !ex.videoUrl) return false;
       if (mediaFilter === 'animated_gif' && !ex.gifUrl) return false;
-      if (mediaFilter === 'real_photo' && !(ex.photoFrames && ex.photoFrames.length > 0)) return false;
       if (region !== 'all' && ex.region !== region) return false;
       if (conditionFilters.length > 0) {
         const tags = ex.safeFor || (ex.pregnancySafe ? ['hamilelik'] : []);
@@ -185,10 +184,15 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'all', label: 'Tümü (2.400+)' },
-              { id: 'video', label: 'HD Gerçek Video' },
-              { id: 'animated_gif', label: 'Akıcı Animasyon (1.500)' },
-              { id: 'real_photo', label: 'Gerçek İnsan Foto' },
+              { id: 'all', label: `Tümü (${exercises.length.toLocaleString('tr-TR')})` },
+              {
+                id: 'video',
+                label: `HD Gerçek Video (${exercises.filter((e) => Boolean(e.videoUrl)).length})`,
+              },
+              {
+                id: 'animated_gif',
+                label: `Akıcı Animasyon (${exercises.filter((e) => Boolean(e.gifUrl)).length})`,
+              },
             ].map((mf) => (
               <button
                 key={mf.id}
