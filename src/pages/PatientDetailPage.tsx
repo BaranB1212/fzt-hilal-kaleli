@@ -65,7 +65,12 @@ import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection } from '../components/PatientPackagesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
-import { CLINICAL_TEMPLATES, ClinicalTemplate } from '../data/clinicalTemplates';
+import {
+  CLINICAL_TEMPLATES,
+  ClinicalTemplate,
+  loadCustomTemplates,
+  saveCustomTemplates,
+} from '../data/clinicalTemplates';
 
 interface PatientDetailPageProps {
   patient: Patient;
@@ -104,6 +109,45 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
   const [showPicker, setShowPicker] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState<ClinicalTemplate[]>(() => loadCustomTemplates());
+  const [newTplName, setNewTplName] = useState('');
+
+  const handleSaveCurrentAsTemplate = () => {
+    if (!draftProgram || draftProgram.exercises.length === 0) return;
+    const title = newTplName.trim() || draftProgram.title || 'Özel Klinik Protokol';
+    const tpl: ClinicalTemplate = {
+      id: generateId('ctpl'),
+      title,
+      badge: 'Fzt. Hilal Özel Şablon',
+      phase: draftProgram.phase || 'Kişiye Özel Faz',
+      validWeeks: draftProgram.validWeeks || 4,
+      generalNotes: draftProgram.generalNotes || '',
+      warnings: draftProgram.warnings || '',
+      items: draftProgram.exercises.map((r) => ({
+        exerciseId: r.exerciseId,
+        block: r.block || 'ana',
+        sets: r.sets,
+        reps: r.reps,
+        holdSeconds: r.holdSeconds || '2 sn',
+        restSeconds: r.restSeconds || '45 sn',
+        tempo: r.tempo || '2-2-3',
+        rpe: r.rpe || 'RPE 6/10',
+        frequency: r.frequency || 'Haftada 3 gün',
+        daysOfWeek: r.daysOfWeek || ['Pzt', 'Çar', 'Cum'],
+        customNote: r.customNote || '',
+      })),
+    };
+    const next = [tpl, ...customTemplates];
+    setCustomTemplates(next);
+    saveCustomTemplates(next);
+    setNewTplName('');
+  };
+
+  const handleDeleteCustomTemplate = (id: string) => {
+    const next = customTemplates.filter((t) => t.id !== id);
+    setCustomTemplates(next);
+    saveCustomTemplates(next);
+  };
 
   // Danışan değiştiğinde taslak programı ve lokal alanları senkronla
   useEffect(() => {
@@ -679,7 +723,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         ex.name.toLowerCase().includes(q) ||
         (ex.englishName || '').toLowerCase().includes(q) ||
         ex.region.toLowerCase().includes(q) ||
-        ex.muscle.toLowerCase().includes(q) ||
+        (ex.muscle || '').toLowerCase().includes(q) ||
         ex.equipment.toLowerCase().includes(q)
       );
     })
@@ -1298,34 +1342,98 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </div>
             </div>
 
-            {/* One-Click Clinical Templates Drawer */}
+            {/* One-Click Clinical Templates Drawer (Built-in + Custom Saved + AI Generator) */}
             {showTemplates && (
-              <div className="bg-[#FAF8F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-3">
-                <div className="text-xs font-bold text-[#25423B]">
-                  Fzt. Hilal Kaleli Hazır Klinik Protokolleri (Tek tıkla tüm reçeteyi yükler, ardından düzenleyebilirsiniz)
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {CLINICAL_TEMPLATES.map((tpl) => (
-                    <div
-                      key={tpl.id}
-                      className="bg-white border border-[#E5E0D8] hover:border-[#3B665B] rounded-2xl p-4 flex flex-col justify-between gap-3"
+              <div className="bg-[#FAF8F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#25423B]">
+                    Fzt. Hilal Kaleli Klinik Protokolleri &amp; Özel Şablonlar ({CLINICAL_TEMPLATES.length + customTemplates.length})
+                  </div>
+                  {patient.anamnesis && (
+                    <button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={async () => {
+                        setAiLoading(true);
+                        const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey || '');
+                        setAiResult(res);
+                        if (res.patientFacingReport) setReportDraft(res.patientFacingReport);
+                        if (res.suggestedPrescription?.length) {
+                          applyAiPrescription(res.suggestedPrescription);
+                        }
+                        setAiLoading(false);
+                        setShowTemplates(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#2B5046] to-[#3B665B] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
                     >
-                      <div className="space-y-1">
-                        <span className="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B]">
-                          {tpl.badge} • {tpl.items.length} Hareket
-                        </span>
-                        <div className="font-bold text-sm text-[#1E2422]">{tpl.title}</div>
-                        <div className="text-[11px] text-[#5C6763]">{tpl.phase}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => applyClinicalTemplate(tpl)}
-                        className="w-full py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {aiLoading ? 'AI Şablon Hazırlıyor...' : 'Yapay Zeka ile Bu Danışana Özel Şablon Üret'}
+                    </button>
+                  )}
+                </div>
+
+                {/* Save current draft program as reusable custom template */}
+                {draftProgram && draftProgram.exercises.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 bg-white border border-[#DDE7E2] rounded-xl p-2.5">
+                    <input
+                      value={newTplName}
+                      onChange={(e) => setNewTplName(e.target.value)}
+                      placeholder="Mevcut programı yeni şablon olarak kaydet (Şablon adı...)"
+                      className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-[#DDD6CC] bg-[#FAF8F5] text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveCurrentAsTemplate}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" /> Şablon Olarak Kaydet
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[...customTemplates, ...CLINICAL_TEMPLATES].map((tpl) => {
+                    const isCustom = customTemplates.some((c) => c.id === tpl.id);
+                    return (
+                      <div
+                        key={tpl.id}
+                        className="bg-white border border-[#E5E0D8] hover:border-[#3B665B] rounded-2xl p-4 flex flex-col justify-between gap-3"
                       >
-                        Protokolü Yükle
-                      </button>
-                    </div>
-                  ))}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                isCustom
+                                  ? 'bg-[#FDF8F4] text-[#8A4F2B] border border-[#E6CBB5]'
+                                  : 'bg-[#EBF2EF] text-[#3B665B]'
+                              }`}
+                            >
+                              {tpl.badge} • {tpl.items.length} Hareket
+                            </span>
+                            {isCustom && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCustomTemplate(tpl.id)}
+                                title="Özel şablonu sil"
+                                className="text-[#9E3223] hover:bg-[#FDF4F2] p-1 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="font-bold text-sm text-[#1E2422]">{tpl.title}</div>
+                          <div className="text-[11px] text-[#5C6763]">{tpl.phase}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => applyClinicalTemplate(tpl)}
+                          className="w-full py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Taslağa Yükle
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1404,11 +1512,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                       className="bg-white border border-[#DDE7E2] hover:border-[#3B665B] rounded-2xl p-3 flex flex-col justify-between gap-2.5"
                     >
                       <ExerciseVisual
+                        videoUrl={ex.videoUrl}
                         gifUrl={ex.gifUrl}
                         thumbUrl={ex.thumbUrl}
                         photoFrames={ex.photoFrames}
                         name={ex.name}
-                        className="w-full h-32"
+                        className="w-full h-36"
                       />
                       <div>
                         <div className="text-xs font-bold text-[#1E2422] line-clamp-2">{ex.name}</div>

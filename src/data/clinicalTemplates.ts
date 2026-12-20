@@ -368,4 +368,166 @@ export const CLINICAL_TEMPLATES: ClinicalTemplate[] = [
       },
     ],
   },
+  {
+    id: 'tpl_siyatik_piriformis',
+    title: 'Siyatik & Piriformis Rahatlatma Protokolü',
+    badge: 'Ortopedik — Kalça & Sinir',
+    phase: 'Faz 1 — Sinir Mobilizasyonu & Glute Aktivasyon',
+    validWeeks: 4,
+    generalNotes:
+      'Bacak arkasına yayılan çekilme hissinde hareketi ağrı sınırının altında tutun. Sıcak uygulama sonrası yapmak gevşemeyi artırır.',
+    warnings: 'Uyuşma veya ayak ucunda güç kaybı artarsa hareketi hemen durdurup bildiriniz.',
+    items: [
+      {
+        exerciseId: 'physio_cat_cow',
+        block: 'isinma',
+        sets: '2',
+        reps: '10',
+        holdSeconds: '2 sn',
+        restSeconds: '20 sn',
+        tempo: '3-1-3',
+        rpe: 'RPE 4/10',
+        frequency: 'Her gün',
+        daysOfWeek: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
+        customNote: 'Bel ve sakroiliak eklemi nazikçe hareketlendirin.',
+      },
+      {
+        exerciseId: 'physio_clamshell',
+        block: 'ana',
+        sets: '3',
+        reps: '12',
+        holdSeconds: '2 sn',
+        restSeconds: '40 sn',
+        tempo: '2-2-3',
+        rpe: 'RPE 5/10',
+        frequency: 'Haftada 4 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum', 'Paz'],
+        customNote: 'Kalça yan kasını aktive ederek piriformis üzerindeki yükü azaltır.',
+      },
+      {
+        exerciseId: 'physio_glute_bridge',
+        block: 'ana',
+        sets: '3',
+        reps: '12',
+        holdSeconds: '3 sn',
+        restSeconds: '45 sn',
+        tempo: '2-3-3',
+        rpe: 'RPE 6/10',
+        frequency: 'Haftada 4 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum', 'Paz'],
+        customNote: 'Kalçayı sıkıp kontrollü kaldırın, belde aşırı çukurlaşma yapmayın.',
+      },
+      {
+        exerciseId: 'physio_wall_calf_stretch',
+        block: 'soguma',
+        sets: '2',
+        reps: '2',
+        holdSeconds: '30 sn',
+        restSeconds: '15 sn',
+        tempo: 'Statik',
+        rpe: 'RPE 3/10',
+        frequency: 'Her gün',
+        daysOfWeek: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
+        customNote: 'Arka zincir gerginliğini nazikçe azaltır.',
+      },
+    ],
+  },
+  {
+    id: 'tpl_fonksiyonel_hd_video',
+    title: 'HD Video — Tüm Vücut Postür & Kuvvet (Spor & Fitness)',
+    badge: 'HD Video — Fitness & Postür',
+    phase: 'Faz 2 — Fonksiyonel Kuvvet & Duruş',
+    validWeeks: 6,
+    generalNotes:
+      'Tüm hareketler gerçek eğitmen HD videoları ile eşleştirilmiştir. Her sette nefes ritmini koruyun ve eklem hizasına dikkat edin.',
+    warnings: 'Belde keskin batma veya omuz ön sıkışması olursa ağırlığı azaltın.',
+    items: [
+      {
+        exerciseId: 'ymove_cable-rope-face-pull',
+        block: 'isinma',
+        sets: '3',
+        reps: '15',
+        holdSeconds: '2 sn',
+        restSeconds: '40 sn',
+        tempo: '2-2-2',
+        rpe: 'RPE 6/10',
+        frequency: 'Haftada 3 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum'],
+        customNote: 'Kürek kemiklerini geriye sıkıştırarak dik duruş kaslarını aktive edin.',
+      },
+      {
+        exerciseId: 'ymove_dumbbell-goblet-squat-202e4f',
+        block: 'ana',
+        sets: '3',
+        reps: '12',
+        holdSeconds: '1 sn',
+        restSeconds: '60 sn',
+        tempo: '3-1-2',
+        rpe: 'RPE 7/10',
+        frequency: 'Haftada 3 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum'],
+        customNote: 'Göğüs dik, dizler ayak parmak ucu hizasında kontrollü çömelin.',
+      },
+      {
+        exerciseId: 'ymove_single-arm-dumbbell-row-legs-apart',
+        block: 'ana',
+        sets: '3',
+        reps: '12',
+        holdSeconds: '1 sn',
+        restSeconds: '45 sn',
+        tempo: '2-1-3',
+        rpe: 'RPE 7/10',
+        frequency: 'Haftada 3 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum'],
+        customNote: 'Gövdeyi döndürmeden dirseği kalça hizasına doğru çekin.',
+      },
+      {
+        exerciseId: 'ymove_dumbbell-lateral-raise-27a4de',
+        block: 'ana',
+        sets: '3',
+        reps: '12',
+        holdSeconds: '1 sn',
+        restSeconds: '45 sn',
+        tempo: '2-1-3',
+        rpe: 'RPE 6/10',
+        frequency: 'Haftada 3 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum'],
+        customNote: 'Omuzları kulaklara çekmeden, dirsekler hafif bükülü yana açın.',
+      },
+      {
+        exerciseId: 'physio_chest_ball_stretch',
+        block: 'soguma',
+        sets: '2',
+        reps: '2',
+        holdSeconds: '30 sn',
+        restSeconds: '15 sn',
+        tempo: 'Statik',
+        rpe: 'RPE 3/10',
+        frequency: 'Haftada 3 gün',
+        daysOfWeek: ['Pzt', 'Çar', 'Cum'],
+        customNote: 'Antrenman sonrası göğüs ve omuz ön kaslarını rahatlatın.',
+      },
+    ],
+  },
 ];
+
+const CUSTOM_TPL_KEY = 'fzt_hilal_custom_templates_v1';
+
+export function loadCustomTemplates(): ClinicalTemplate[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_TPL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomTemplates(list: ClinicalTemplate[]): void {
+  try {
+    localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}

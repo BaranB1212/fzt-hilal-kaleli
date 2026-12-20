@@ -104,22 +104,32 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
     return () => window.clearInterval(timer);
   }, [hasPhotos, resolvedPhotoFrames, playing]);
 
-  // 1. Direct MP4 / WebM real video player
+  // Reset image error state if visual props change (e.g. moving to next exercise in GuidedWorkoutPlayer!)
+  useEffect(() => {
+    setImgError(false);
+    setFrameIdx(0);
+    setShowVideoEmbed(false);
+  }, [videoUrl, gifUrl, exerciseId, name]);
+
+  // 1. Direct MP4 / WebM real HD trainer video player (MacFit-style autoPlay + object-contain)
   if (directVid && videoUrl) {
     return (
       <div
-        className={`relative overflow-hidden rounded-2xl bg-black border border-[#E6E1D8] flex items-center justify-center ${className}`}
+        className={`relative overflow-hidden rounded-2xl bg-[#111514] border border-[#E6E1D8] flex items-center justify-center ${className}`}
       >
         <video
+          key={videoUrl}
           src={videoUrl}
+          poster={thumbUrl}
+          autoPlay
           controls
           loop
           muted
           playsInline
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain bg-[#111514]"
         />
-        <span className="absolute top-2 right-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#3B665B]/90 text-white">
-          Gerçek Video
+        <span className="absolute top-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046]/90 text-white pointer-events-none">
+          HD Gerçek Video
         </span>
       </div>
     );
@@ -142,19 +152,52 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
     );
   }
 
-  // 3. Real human HD photo-sequence animation (free-exercise-db — prioritized for realism!)
+  // 3. Smooth continuous animated GIF (ExerciseDB — fits screen cleanly with object-contain!)
+  if (gifUrl && !imgError) {
+    return (
+      <div
+        className={`relative overflow-hidden rounded-2xl bg-white border border-[#E6E1D8] flex items-center justify-center ${className}`}
+      >
+        <img
+          key={gifUrl}
+          src={gifUrl}
+          alt={name}
+          loading="lazy"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-contain bg-white p-1"
+        />
+        {ytEmbed && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowVideoEmbed(true);
+            }}
+            className="absolute top-2 left-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#C94A38] text-white text-[10px] font-bold cursor-pointer"
+          >
+            <Film className="w-3 h-3" /> Video İzle
+          </button>
+        )}
+        <span className="absolute bottom-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#1C352E]/85 text-white pointer-events-none">
+          Akıcı Animasyon
+        </span>
+      </div>
+    );
+  }
+
+  // 4. Real human HD photo-sequence animation (free-exercise-db — object-contain so never cropped!)
   if (hasPhotos && !imgError) {
     const currentSrc = resolvedPhotoFrames![frameIdx % resolvedPhotoFrames!.length];
     return (
       <div
-        className={`relative overflow-hidden rounded-2xl bg-[#111514] border border-[#E6E1D8] flex items-center justify-center group ${className}`}
+        className={`relative overflow-hidden rounded-2xl bg-[#151B19] border border-[#E6E1D8] flex items-center justify-center group ${className}`}
       >
         <img
           src={currentSrc}
           alt={name}
           loading="lazy"
           onError={() => setImgError(true)}
-          className="w-full h-full object-cover transition-opacity duration-300"
+          className="w-full h-full object-contain transition-opacity duration-300"
         />
         {ytEmbed && (
           <button
@@ -186,38 +229,6 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
             </div>
           </>
         )}
-      </div>
-    );
-  }
-
-  // 4. Verified animated GIF (ExerciseGymGifsDB)
-  if (gifUrl && !imgError) {
-    return (
-      <div
-        className={`relative overflow-hidden rounded-2xl bg-white border border-[#E6E1D8] flex items-center justify-center ${className}`}
-      >
-        <img
-          src={gifUrl}
-          alt={name}
-          loading="lazy"
-          onError={() => setImgError(true)}
-          className="w-full h-full object-contain bg-white"
-        />
-        {ytEmbed && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowVideoEmbed(true);
-            }}
-            className="absolute top-2 left-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#C94A38] text-white text-[10px] font-bold cursor-pointer"
-          >
-            <Film className="w-3 h-3" /> Video İzle
-          </button>
-        )}
-        <span className="absolute bottom-2 right-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1E2422]/80 text-white">
-          3D Animasyon
-        </span>
       </div>
     );
   }

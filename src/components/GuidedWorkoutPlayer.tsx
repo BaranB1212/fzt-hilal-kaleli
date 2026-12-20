@@ -20,6 +20,12 @@ import {
 } from 'lucide-react';
 import { ExerciseProgram, WorkoutExerciseLog } from '../types/clinic';
 import { ExerciseVisual } from './ExerciseVisual';
+import {
+  CoachAudioMode,
+  playStudioChime,
+  speakCoachCue,
+  stopCoachAudio,
+} from '../lib/voiceCoach';
 
 interface GuidedWorkoutPlayerProps {
   program: ExerciseProgram;
@@ -40,29 +46,6 @@ function parseFirstNumber(text?: string, fallback = 0): number {
   return m ? Math.max(1, parseInt(m[0], 10)) : fallback;
 }
 
-// Lightweight Web Audio API beep/chime (100% free, no external audio files needed)
-function playTone(freq = 660, durationMs = 140, type: OscillatorType = 'sine') {
-  try {
-    const AudioCtx =
-      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + durationMs / 1000);
-    setTimeout(() => ctx.close().catch(() => {}), durationMs + 100);
-  } catch {
-    // ignore audio autoplay blocks
-  }
-}
-
 export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   program,
   patientName,
@@ -80,8 +63,13 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const [phaseSec, setPhaseSec] = useState(3);
   const [breathStep, setBreathStep] = useState<'al' | 'tut' | 'ver'>('al');
 
-  // Voice coach & Sound
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  // Voice coach & Sound (3 modes: Natural Turkish Studio Voice / Studio Chimes Only / Mute)
+  const [audioMode, setAudioMode] = useState<CoachAudioMode>('voice');
+  const audioModeRef = useRef<CoachAudioMode>('voice');
+  useEffect(() => {
+    audioModeRef.current = audioMode;
+    if (audioMode !== 'voice') stopCoachAudio();
+  }, [audioMode]);
 
   // Live Mirror Camera (100% local, never uploaded)
   const [mirrorOn, setMirrorOn] = useState(false);
@@ -105,22 +93,13 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const restSeconds = useMemo(() => parseFirstNumber(currentEx?.restSeconds, 25), [currentEx]);
 
   const speak = (text: string) => {
-    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'tr-TR';
-      u.rate = 0.98;
-      window.speechSynthesis.speak(u);
-    } catch {
-      // ignore speech errors
-    }
+    speakCoachCue(text, audioModeRef.current);
   };
 
   // Cleanup speech and camera on unmount
   useEffect(() => {
     return () => {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      stopCoachAudio();
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -178,10 +157,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   useEffect(() => {
     if (phase === 'countdown' && currentEx) {
       setPhaseSec(3);
-      speak(`Sıradaki hareket: ${currentEx.exerciseName}. Hazırlanın. 3, 2, 1.`);
-      playTone(520, 120);
+      speak(`Sıradaki hareket: ${currentEx.exerciseName}. Hazırlanın.`);
+      playStudioChime('tick', audioModeRef.current);
     }
-  }, [exIndex, phase === 'countdown']);
+  }, [exIndex, phase]);
 
   // Total elapsed timer
   useEffect(() => {
@@ -203,63 +182,81 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     return () => window.clearInterval(t);
   }, [phase, paused]);
 
-  // Phase countdown tick (for countdown, timed hold, and rest)
+  // Pure 1-second countdown tick (NEVER mutates other states inside updater — fixes 3-2-1 stuck bug!)
   useEffect(() => {
     if (paused) return;
-    if (phase !== 'countdown' && phase !== 'rest' && !(phase === 'active' && holdSeconds > 0)) {
+    const timed =
+      phase === 'countdown' ||
+      phase === 'rest' ||
+      (phase === 'active' && holdSeconds > 0);
+    if (!timed || phaseSec <= 0) return;
+
+    const timer = window.setTimeout(() => {
+      const next = phaseSec - 1;
+      if (next > 0 && next <= 3) {
+        playStudioChime('tick', audioModeRef.current);
+      }
+      setPhaseSec(next);
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [paused, phase, phaseSec, holdSeconds]);
+
+  // Clean phase transitions when timer reaches 0
+  useEffect(() => {
+    if (paused || phaseSec !== 0) return;
+
+    if (phase === 'countdown') {
+      playStudioChime('start', audioModeRef.current);
+      setPhase('active');
+      if (holdSeconds > 0) {
+        setPhaseSec(holdSeconds);
+        speak(`Başlayın. ${holdSeconds} saniye boyunca kontrollü tutun.`);
+      } else {
+        speak(`Başlayın. ${currentEx?.reps || ''} tekrar, kontrollü nefesle.`);
+      }
       return;
     }
 
-    const t = window.setInterval(() => {
-      setPhaseSec((prev) => {
-        if (prev <= 1) {
-          if (phase === 'countdown') {
-            playTone(880, 180);
-            setPhase('active');
-            if (holdSeconds > 0) {
-              speak(`Başla! ${holdSeconds} saniye boyunca kontrollü tutun.`);
-              return holdSeconds;
-            }
-            speak(`Başla! ${currentEx?.reps || ''} tekrar, kontrollü nefesle.`);
-            return 0;
-          }
-          if (phase === 'active' && holdSeconds > 0) {
-            playTone(740, 200);
-            if (currentSet < totalSets) {
-              setPhase('rest');
-              speak(`Harika! ${restSeconds} saniye dinlenme.`);
-              return restSeconds;
-            } else {
-              setPhase('feedback');
-              speak('Tüm setler tamamlandı! Bu hareket nasıldı, işaretleyin.');
-              return 0;
-            }
-          }
-          if (phase === 'rest') {
-            playTone(880, 180);
-            setCurrentSet((s) => s + 1);
-            setPhase('active');
-            if (holdSeconds > 0) {
-              speak(`Yeni set başlıyor! ${holdSeconds} saniye tutun.`);
-              return holdSeconds;
-            }
-            speak('Dinlenme bitti, yeni sete başlayabilirsiniz.');
-            return 0;
-          }
-          return 0;
-        }
-        if (prev <= 4 && prev > 1) {
-          playTone(540, 80);
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (phase === 'active' && holdSeconds > 0) {
+      playStudioChime('rest', audioModeRef.current);
+      if (currentSet < totalSets) {
+        setPhase('rest');
+        setPhaseSec(restSeconds);
+        speak(`Harika! ${restSeconds} saniye dinlenin.`);
+      } else {
+        setPhase('feedback');
+        speak('Tüm setler tamamlandı. Hareketi değerlendirin.');
+      }
+      return;
+    }
 
-    return () => window.clearInterval(t);
-  }, [paused, phase, holdSeconds, currentSet, totalSets, restSeconds, currentEx]);
+    if (phase === 'rest') {
+      playStudioChime('start', audioModeRef.current);
+      setCurrentSet((s) => s + 1);
+      setPhase('active');
+      if (holdSeconds > 0) {
+        setPhaseSec(holdSeconds);
+        speak(`Yeni set başlıyor. ${holdSeconds} saniye tutun.`);
+      } else {
+        speak('Dinlenme bitti, yeni sete başlayabilirsiniz.');
+      }
+    }
+  }, [phaseSec, phase, paused, holdSeconds, currentSet, totalSets, restSeconds, currentEx]);
+
+  const handleSkipCountdown = () => {
+    playStudioChime('start', audioModeRef.current);
+    setPhase('active');
+    setPhaseSec(holdSeconds);
+    if (holdSeconds > 0) {
+      speak(`Başlayın. ${holdSeconds} saniye tutun.`);
+    } else {
+      speak(`Başlayın. ${currentEx?.reps || ''} tekrar.`);
+    }
+  };
 
   const handleFinishSet = () => {
-    playTone(740, 160);
+    playStudioChime('rest', audioModeRef.current);
     if (currentSet < totalSets) {
       setPhase('rest');
       setPhaseSec(restSeconds);
@@ -271,7 +268,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   };
 
   const handleSkipRest = () => {
-    playTone(880, 140);
+    playStudioChime('start', audioModeRef.current);
     setCurrentSet((s) => s + 1);
     setPhase('active');
     setPhaseSec(holdSeconds);
@@ -291,7 +288,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       setPhase('countdown');
       setPhaseSec(3);
     } else {
-      playTone(980, 260);
+      playStudioChime('complete', audioModeRef.current);
       setPhase('summary');
       speak(`Tebrikler ${patientName}! Tüm egzersiz seansını başarıyla tamamladınız.`);
     }
@@ -376,20 +373,19 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             <button
               type="button"
               onClick={() => {
-                setVoiceEnabled((v) => {
-                  if (v && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-                  return !v;
-                });
+                setAudioMode((m) => (m === 'voice' ? 'chimes' : m === 'chimes' ? 'mute' : 'voice'));
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                voiceEnabled
+                audioMode !== 'mute'
                   ? 'bg-white/15 border-white/25 text-white'
                   : 'bg-white/5 border-white/10 text-white/50'
               }`}
-              title="Sesli Fizyoterapist Koçu"
+              title="Ses Modu: Doğal Sesli Koç / Sadece Stüdyo Zil Sesi / Sessiz"
             >
-              {voiceEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{voiceEnabled ? 'Sesli Koç' : 'Sessiz'}</span>
+              {audioMode === 'mute' ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {audioMode === 'voice' ? 'Doğal Ses' : audioMode === 'chimes' ? 'Zil Sesi' : 'Sessiz'}
+              </span>
             </button>
 
             <button
@@ -524,7 +520,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
             {/* Visual Stage (Exercise Visual + Optional Live Camera Mirror Side-by-Side) */}
             <div className={`grid gap-4 ${mirrorOn ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
-              <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-black">
+              <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-white">
                 <ExerciseVisual
                   exerciseId={currentEx.exerciseId}
                   videoUrl={currentEx.videoUrl}
@@ -532,21 +528,28 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                   photoFrames={currentEx.photoFrames}
                   svgAnimationType={currentEx.svgAnimationType}
                   name={currentEx.exerciseName}
-                  className="w-full h-72 sm:h-96"
+                  className="w-full h-[36vh] sm:h-[44vh] min-h-[230px] max-h-[430px]"
                 />
 
                 {/* Overlay for 3-2-1 Countdown */}
                 {phase === 'countdown' && (
-                  <div className="absolute inset-0 bg-[#0F1B18]/80 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4">
+                  <div className="absolute inset-0 bg-[#0F1B18]/80 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4 space-y-2">
                     <div className="text-xs uppercase tracking-widest text-[#E7D3B0] font-bold">
                       HAZIRLANIN
                     </div>
-                    <div className="text-8xl font-editorial font-bold text-white animate-pulse my-2">
+                    <div className="text-7xl sm:text-8xl font-editorial font-bold text-white animate-pulse">
                       {phaseSec}
                     </div>
                     <p className="text-xs text-[#C6D5D0] max-w-sm">
                       Pozisyonunuzu alın, omuzlarınızı gevşetin ve nefesinizi düzenleyin.
                     </p>
+                    <button
+                      type="button"
+                      onClick={handleSkipCountdown}
+                      className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <SkipForward className="w-3.5 h-3.5" /> Hemen Başla
+                    </button>
                   </div>
                 )}
 

@@ -19,7 +19,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'real_photo' | 'video'>('all');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'animated_gif' | 'real_photo'>('all');
   const [region, setRegion] = useState('all');
   const [conditionFilters, setConditionFilters] = useState<ClinicalConditionTag[]>([]);
   const [visibleCount, setVisibleCount] = useState(24);
@@ -47,12 +47,13 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      // Zero blank exercises: require real video or real human photo frames
-      const hasMedia = Boolean(ex.videoUrl || (ex.photoFrames && ex.photoFrames.length > 0));
+      // Zero blank exercises: require real HD video, smooth animated GIF, or real human photo frames
+      const hasMedia = Boolean(ex.videoUrl || ex.gifUrl || (ex.photoFrames && ex.photoFrames.length > 0));
       if (!hasMedia) return false;
       if (domain !== 'all' && ex.domain !== domain) return false;
-      if (mediaFilter === 'real_photo' && !(ex.photoFrames && ex.photoFrames.length > 0)) return false;
       if (mediaFilter === 'video' && !ex.videoUrl) return false;
+      if (mediaFilter === 'animated_gif' && !ex.gifUrl) return false;
+      if (mediaFilter === 'real_photo' && !(ex.photoFrames && ex.photoFrames.length > 0)) return false;
       if (region !== 'all' && ex.region !== region) return false;
       if (conditionFilters.length > 0) {
         const tags = ex.safeFor || (ex.pregnancySafe ? ['hamilelik'] : []);
@@ -63,9 +64,9 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
       return (
         ex.name.toLowerCase().includes(q) ||
         (ex.englishName || '').toLowerCase().includes(q) ||
-        ex.muscle.toLowerCase().includes(q) ||
-        ex.region.toLowerCase().includes(q) ||
-        ex.equipment.toLowerCase().includes(q)
+        (ex.muscle || '').toLowerCase().includes(q) ||
+        (ex.region || '').toLowerCase().includes(q) ||
+        (ex.equipment || '').toLowerCase().includes(q)
       );
     });
   }, [exercises, query, domain, mediaFilter, region, conditionFilters]);
@@ -162,7 +163,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               { id: 'fizyoterapi', label: 'Klinik Fizyoterapi' },
               { id: 'postur', label: 'Postür & Omurga' },
               { id: 'hamilelik', label: 'Hamilelik' },
-              { id: 'fitness', label: 'Fitness (Gerçek Foto)' },
+              { id: 'fitness', label: 'Fitness & Kuvvet' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -184,9 +185,10 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'all', label: 'Tümü' },
+              { id: 'all', label: 'Tümü (2.400+)' },
+              { id: 'video', label: 'HD Gerçek Video' },
+              { id: 'animated_gif', label: 'Akıcı Animasyon (1.500)' },
               { id: 'real_photo', label: 'Gerçek İnsan Foto' },
-              { id: 'video', label: 'Videolu' },
             ].map((mf) => (
               <button
                 key={mf.id}

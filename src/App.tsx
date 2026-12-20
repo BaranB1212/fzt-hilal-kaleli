@@ -62,6 +62,7 @@ const ClinicianApp: React.FC = () => {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [settings, setSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
+  const [exerciseDbAnimated, setExerciseDbAnimated] = useState<ExerciseItem[]>([]);
   const [freePhotoExercises, setFreePhotoExercises] = useState<ExerciseItem[]>([]);
   const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -128,6 +129,11 @@ const ClinicianApp: React.FC = () => {
 
   useEffect(() => {
     refreshAll();
+    // Load 1,525 smooth animated ExerciseDB GIFs + 25 real HD trainer MP4 videos (ymove)
+    fetch('/data/exercisedb-gifs.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: ExerciseItem[]) => setExerciseDbAnimated(data))
+      .catch(() => setExerciseDbAnimated([]));
     // Load 873 100% real-human photo-sequence exercises (free-exercise-db)
     fetch('/data/free-exercises.json')
       .then((r) => (r.ok ? r.json() : []))
@@ -145,8 +151,8 @@ const ClinicianApp: React.FC = () => {
   }, [isAdminAuth]);
 
   const allExercises = useMemo(
-    () => [...customExercises, ...PHYSIO_EXERCISES, ...freePhotoExercises],
-    [customExercises, freePhotoExercises]
+    () => [...customExercises, ...PHYSIO_EXERCISES, ...exerciseDbAnimated, ...freePhotoExercises],
+    [customExercises, exerciseDbAnimated, freePhotoExercises]
   );
 
   const selectedPatient = useMemo(
