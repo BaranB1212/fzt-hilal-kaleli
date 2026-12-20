@@ -229,6 +229,8 @@ export interface ServicePackage {
   category?: 'online' | 'evde_terapi';
   onlyForFemale?: boolean; // true ise sadece Kadın danışanlara görünür (Erkeklere gizli)
   sessionCount?: number;
+  durationDays?: number; // Online süreli paket gün sayısı (örn. 30, 90)
+  totalSessions?: number; // Evde hizmet / seanslı paket adedi (örn. 1, 5, 10)
   badge?: string;
   durationLabel: string; // örn. "4 Hafta / Aylık" veya "5 Seanslık Paket"
   sessionsInfo: string; // örn. "4 Canlı Görüşme + Haftalık Takip"
@@ -302,6 +304,26 @@ export interface PatientMessage {
   read?: boolean;
 }
 
+export interface PackageSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  note?: string;
+}
+
+export interface PatientPackageSubscription {
+  id: string;
+  packageId?: string;
+  packageName: string;
+  category: 'online' | 'evde_terapi';
+  purchasedAt: string; // YYYY-MM-DD (Talep / Satın alma tarihi)
+  startedAt?: string; // YYYY-MM-DD (Paketi Başlat tarihi)
+  durationDays?: number; // Süreli paket (örn. 30, 90 gün)
+  totalSessions?: number; // Seanslı paket (örn. 1, 5, 10 seans)
+  sessionLogs: PackageSessionLog[];
+  status: 'bekliyor' | 'aktif' | 'tamamlandi' | 'iptal';
+  note?: string;
+}
+
 export interface PatientNotification {
   id: string;
   createdAt: string;
@@ -337,6 +359,7 @@ export interface Patient {
   scaleResults?: ClinicalScaleResult[];
   messages?: PatientMessage[];
   patientNotifications?: PatientNotification[]; // Fzt. Hilal değişiklik yaptığında danışana özel bildirimler
+  subscriptions?: PatientPackageSubscription[]; // Danışana tanımlı aktif/geçmiş paketler & seans kayıtları
   payments: PaymentRecord[];
   activities: ActivityLog[];
 }

@@ -63,6 +63,7 @@ import { ReportMode } from '../components/PrintableReport';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
+import { PatientPackagesSection } from '../components/PatientPackagesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { CLINICAL_TEMPLATES, ClinicalTemplate } from '../data/clinicalTemplates';
 
@@ -195,6 +196,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [payAgreed, setPayAgreed] = useState(String(patient.agreedFee || packages[0]?.price || 3500));
   const [payPaid, setPayPaid] = useState('0');
   const [payMethod, setPayMethod] = useState<PaymentRecord['method']>('Havale / EFT');
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState('');
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
 
@@ -497,7 +499,17 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     if (editingPaymentId) {
       const nextPayments = patient.payments.map((p) =>
         p.id === editingPaymentId
-          ? { ...p, packageId: pkg?.id, packageName: pkgName, agreedAmount: agreed, paidAmount: paid, method: payMethod, status, note: payNote }
+          ? {
+              ...p,
+              packageId: pkg?.id,
+              packageName: pkgName,
+              agreedAmount: agreed,
+              paidAmount: paid,
+              paymentDate: payDate ? `${payDate}T12:00:00.000Z` : p.paymentDate,
+              method: payMethod,
+              status,
+              note: payNote,
+            }
           : p
       );
       const next = appendActivity(
@@ -520,7 +532,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       agreedAmount: agreed,
       paidAmount: paid,
       currency: pkg?.currency || 'TL',
-      paymentDate: new Date().toISOString(),
+      paymentDate: payDate ? `${payDate}T12:00:00.000Z` : new Date().toISOString(),
       method: payMethod,
       status,
       note: payNote,
@@ -552,6 +564,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     setPayAgreed(String(pay.agreedAmount));
     setPayPaid(String(pay.paidAmount));
     setPayMethod(pay.method);
+    setPayDate((pay.paymentDate || '').slice(0, 10) || new Date().toISOString().slice(0, 10));
     setPayNote(pay.note || '');
   };
 
@@ -1900,12 +1913,46 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   <p className="text-sm text-[#1E2422] leading-relaxed">{aiResult.summary}</p>
                 </div>
                 <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-1.5">
-                  <div className="text-[11px] font-bold uppercase text-[#5C6763]">
-                    Biyomekanik &amp; Yaşam Tarzı Değerlendirmesi
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold uppercase text-[#5C6763]">
+                      Biyomekanik &amp; Yaşam Tarzı Değerlendirmesi
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                        aiResult.source === 'gemini'
+                          ? 'bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]'
+                          : 'bg-[#FFF8EB] text-[#8A5A2B] border border-[#E5C9A8]'
+                      }`}
+                    >
+                      {aiResult.source === 'gemini'
+                        ? `Canlı Google Gemini AI (${aiResult.modelUsed || 'gemini-3.5-flash-lite'})${
+                            aiResult.visionImagesAnalyzed ? ` • ${aiResult.visionImagesAnalyzed} MR/Röntgen Görseli Okundu` : ''
+                          }`
+                        : 'Yerel Klinik Kural Motoru (Canlı sitede Gemini API aktif)'}
+                    </span>
                   </div>
                   <p className="text-sm text-[#384742] leading-relaxed">{aiResult.biomechanicalInsight}</p>
                 </div>
               </div>
+
+              {/* Gemini Multimodal Vision MR / Röntgen Findings */}
+              {aiResult.imagingVisionFindings && aiResult.imagingVisionFindings.length > 0 && (
+                <div className="bg-[#EEF4F8] border border-[#BDD4E4] rounded-2xl p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#1B4965]">
+                      MR / Röntgen &amp; e-Nabız Görsel Okuma Bulguları (Gemini Vision)
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#3C6E8F]">
+                      Fizyoterapi ön-değerlendirme desteğidir; kesin tıbbi tanı yerine geçmez
+                    </span>
+                  </div>
+                  <ul className="list-disc list-inside text-xs text-[#1E3A4C] space-y-1">
+                    {aiResult.imagingVisionFindings.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {/* Risk & Contraindications */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2075,6 +2122,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       {/* ================= TAB 6: PAKET & ÖDEME ================= */}
       {tab === 'odeme' && (
         <div className="space-y-5">
+          {/* Kişiye Özel Paket Başlatma, Kalan Gün & Evde Hizmet Seans Takibi */}
+          <PatientPackagesSection
+            patient={patient}
+            packages={packages}
+            onUpdatePatient={onUpdatePatient}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white rounded-2xl border border-[#E5E0D8] p-4">
               <div className="text-xs text-[#5C6763]">Anlaşılan Toplam</div>
@@ -2163,6 +2217,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               />
             )}
             <div className="flex flex-wrap gap-3">
+              <input
+                type="date"
+                value={payDate}
+                onChange={(e) => setPayDate(e.target.value)}
+                title="Ödeme Tarihi"
+                className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+              />
               <input
                 value={payNote}
                 onChange={(e) => setPayNote(e.target.value)}

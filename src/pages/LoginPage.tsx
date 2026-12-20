@@ -8,6 +8,7 @@ import {
   getRememberedPatient,
   recordFailedLoginAttempt,
   resetLoginAttempts,
+  setAuthenticatedPatientSession,
   setRememberedAdmin,
   setRememberedPatient,
   setSessionToken,
@@ -120,6 +121,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         const found = await authenticatePatient(username, password);
         if (found) {
           resetLoginAttempts();
+          setAuthenticatedPatientSession(found.token, rememberMe);
           if (rememberMe) {
             setRememberedPatient({
               token: found.token,

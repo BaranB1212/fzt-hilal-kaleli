@@ -70,9 +70,30 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  const { prompt } = req.body || {};
+  const { prompt, images } = req.body || {};
   if (!prompt || typeof prompt !== 'string' || prompt.length > 45000) {
     return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
+  }
+
+  // Optional Multimodal Vision support for uploaded MR / X-ray / e-Nabiz report images (max 4)
+  const validImages: { mimeType: string; data: string }[] = Array.isArray(images)
+    ? images
+        .slice(0, 4)
+        .filter(
+          (img: any) =>
+            img &&
+            typeof img.mimeType === 'string' &&
+            img.mimeType.startsWith('image/') &&
+            typeof img.data === 'string' &&
+            img.data.length > 50 &&
+            img.data.length < 2_500_000
+        )
+        .map((img: any) => ({ mimeType: img.mimeType, data: img.data }))
+    : [];
+
+  const parts: any[] = [{ text: prompt }];
+  for (const img of validImages) {
+    parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   }
 
   const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
@@ -86,7 +107,7 @@ export default async function handler(req: any, res: any) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
+            contents: [{ parts }],
             generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
           }),
         }
@@ -97,7 +118,7 @@ export default async function handler(req: any, res: any) {
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
-      return res.status(200).json({ ok: true, model, result: parsed });
+      return res.status(200).json({ ok: true, model, visionCount: validImages.length, result: parsed });
     } catch {
       // try next model
     }

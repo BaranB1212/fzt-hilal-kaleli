@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
@@ -8,10 +8,15 @@ import {
   CheckCircle2,
   ClipboardList,
   Dumbbell,
+  Eye,
+  EyeOff,
   FileText,
   Home,
+  KeyRound,
+  LogOut,
   MessageCircle,
   Send,
+  X,
 } from 'lucide-react';
 import { ClinicSettings, Patient, PatientMessage, ServicePackage } from '../types/clinic';
 import {
@@ -21,22 +26,91 @@ import {
   formatDateTr,
   generateId,
   loadPackages,
+  loadPatients,
   loadSettings,
+  normalizeUsername,
   recordPatientPresence,
   savePatient,
 } from '../lib/storage';
+import { clearPatientSession, getRememberedPatient, setRememberedPatient } from '../lib/security';
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
+  const navigate = useNavigate();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [msgText, setMsgText] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
+
+  // Hesap bilgileri / şifre düzenleme modalı
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [accountErr, setAccountErr] = useState('');
+  const [accountSaved, setAccountSaved] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
+
+  const handleOpenAccount = () => {
+    if (!patient) return;
+    setNewUsername(patient.username || '');
+    setNewPassword(patient.password || '');
+    setAccountErr('');
+    setAccountSaved('');
+    setShowAccountModal(true);
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patient) return;
+    setAccountErr('');
+    setAccountSaved('');
+    const cleanUser = newUsername.trim();
+    const cleanPass = newPassword.trim();
+    if (cleanUser.length < 3) {
+      setAccountErr('Kullanıcı adı en az 3 karakter olmalıdır.');
+      return;
+    }
+    if (cleanPass.length < 4) {
+      setAccountErr('Şifreniz en az 4 karakter olmalıdır.');
+      return;
+    }
+    setSavingAccount(true);
+    try {
+      const allPts = await loadPatients();
+      const normTarget = normalizeUsername(cleanUser);
+      const conflict = allPts.find(
+        (other) => other.id !== patient.id && normalizeUsername(other.username || '') === normTarget
+      );
+      if (conflict) {
+        setAccountErr('Bu kullanıcı adı başka bir danışan tarafından kullanılıyor. Lütfen farklı bir kullanıcı adı seçin.');
+        return;
+      }
+      const next = appendActivity(
+        { ...patient, username: cleanUser, password: cleanPass },
+        'danisan',
+        'Hesap kullanıcı adı / şifresini güncelledi'
+      );
+      await savePatient(next);
+      setPatient(next);
+      if (getRememberedPatient()?.token === next.token) {
+        setRememberedPatient({ token: next.token, fullName: next.fullName, username: cleanUser });
+      }
+      setAccountSaved('Hesap bilgileriniz güvenle güncellendi ✓');
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const handleLogout = () => {
+    clearPatientSession();
+    navigate('/giris', { replace: true });
+  };
 
   useEffect(() => {
     (async () => {
@@ -131,9 +205,27 @@ export const PublicPatientPortalPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-14">
-      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-5 py-7 shadow-sm">
+      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-5 py-6 shadow-sm">
         <div className="max-w-3xl mx-auto space-y-4">
-          <BrandLogo size="md" light subtitle="Kişiye Özel Online Fizyoterapi Portalı" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <BrandLogo size="md" light subtitle="Kişiye Özel Online Fizyoterapi Portalı" />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenAccount}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> Hesabım
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D14334]/90 hover:bg-[#B01E14] text-white text-xs font-bold cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Çıkış Yap
+              </button>
+            </div>
+          </div>
           <div className="pt-2 border-t border-white/15 flex flex-wrap items-end justify-between gap-2">
             <div>
               <div className="text-xs text-[#E7D3B0]">Hoş Geldiniz,</div>
@@ -145,6 +237,86 @@ export const PublicPatientPortalPage: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Hesabım / Şifre Düzenleme Modalı */}
+      {showAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveAccount}
+            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">Hesap Bilgilerim</h2>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="p-1.5 rounded-xl hover:bg-[#F3F0EA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-[#5C6763]">
+              Kullanıcı adınızı ve şifrenizi buradan güncelleyebilirsiniz. Aynı kullanıcı adı başka bir danışanda varsa sistem sizi uyarır.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Kullanıcı Adı</label>
+                <input
+                  required
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Yeni Şifre</label>
+                <div className="relative">
+                  <input
+                    required
+                    type={showNewPass ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPass((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6C7773] p-1 cursor-pointer"
+                  >
+                    {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+            {accountErr && (
+              <div className="text-xs font-semibold text-[#9E3223] bg-[#FDF4F2] border border-[#F2CFC9] rounded-xl p-3">
+                {accountErr}
+              </div>
+            )}
+            {accountSaved && (
+              <div className="text-xs font-semibold text-[#1C5C3A] bg-[#EBF7F0] border border-[#A6D8BC] rounded-xl p-3">
+                {accountSaved}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#5C6763] cursor-pointer"
+              >
+                Kapat
+              </button>
+              <button
+                type="submit"
+                disabled={savingAccount}
+                className="px-5 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {savingAccount ? 'Kaydediliyor...' : 'Bilgileri Güncelle'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
         {/* Kişiye Özel Fzt. Hilal Kaleli Bildirimleri */}

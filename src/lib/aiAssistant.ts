@@ -36,6 +36,9 @@ export interface PackageRecommendation {
 
 export interface ClinicalAnalysisResult {
   source: 'gemini' | 'local';
+  modelUsed?: string;
+  visionImagesAnalyzed?: number;
+  imagingVisionFindings?: string[];
   clinicalScore: ClinicalScoreBreakdown;
   summary: string;
   biomechanicalInsight: string;
@@ -377,6 +380,7 @@ KLİNİK ALTIN KURALLAR:
 YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
 {
   "summary": "5-6 cümlelik derin klinik değerlendirme ve olası biyomekanik/doku kaynağı yorumu (yalnızca Fzt. Hilal Kaleli görür; MR/tanı, VAS, ağrı karakteri ve kırmızı bayrak korelasyonuyla)",
+  "imagingVisionFindings": ["Eğer ekte MR/Röntgen/e-Nabız rapor görseli varsa, görselden okunan bulgular ve fizyoterapi açısından ön-değerlendirme maddeleri (kesin tıbbi tanı değil, fizyoterapi klinik destek notu olarak). Görsel yoksa boş dizi [] döndür."],
   "biomechanicalInsight": "3-4 cümlelik postür, mesleki yüklenme, oturma süresi, BKİ ve kinetik zincir ilişkisi analizi",
   "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı, anlaşılır ve güven veren Türkçe değerlendirme raporu.",
   "riskAlerts": ["kırmızı bayraklar, MR güncelliği, doktor kısıtları, ilaç/kronik hastalık dikkat noktaları"],
@@ -463,7 +467,7 @@ ${JSON.stringify({
 EGZERSİZ KATALOĞU (YALNIZCA bu listedeki TAM exerciseId değerlerinden 5-7 adet seç):
 ${physioCatalogSummary}`;
 
-  const mapParsedResult = (parsed: any): ClinicalAnalysisResult => {
+  const mapParsedResult = (parsed: any, modelUsed?: string, visionCount = 0): ClinicalAnalysisResult => {
     const validIds = new Set(catalog.map((c) => c.id));
     const cleanedPrescription: SuggestedPrescriptionItem[] = Array.isArray(parsed.suggestedPrescription)
       ? parsed.suggestedPrescription.filter((it: SuggestedPrescriptionItem) => validIds.has(it.exerciseId))
@@ -489,6 +493,11 @@ ${physioCatalogSummary}`;
 
     return {
       source: 'gemini',
+      modelUsed: modelUsed || 'gemini-3.5-flash-lite',
+      visionImagesAnalyzed: visionCount,
+      imagingVisionFindings: Array.isArray(parsed.imagingVisionFindings)
+        ? parsed.imagingVisionFindings.filter((s: any) => typeof s === 'string' && s.trim())
+        : [],
       clinicalScore: baseline.clinicalScore,
       summary: parsed.summary || baseline.summary,
       biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
@@ -507,6 +516,15 @@ ${physioCatalogSummary}`;
     };
   };
 
+  // Extract up to 4 uploaded MR / X-ray images for Gemini Multimodal Vision
+  const visionImages = (anm.imaging.images || [])
+    .slice(0, 4)
+    .map((img) => {
+      const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(img.dataUrl || '');
+      return m ? { name: img.name, mimeType: m[1], data: m[2] } : null;
+    })
+    .filter((x): x is { name: string; mimeType: string; data: string } => x !== null);
+
   // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
   try {
     const token = getSessionToken();
@@ -516,12 +534,12 @@ ${physioCatalogSummary}`;
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, images: visionImages }),
     });
     if (proxyRes.ok) {
       const proxyData = await proxyRes.json();
       if (proxyData?.ok && proxyData?.result) {
-        return mapParsedResult(proxyData.result);
+        return mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0);
       }
     }
   } catch {

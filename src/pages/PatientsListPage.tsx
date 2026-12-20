@@ -45,7 +45,7 @@ export const PatientsListPage: React.FC<PatientsListPageProps> = ({
     const newPatient: Patient = {
       id,
       token: generateToken(fullName),
-      username: generateUsername(fullName),
+      username: generateUsername(fullName, patients),
       password: generatePassword(),
       fullName: fullName.trim(),
       phone: phone.trim(),

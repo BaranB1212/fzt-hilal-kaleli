@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react';
+import { Eye, EyeOff, Home, Pencil, Plus, Power, Trash2, Wallet, X } from 'lucide-react';
 import { Patient, ServicePackage } from '../types/clinic';
 import { formatDateTr, generateId } from '../lib/storage';
 
@@ -18,17 +18,21 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
 }) => {
   const [editingPkg, setEditingPkg] = useState<ServicePackage | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [catFilter, setCatFilter] = useState<'all' | 'online' | 'evde_terapi' | 'inactive'>('all');
 
-  const openNew = () => {
+  const openNew = (defaultCategory: 'online' | 'evde_terapi' = 'online') => {
     setIsNew(true);
     setEditingPkg({
       id: generateId('pkg'),
       name: '',
-      category: 'online',
-      onlyForFemale: false,
-      durationLabel: '4 Hafta',
+      category: defaultCategory,
+      onlyForFemale: defaultCategory === 'evde_terapi',
+      durationLabel: defaultCategory === 'evde_terapi' ? '5 Seans' : '4 Hafta',
+      durationDays: defaultCategory === 'online' ? 30 : undefined,
+      totalSessions: defaultCategory === 'evde_terapi' ? 5 : undefined,
+      badge: '',
       sessionsInfo: '',
-      price: 3500,
+      price: defaultCategory === 'evde_terapi' ? 4500 : 3500,
       currency: 'TL',
       description: '',
       showInPatientForm: true,
@@ -58,6 +62,20 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
     await onSavePackages(next);
   };
 
+  const toggleActive = async (id: string) => {
+    const next = packages.map((p) =>
+      p.id === id ? { ...p, active: !p.active } : p
+    );
+    await onSavePackages(next);
+  };
+
+  const visiblePackages = packages.filter((p) => {
+    if (catFilter === 'inactive') return !p.active;
+    if (catFilter === 'online') return (p.category || 'online') === 'online';
+    if (catFilter === 'evde_terapi') return p.category === 'evde_terapi';
+    return true;
+  });
+
   const deletePkg = async (id: string) => {
     if (!confirm('Bu paketi silmek istediğinize emin misiniz?')) return;
     await onSavePackages(packages.filter((p) => p.id !== id));
@@ -82,12 +100,43 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
             Paket fiyat ve detaylarını istediğiniz zaman düzenleyebilir, her danışanın profilinden kişiye özel paket ve ödeme takibi yapabilirsiniz.
           </p>
         </div>
-        <button
-          onClick={openNew}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold cursor-pointer shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Yeni Paket Oluştur
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => openNew('online')}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Yeni Online Paket
+          </button>
+          <button
+            onClick={() => openNew('evde_terapi')}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-sm"
+          >
+            <Home className="w-4 h-4" /> Yeni Evde Hizmet Paketi
+          </button>
+        </div>
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'all', label: `Tümü (${packages.length})` },
+          { id: 'online', label: `Online (${packages.filter((p) => (p.category || 'online') === 'online').length})` },
+          { id: 'evde_terapi', label: `Evde Hizmetler (${packages.filter((p) => p.category === 'evde_terapi').length})` },
+          { id: 'inactive', label: `Satıştan Çıkarılanlar (${packages.filter((p) => !p.active).length})` },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setCatFilter(f.id as typeof catFilter)}
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+              catFilter === f.id
+                ? 'bg-[#25423B] text-white border-[#25423B]'
+                : 'bg-white text-[#4A5551] border-[#DDD6CC] hover:border-[#3B665B]'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
       {/* Summary KPIs */}
@@ -114,8 +163,15 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
 
       {/* Package Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {packages.map((pkg) => (
-          <div key={pkg.id} className="bg-white rounded-3xl border border-[#E5E0D8] p-5 space-y-3 shadow-sm">
+        {visiblePackages.map((pkg) => (
+          <div
+            key={pkg.id}
+            className={`rounded-3xl border p-5 space-y-3 shadow-sm transition-opacity ${
+              pkg.active
+                ? 'bg-white border-[#E5E0D8]'
+                : 'bg-[#F6F4F0] border-[#D8D2C8] opacity-75'
+            }`}
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
@@ -144,18 +200,32 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
             <p className="text-xs text-[#4A5551] font-medium">{pkg.sessionsInfo}</p>
             <p className="text-xs text-[#6C7773]">{pkg.description}</p>
             <div className="pt-2 border-t border-[#F0ECE4] flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => toggleFormVisibility(pkg.id)}
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full cursor-pointer ${
-                  pkg.showInPatientForm
-                    ? 'bg-[#EBF2EF] text-[#3B665B]'
-                    : 'bg-[#F3F0EA] text-[#6C7773]'
-                }`}
-              >
-                {pkg.showInPatientForm ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                {pkg.showInPatientForm ? 'Anamnezde Görünür' : 'Sadece Size Özel'}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleActive(pkg.id)}
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer ${
+                    pkg.active
+                      ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                      : 'bg-[#FCECE9] text-[#9E3223]'
+                  }`}
+                >
+                  <Power className="w-3 h-3" />
+                  {pkg.active ? 'Satışta (Aktif)' : 'Satıştan Çıkarıldı'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleFormVisibility(pkg.id)}
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-full cursor-pointer ${
+                    pkg.showInPatientForm
+                      ? 'bg-[#EBF2EF] text-[#3B665B]'
+                      : 'bg-[#F3F0EA] text-[#6C7773]'
+                  }`}
+                >
+                  {pkg.showInPatientForm ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  {pkg.showInPatientForm ? 'Sitede & Formda' : 'Gizli'}
+                </button>
+              </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -243,12 +313,12 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
         </div>
       </div>
 
-      {/* Add / Edit Package Modal */}
+      {/* Add / Edit Package Modal (Mobile Scrollable) */}
       {editingPkg && (
-        <div className="fixed inset-0 z-50 bg-[#1E2422]/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#1E2422]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <form
             onSubmit={handleSaveModal}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-editorial text-2xl font-bold">
@@ -362,15 +432,66 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B]">
-                <input
-                  type="checkbox"
-                  checked={editingPkg.showInPatientForm}
-                  onChange={(e) => setEditingPkg({ ...editingPkg, showInPatientForm: e.target.checked })}
-                  className="accent-[#3B665B]"
-                />
-                Danışan anamnez formunda seçilebilir olarak göster
-              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+                    {(editingPkg.category || 'online') === 'evde_terapi' ? 'Seans Adedi' : 'Süre (Gün)'}
+                  </label>
+                  {(editingPkg.category || 'online') === 'evde_terapi' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingPkg.totalSessions || ''}
+                      onChange={(e) =>
+                        setEditingPkg({ ...editingPkg, totalSessions: Number(e.target.value) || undefined })
+                      }
+                      placeholder="Örn. 1, 5, 10"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingPkg.durationDays || ''}
+                      onChange={(e) =>
+                        setEditingPkg({ ...editingPkg, durationDays: Number(e.target.value) || undefined })
+                      }
+                      placeholder="Örn. 30, 90"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                  )}
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[#4A5551] mb-1">Öne Çıkan Rozet (İsteğe Bağlı)</label>
+                  <input
+                    value={editingPkg.badge || ''}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, badge: e.target.value })}
+                    placeholder="Örn. En Çok Tercih Edilen, %15 Avantajlı..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1C5C3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editingPkg.active}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, active: e.target.checked })}
+                    className="accent-[#1C5C3A]"
+                  />
+                  Paket Satışta (Aktif) — kapatırsanız siteden ve formlardan anında kaldırılır
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editingPkg.showInPatientForm}
+                    onChange={(e) => setEditingPkg({ ...editingPkg, showInPatientForm: e.target.checked })}
+                    className="accent-[#3B665B]"
+                  />
+                  Danışan anamnez formunda ve ana web sitesinde göster
+                </label>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

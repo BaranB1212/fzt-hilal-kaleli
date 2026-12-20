@@ -34,6 +34,7 @@ import {
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
 import { BrandLogo } from './components/BrandLogo';
+import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
 import { isRememberedAdminValid, setRememberedAdmin, setSessionToken } from './lib/security';
 import { DashboardPage } from './pages/DashboardPage';
@@ -299,19 +300,35 @@ const ClinicianApp: React.FC = () => {
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="no-print md:hidden bg-white border-b border-[#E5E0D8] px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+      <header className="no-print md:hidden bg-white border-b border-[#E5E0D8] px-3.5 py-2.5 flex items-center justify-between gap-2 sticky top-0 z-30">
         <BrandLogo size="sm" subtitle="Online Danışmanlık" />
-        <button
-          onClick={() => setShowNotifDropdown((s) => !s)}
-          className="relative p-2 rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] text-[#25423B] cursor-pointer"
-        >
-          <Bell className="w-5 h-5" />
-          {unreadPatients.length > 0 && (
-            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D14334] text-white text-[10px] font-bold flex items-center justify-center">
-              {unreadPatients.length}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center gap-1.5 relative">
+          <button
+            onClick={() => setShowNotifDropdown((s) => !s)}
+            aria-label="Bildirimler"
+            className="relative p-2 rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] text-[#25423B] cursor-pointer"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadPatients.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D14334] text-white text-[10px] font-bold flex items-center justify-center">
+                {unreadPatients.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => {
+              sessionStorage.removeItem(ADMIN_SESSION_KEY);
+              localStorage.removeItem(ADMIN_SESSION_KEY);
+              setRememberedAdmin(false);
+              setSessionToken('');
+              setIsAdminAuth(false);
+            }}
+            aria-label="Çıkış Yap"
+            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#FDF4F2] border border-[#F2CFC9] text-[11px] font-bold text-[#9E3223] cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Çıkış
+          </button>
+        </div>
       </header>
 
       {/* Main Content Wrapper */}
@@ -534,10 +551,38 @@ export function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/giris" element={<ClinicianApp />} />
         <Route path="/panel" element={<ClinicianApp />} />
-        <Route path="/danisan/:token" element={<PublicPatientPortalPage />} />
-        <Route path="/form/anamnez/:token" element={<PublicAnamnesisPage />} />
-        <Route path="/form/takip/:token" element={<PublicFollowUpPage />} />
-        <Route path="/program/:token" element={<PublicProgramPage />} />
+        <Route
+          path="/danisan/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicPatientPortalPage />
+            </PatientAuthGuard>
+          }
+        />
+        <Route
+          path="/form/anamnez/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicAnamnesisPage />
+            </PatientAuthGuard>
+          }
+        />
+        <Route
+          path="/form/takip/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicFollowUpPage />
+            </PatientAuthGuard>
+          }
+        />
+        <Route
+          path="/program/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicProgramPage />
+            </PatientAuthGuard>
+          }
+        />
         <Route path="*" element={<LandingPage />} />
       </Routes>
     </BrowserRouter>

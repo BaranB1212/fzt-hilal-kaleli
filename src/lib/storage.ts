@@ -57,12 +57,18 @@ export function normalizeUsername(raw: string): string {
     .replace(/\s+/g, '');
 }
 
-export function generateUsername(fullName: string): string {
-  const base = normalizeUsername(fullName)
-    .replace(/[^a-z0-9]+/g, '.')
-    .replace(/^\.|\.$/g, '')
-    .slice(0, 20);
-  return base || `danisan.${Math.floor(100 + Math.random() * 899)}`;
+export function generateUsername(fullName: string, existing?: { username?: string }[]): string {
+  const base =
+    normalizeUsername(fullName)
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.|\.$/g, '')
+      .slice(0, 20) || `danisan.${Math.floor(100 + Math.random() * 899)}`;
+  if (!existing || existing.length === 0) return base;
+  const taken = new Set(existing.map((p) => normalizeUsername(p.username || '')));
+  if (!taken.has(normalizeUsername(base))) return base;
+  let suffix = 2;
+  while (taken.has(normalizeUsername(`${base}${suffix}`))) suffix += 1;
+  return `${base}${suffix}`;
 }
 
 export function generatePassword(): string {

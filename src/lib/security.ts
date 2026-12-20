@@ -175,3 +175,50 @@ export function getRememberedPatient(): { token: string; fullName: string; usern
     return null;
   }
 }
+
+// Strict Patient Session Gate (prevents passwordless URL access!)
+const PATIENT_AUTH_TOKEN_KEY = 'fzt_hilal_patient_auth_token_v1';
+const ADMIN_SESSION_FLAG_KEY = 'fzt_hilal_admin_logged_in_v1';
+
+export function setAuthenticatedPatientSession(token: string, remember = false): void {
+  try {
+    sessionStorage.setItem(PATIENT_AUTH_TOKEN_KEY, token);
+    if (!remember) {
+      // Keep sessionStorage only; do not persist to localStorage
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearPatientSession(): void {
+  try {
+    sessionStorage.removeItem(PATIENT_AUTH_TOKEN_KEY);
+    localStorage.removeItem(REMEMBER_PATIENT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function isPatientSessionAuthorized(token?: string): boolean {
+  if (!token) return false;
+  try {
+    // 1. Admin (Fzt. Hilal Kaleli) can preview any patient link while logged in
+    if (sessionStorage.getItem(ADMIN_SESSION_FLAG_KEY) === 'true' || isRememberedAdminValid()) {
+      return true;
+    }
+    // 2. Active patient session for this exact token
+    if (sessionStorage.getItem(PATIENT_AUTH_TOKEN_KEY) === token) {
+      return true;
+    }
+    // 3. Remembered patient for this exact token
+    const rem = getRememberedPatient();
+    if (rem && rem.token === token) {
+      sessionStorage.setItem(PATIENT_AUTH_TOKEN_KEY, token);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
