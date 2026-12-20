@@ -4,6 +4,7 @@ import { ExerciseItem } from '../types/clinic';
 import { PHYSIO_EXERCISES } from '../data/physioExercises';
 
 interface ExerciseVisualProps {
+  exerciseId?: string;
   videoUrl?: string;
   gifUrl?: string;
   thumbUrl?: string;
@@ -34,6 +35,7 @@ function isDirectVideo(url?: string): boolean {
 }
 
 export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
+  exerciseId,
   videoUrl,
   gifUrl,
   thumbUrl,
@@ -50,20 +52,45 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   // Auto-resolve real-human photoFrames for legacy/seeded exercises that omitted photoFrames
   const resolvedPhotoFrames = useMemo(() => {
     if (Array.isArray(photoFrames) && photoFrames.length > 0) return photoFrames;
-    const lower = name.toLowerCase();
+    if (exerciseId) {
+      const byId = PHYSIO_EXERCISES.find((e) => e.id === exerciseId);
+      if (byId?.photoFrames?.length) return byId.photoFrames;
+    }
+    const lower = name.toLocaleLowerCase('tr-TR');
     const byName = PHYSIO_EXERCISES.find(
       (e) =>
-        e.name.toLowerCase() === lower ||
-        lower.includes(e.name.toLowerCase().split('(')[0].trim()) ||
-        (e.englishName && lower.includes(e.englishName.toLowerCase()))
+        e.name.toLocaleLowerCase('tr-TR') === lower ||
+        lower.includes(e.name.toLocaleLowerCase('tr-TR').split('(')[0].trim()) ||
+        (e.englishName && lower.includes(e.englishName.toLocaleLowerCase('tr-TR')))
     );
     if (byName?.photoFrames?.length) return byName.photoFrames;
-    if (svgAnimationType) {
-      const byAnim = PHYSIO_EXERCISES.find((e) => e.svgAnimationType === svgAnimationType);
-      if (byAnim?.photoFrames?.length) return byAnim.photoFrames;
+    // Keyword / svgAnimationType fallback
+    const keyMap: Record<string, string> = {
+      quad_set: 'physio_quad_set',
+      clamshell: 'physio_clamshell',
+      glute_bridge: 'physio_glute_bridge',
+      cat_cow: 'physio_cat_cow',
+      wall_angel: 'physio_wall_angel',
+      chin_tuck: 'physio_chin_tuck',
+      bird_dog: 'physio_bird_dog',
+      pendulum: 'physio_pendulum',
+      pelvic_tilt: 'physio_pelvic_tilt',
+      mckenzie: 'physio_mckenzie',
+      dead_bug: 'physio_dead_bug',
+    };
+    const mappedId = svgAnimationType ? keyMap[svgAnimationType] : undefined;
+    if (mappedId) {
+      const byMap = PHYSIO_EXERCISES.find((e) => e.id === mappedId);
+      if (byMap?.photoFrames?.length) return byMap.photoFrames;
+    }
+    if (lower.includes('kuadriseps') || lower.includes('diz altı')) {
+      return PHYSIO_EXERCISES.find((e) => e.id === 'physio_quad_set')?.photoFrames;
+    }
+    if (lower.includes('clamshell') || lower.includes('istiridye')) {
+      return PHYSIO_EXERCISES.find((e) => e.id === 'physio_clamshell')?.photoFrames;
     }
     return undefined;
-  }, [photoFrames, name, svgAnimationType]);
+  }, [exerciseId, photoFrames, name, svgAnimationType]);
 
   const ytEmbed = getYouTubeEmbedUrl(videoUrl);
   const directVid = isDirectVideo(videoUrl);

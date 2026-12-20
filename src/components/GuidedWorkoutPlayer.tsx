@@ -526,6 +526,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             <div className={`grid gap-4 ${mirrorOn ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
               <div className="relative rounded-3xl overflow-hidden border border-white/15 bg-black">
                 <ExerciseVisual
+                  exerciseId={currentEx.exerciseId}
                   videoUrl={currentEx.videoUrl}
                   gifUrl={currentEx.gifUrl}
                   photoFrames={currentEx.photoFrames}

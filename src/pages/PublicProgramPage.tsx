@@ -338,6 +338,7 @@ export const PublicProgramPage: React.FC = () => {
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                   <ExerciseVisual
+                    exerciseId={ex.exerciseId}
                     videoUrl={ex.videoUrl}
                     gifUrl={ex.gifUrl}
                     photoFrames={ex.photoFrames}
