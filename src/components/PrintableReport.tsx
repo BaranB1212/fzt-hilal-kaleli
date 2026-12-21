@@ -361,6 +361,20 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                     ex.photoFrames && ex.photoFrames.length > 0 ? ex.photoFrames : catEx?.photoFrames;
                   const blockLabel =
                     ex.block === 'isinma' ? 'Isınma' : ex.block === 'soguma' ? 'Soğuma' : 'Ana Egzersiz';
+                  const hasEnglish = (txt: string) =>
+                    /\b(stand|sit|lie|place|hold|keep|lower|raise|push|pull|bend|extend|return|starting|position|shoulder|knees|feet|hands|arms|back|chest|repeat|slowly|inhale|exhale)\b/i.test(
+                      txt
+                    );
+                  const resolvedInstructions =
+                    ex.instructions && ex.instructions.length > 0 && !hasEnglish(ex.instructions.join(' '))
+                      ? ex.instructions
+                      : catEx?.instructions || ex.instructions || [];
+                  const resolvedCautions =
+                    ex.cautions && !hasEnglish(ex.cautions) ? ex.cautions : catEx?.cautions || ex.cautions || '';
+                  const resolvedClinicianNote =
+                    ex.customNote && !hasEnglish(ex.customNote)
+                      ? ex.customNote
+                      : catEx?.clinicianNote || ex.customNote || '';
                   return (
                   <div
                     key={ex.id}
@@ -403,21 +417,21 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                           <span>• Günler: {ex.daysOfWeek.join(', ')}</span>
                         )}
                       </div>
-                      {ex.instructions && ex.instructions.length > 0 && (
+                      {resolvedInstructions.length > 0 && (
                         <ol className="list-decimal list-inside text-[11px] text-[#384742] space-y-0.5 pt-1">
-                          {ex.instructions.map((st, sIdx) => (
+                          {resolvedInstructions.map((st, sIdx) => (
                             <li key={sIdx}>{st}</li>
                           ))}
                         </ol>
                       )}
-                      {ex.cautions && (
+                      {resolvedCautions && (
                         <p className="text-[11px] text-[#8E2A1D] bg-[#FDF4F2] p-2 rounded-lg border border-[#F2CFC9]">
-                          <strong>Dikkat Edilmesi Gerekenler:</strong> {ex.cautions}
+                          <strong>Dikkat Edilmesi Gerekenler:</strong> {resolvedCautions}
                         </p>
                       )}
-                      {ex.customNote && (
-                        <p className="text-xs text-[#4A5551] bg-[#FAF8F5] p-2.5 rounded-lg border border-[#EAE5DC]">
-                          <strong>Fizyoterapist Notu:</strong> {ex.customNote}
+                      {resolvedClinicianNote && (
+                        <p className="text-xs text-[#25423B] bg-[#F3F7F5] p-2.5 rounded-lg border border-[#DDE7E2]">
+                          <strong>Fzt. Hilal Kaleli Notu:</strong> {resolvedClinicianNote}
                         </p>
                       )}
                     </div>

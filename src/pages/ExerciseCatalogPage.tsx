@@ -369,7 +369,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             />
 
             <div className="space-y-2">
-              <div className="text-xs font-bold uppercase text-[#3B665B]">Yapılış Adımları</div>
+              <div className="text-xs font-bold uppercase text-[#3B665B]">Türkçe Yapılış Tarifi</div>
               <ol className="list-decimal list-inside space-y-1.5 text-sm text-[#384742]">
                 {selectedEx.instructions.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -378,8 +378,14 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             </div>
 
             <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-3.5 text-xs text-[#8E2A1D]">
-              <strong>Klinik Uyarı:</strong> {selectedEx.cautions}
+              <strong>Dikkat Edilmesi Gerekenler:</strong> {selectedEx.cautions}
             </div>
+
+            {selectedEx.clinicianNote && (
+              <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-3.5 text-xs text-[#25423B]">
+                <strong>Fzt. Hilal Kaleli Notu:</strong> {selectedEx.clinicianNote}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <div className="text-xs font-bold uppercase text-[#3B665B]">Klinik Uygunluk</div>

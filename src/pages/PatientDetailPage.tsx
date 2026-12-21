@@ -423,7 +423,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       frequency: preset?.frequency || 'Haftada 4 gün',
       instructions: ex.instructions,
       cautions: ex.cautions,
-      customNote: preset?.customNote || ex.instructions[0] || ex.cautions || '',
+      customNote: preset?.customNote || ex.clinicianNote || ex.instructions[0] || ex.cautions || '',
     };
     updateDraftProgram({ ...prg, exercises: [...prg.exercises, row] });
   };
@@ -453,7 +453,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           frequency: item.frequency,
           instructions: found.instructions,
           cautions: found.cautions,
-          customNote: item.customNote,
+          customNote: item.customNote || found.clinicianNote || found.instructions[0] || '',
         } as ProgramExercise;
       })
       .filter((x): x is ProgramExercise => x !== null);
@@ -499,7 +499,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           frequency: item.frequency,
           instructions: found.instructions,
           cautions: found.cautions,
-          customNote: item.customNote,
+          customNote: item.customNote || found.clinicianNote || found.instructions[0] || '',
         } as ProgramExercise;
       })
       .filter((x): x is ProgramExercise => x !== null);

@@ -201,6 +201,7 @@ export interface ExerciseItem {
     | 'general';
   instructions: string[];
   cautions: string;
+  clinicianNote?: string; // Fzt. Hilal Kaleli Notu
   pregnancySafe: boolean;
   safeFor?: ClinicalConditionTag[];
   source: string;
