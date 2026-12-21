@@ -291,6 +291,9 @@ export interface WorkoutExerciseLog {
   exerciseId: string;
   exerciseName: string;
   status: 'yaptim' | 'zorlandim' | 'yapamadim';
+  durationSeconds?: number; // Bu harekette geçirilen toplam aktif süre (saniye)
+  setsCompleted?: number; // Tamamlanan set sayısı
+  totalSets?: number; // Hedef set sayısı
   note?: string;
 }
 

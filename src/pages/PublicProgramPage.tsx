@@ -28,6 +28,7 @@ import { PatientBottomNav } from '../components/PatientBottomNav';
 import { getExerciseAccessState } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 import {
+  buildExerciseIntroCue,
   buildNextExerciseCue,
   prefetchCoachCues,
   unlockCoachAudio,
@@ -79,11 +80,11 @@ export const PublicProgramPage: React.FC = () => {
           if (prgEx.length > 0) {
             prefetchCoachCues(
               [
-                buildNextExerciseCue(prgEx[0].exerciseName),
-                ...(prgEx[1] ? [buildNextExerciseCue(prgEx[1].exerciseName)] : []),
+                buildExerciseIntroCue(prgEx[0]),
                 WORKOUT_CORE_CUES.start,
                 WORKOUT_CORE_CUES.startHold,
                 WORKOUT_CORE_CUES.rest,
+                ...(prgEx[1] ? [buildNextExerciseCue(prgEx[1].exerciseName)] : []),
               ],
               'voice'
             );
@@ -226,12 +227,15 @@ export const PublicProgramPage: React.FC = () => {
       items,
     };
 
+    const cutoff35 = Date.now() - 35 * 86400000;
     const updated = await patchPatientFromPortal(patient.token, (latest) =>
       appendActivity(
         {
           ...latest,
           hasUnreadSubmission: true,
-          workoutLogs: [log, ...(latest.workoutLogs || [])].slice(0, 50),
+          workoutLogs: [log, ...(latest.workoutLogs || [])]
+            .filter((w) => new Date(w.completedAt).getTime() >= cutoff35)
+            .slice(0, 60),
         },
         'danisan',
         `Egzersiz seansını tamamladı (${durationMinutes} dk)`,
@@ -272,12 +276,15 @@ export const PublicProgramPage: React.FC = () => {
       items: res.items,
     };
 
+    const cutoff35 = Date.now() - 35 * 86400000;
     const updated = await patchPatientFromPortal(patient.token, (latest) =>
       appendActivity(
         {
           ...latest,
           hasUnreadSubmission: true,
-          workoutLogs: [log, ...(latest.workoutLogs || [])].slice(0, 50),
+          workoutLogs: [log, ...(latest.workoutLogs || [])]
+            .filter((w) => new Date(w.completedAt).getTime() >= cutoff35)
+            .slice(0, 60),
         },
         'danisan',
         `Canlı rehberli egzersiz seansını tamamladı (${res.durationMinutes} dk)`,

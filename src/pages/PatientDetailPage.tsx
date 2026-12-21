@@ -2255,45 +2255,134 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             }}
           />
 
-          {/* Completed Workout Sessions from Patient */}
-          {patient.workoutLogs && patient.workoutLogs.length > 0 && (
-            <div className="bg-white rounded-3xl border border-[#DDE7E2] p-6 space-y-3 shadow-sm">
-              <h3 className="font-editorial text-xl font-bold text-[#25423B]">
-                Danışanın Tamamladığı Egzersiz Seansları ({patient.workoutLogs.length})
-              </h3>
-              <div className="space-y-3">
-                {patient.workoutLogs.map((wl) => (
-                  <div key={wl.id} className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <strong className="text-[#25423B]">{formatDateTr(wl.completedAt)} • {wl.durationMinutes} dakika çalıştı</strong>
-                      {wl.overallPainAfter !== undefined && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#FCECE9] text-[#9E3223] font-bold">
-                          Seans Sonrası Ağrı: {wl.overallPainAfter}/10
-                        </span>
-                      )}
+          {/* Son 30 Gün Egzersiz Takibi & Hareket Süre Analizi */}
+          {patient.workoutLogs && patient.workoutLogs.length > 0 && (() => {
+            const cutoff30 = Date.now() - 30 * 86400000;
+            const logs30 = patient.workoutLogs.filter(
+              (wl) => new Date(wl.completedAt).getTime() >= cutoff30
+            );
+            const shownLogs = logs30.length > 0 ? logs30 : patient.workoutLogs.slice(0, 10);
+            const totalMins30 = logs30.reduce((s, w) => s + (w.durationMinutes || 0), 0);
+            const painValues = logs30
+              .map((w) => w.overallPainAfter)
+              .filter((v): v is number => typeof v === 'number');
+            const avgPain30 =
+              painValues.length > 0
+                ? (painValues.reduce((a, b) => a + b, 0) / painValues.length).toFixed(1)
+                : '—';
+            let fastCount = 0;
+            let hardOrSkipCount = 0;
+            for (const wl of logs30) {
+              for (const it of wl.items || []) {
+                if (it.status !== 'yaptim') hardOrSkipCount += 1;
+                if (it.status === 'yaptim' && typeof it.durationSeconds === 'number' && it.durationSeconds > 0 && it.durationSeconds < 15) {
+                  fastCount += 1;
+                }
+              }
+            }
+            const fmtDur = (sec?: number) => {
+              if (typeof sec !== 'number' || sec <= 0) return '';
+              if (sec < 60) return `${sec} sn`;
+              const m = Math.floor(sec / 60);
+              const s = sec % 60;
+              return s > 0 ? `${m} dk ${s} sn` : `${m} dk`;
+            };
+
+            return (
+              <div className="bg-white rounded-3xl border border-[#DDE7E2] p-5 sm:p-6 space-y-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-editorial text-xl font-bold text-[#25423B]">
+                      Son 30 Gün Egzersiz Takibi ({logs30.length} Seans)
+                    </h3>
+                    <p className="text-[11px] text-[#5C6763]">
+                      Hangi tarihte hangi hareketi ne kadar süre yaptığı, zorlanma ve seans sonrası ağrı kayıtları (otomatik son 35 gün saklanır).
+                    </p>
+                  </div>
+                </div>
+
+                {/* 30-Day Summary KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                  <div className="rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] p-3">
+                    <div className="text-lg font-extrabold text-[#25423B]">{logs30.length}</div>
+                    <div className="text-[10px] font-semibold text-[#5C6763]">Seans (30 Gün)</div>
+                  </div>
+                  <div className="rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] p-3">
+                    <div className="text-lg font-extrabold text-[#25423B]">{totalMins30} dk</div>
+                    <div className="text-[10px] font-semibold text-[#5C6763]">Toplam Süre</div>
+                  </div>
+                  <div className="rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] p-3">
+                    <div className="text-lg font-extrabold text-[#9E3223]">{avgPain30}</div>
+                    <div className="text-[10px] font-semibold text-[#7A3B31]">Ort. Ağrı (VAS)</div>
+                  </div>
+                  <div className="rounded-2xl bg-[#FFF8EB] border border-[#EAD0B3] p-3">
+                    <div className="text-lg font-extrabold text-[#7C3E00]">
+                      {hardOrSkipCount + fastCount}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {wl.items.map((it, i) => (
-                        <span
-                          key={i}
-                          className={`px-2.5 py-1 rounded-lg font-semibold ${
-                            it.status === 'yaptim'
-                              ? 'bg-[#EBF2EF] text-[#25423B]'
-                              : it.status === 'zorlandim'
-                                ? 'bg-[#FEF3C7] text-[#92400E]'
-                                : 'bg-[#FCECE9] text-[#9E3223]'
-                          }`}
-                        >
-                          {it.status === 'yaptim' ? '✓' : it.status === 'zorlandim' ? '⚠' : '✗'} {it.exerciseName}
-                          {it.note ? ` (${it.note})` : ''}
-                        </span>
-                      ))}
+                    <div className="text-[10px] font-semibold text-[#7C5226]">
+                      {fastCount > 0 ? `Uyarı (${fastCount} hızlı)` : 'Zorlanma / Atlanan'}
                     </div>
                   </div>
-                ))}
+                </div>
+
+                <div className="space-y-3">
+                  {shownLogs.map((wl) => (
+                    <div key={wl.id} className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-[#25423B]">
+                            {formatDateTr(wl.completedAt)} • {wl.durationMinutes} dk
+                          </strong>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D8] text-[10px] font-semibold text-[#5C6763]">
+                            {wl.mode === 'guided' ? 'Canlı Rehberli' : 'Liste Modu'}
+                          </span>
+                        </div>
+                        {wl.overallPainAfter !== undefined && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#FCECE9] text-[#9E3223] font-bold">
+                            Seans Sonrası Ağrı: {wl.overallPainAfter}/10
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {wl.items.map((it, i) => {
+                          const dur = fmtDur(it.durationSeconds);
+                          const isFast =
+                            it.status === 'yaptim' &&
+                            typeof it.durationSeconds === 'number' &&
+                            it.durationSeconds > 0 &&
+                            it.durationSeconds < 15;
+                          const isLong =
+                            typeof it.durationSeconds === 'number' && it.durationSeconds > 300;
+                          return (
+                            <span
+                              key={i}
+                              className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                it.status === 'yaptim'
+                                  ? 'bg-[#EBF2EF] text-[#25423B]'
+                                  : it.status === 'zorlandim'
+                                    ? 'bg-[#FEF3C7] text-[#92400E]'
+                                    : 'bg-[#FCECE9] text-[#9E3223]'
+                              }`}
+                            >
+                              {it.status === 'yaptim' ? '✓' : it.status === 'zorlandim' ? '⚠' : '✗'}{' '}
+                              {it.exerciseName}
+                              {dur ? ` · ${dur}` : ''}
+                              {it.setsCompleted !== undefined && it.totalSets
+                                ? ` · ${it.setsCompleted}/${it.totalSets} set`
+                                : ''}
+                              {isFast ? ' · ⚡Hızlı' : ''}
+                              {isLong ? ' · ⏳Uzun' : ''}
+                              {it.note ? ` (${it.note})` : ''}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Add Clinician Evaluation */}
           <form onSubmit={handleAddClinicianFollowUp} className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">

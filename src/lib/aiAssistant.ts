@@ -534,7 +534,68 @@ ${JSON.stringify({
     ekipman: anm.fitness.availableEquipment,
     hedef: anm.fitness.primaryGoal,
     ekNot: anm.additionalNotes,
+    son30GunEgzersizAnalizi: (() => {
+      const cutoff = Date.now() - 30 * 86400000;
+      const recent = (patient.workoutLogs || []).filter(
+        (wl) => new Date(wl.completedAt).getTime() >= cutoff
+      );
+      if (recent.length === 0) return 'Henüz son 30 günde tamamlanmış egzersiz seansı yok.';
+      const byEx: Record<string, { ad: string; seans: number; toplamSn: number; sureAdet: number; zorlandi: number; yapamadi: number; hizli: number; uzun: number; notlar: string[] }> = {};
+      let painSum = 0;
+      let painCnt = 0;
+      for (const wl of recent) {
+        if (typeof wl.overallPainAfter === 'number') {
+          painSum += wl.overallPainAfter;
+          painCnt += 1;
+        }
+        for (const it of wl.items || []) {
+          const key = it.exerciseName;
+          if (!byEx[key]) {
+            byEx[key] = { ad: key, seans: 0, toplamSn: 0, sureAdet: 0, zorlandi: 0, yapamadi: 0, hizli: 0, uzun: 0, notlar: [] };
+          }
+          const rec = byEx[key];
+          rec.seans += 1;
+          if (typeof it.durationSeconds === 'number' && it.durationSeconds > 0) {
+            rec.toplamSn += it.durationSeconds;
+            rec.sureAdet += 1;
+            if (it.status === 'yaptim' && it.durationSeconds < 15) rec.hizli += 1;
+            if (it.durationSeconds > 300) rec.uzun += 1;
+          }
+          if (it.status === 'zorlandim') rec.zorlandi += 1;
+          if (it.status === 'yapamadim') rec.yapamadi += 1;
+          if (it.note && rec.notlar.length < 3) rec.notlar.push(it.note);
+        }
+      }
+      return {
+        seansSayisi: recent.length,
+        toplamDakika: recent.reduce((s, w) => s + (w.durationMinutes || 0), 0),
+        ortalamaSeansSonrasiAgriVas: painCnt > 0 ? Math.round((painSum / painCnt) * 10) / 10 : null,
+        hareketOzetleri: Object.values(byEx).map((x) => ({
+          hareket: x.ad,
+          seansSayisi: x.seans,
+          ortalamaSureSn: x.sureAdet > 0 ? Math.round(x.toplamSn / x.sureAdet) : null,
+          zorlandi: x.zorlandi,
+          yapamadi: x.yapamadi,
+          hizliGecildi: x.hizli,
+          uzunSurdu: x.uzun,
+          notlar: x.notlar,
+        })),
+      };
+    })(),
+    sonKontroller: (patient.followUps || [])
+      .slice(-5)
+      .map((f) => ({
+        tarih: f.date.slice(0, 10),
+        tur: f.type,
+        vasAgri: f.vasPainCurrent,
+        uyumYuzde: f.adherencePercent,
+        zorlanilanHareketler: f.difficultExercises,
+        danisanNotu: f.patientFeedback,
+      })),
   })}
+
+EGZERSİZ UYUMU & SÜRE TELEMETRİSİ KURALI:
+Eğer son30GunEgzersizAnalizi içinde veri varsa: seans sonrası ağrı artışlarını, zorlanılan/yapılamayan hareketleri, 15 sn altında "hızlı geçilen" veya 5 dk üstünde "uzun süren" hareketleri mutlaka biomechanicalInsight, riskAlerts ve recommendedPrinciples bölümlerinde değerlendir. Hızlı geçme veya uzun kalma durumunun ağrı/teknik kaynaklı mı yoksa uygulama kullanımından mı olduğunu fizyoterapistin sorması için net soru önerileri ekle.
 
 EGZERSÄ°Z KATALOÄžU (YALNIZCA bu listedeki TAM exerciseId deÄŸerlerinden 5-7 adet seÃ§):
 ${physioCatalogSummary}`;

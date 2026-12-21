@@ -1,7 +1,6 @@
-// Studio-Quality Fixed Turkish Female Voice Coach ("Kore" via /api/tts?v=3) + Warm Harmonic Chimes
-// Mode 1: 'voice'  -> Fixed warm, calm Turkish female neural voice ("Kore")
-// Mode 2: 'chimes' -> Warm MacFit/Apple Fitness harmonic Web Audio chords only
-// Mode 3: 'mute'   -> Silent
+// Studio-Quality 100% Fixed Turkish Female Voice Coach ("Kore" via /api/tts?v=4)
+// ZERO robotic browser speechSynthesis fallback & ZERO voice switching ever!
+// Splits long explanations into short sentences so chunk 1 starts speaking rapidly (~1.5–2.5s).
 
 export type CoachAudioMode = 'voice' | 'chimes' | 'mute';
 
@@ -37,6 +36,32 @@ function truncateAtSentence(text: string, maxLen: number): string {
   }
   const lastSpace = sliced.lastIndexOf(' ');
   return (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim() + '.';
+}
+
+/** Splits longer narration into short sentence chunks (~80-125 chars) so audio starts rapidly with zero gaps. */
+export function splitIntoSpeechChunks(text: string): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= 110) return [clean];
+
+  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const rawS of sentences) {
+    const s = rawS.trim();
+    if (!s) continue;
+    if (!current) {
+      current = s;
+    } else if (current.length + 1 + s.length <= 125) {
+      current = `${current} ${s}`;
+    } else {
+      chunks.push(current);
+      current = s;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
 }
 
 /** Builds a natural, concise Set-1 spoken explanation of how to perform the exercise. */
@@ -100,7 +125,7 @@ async function fetchCueUrl(clean: string, retries = 1): Promise<string | null> {
   const p = (async () => {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const res = await fetch(`/api/tts?v=3&text=${encodeURIComponent(clean)}`);
+        const res = await fetch(`/api/tts?v=4&text=${encodeURIComponent(clean)}`);
         if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
           const url = URL.createObjectURL(await res.blob());
           blobUrlCache.set(clean, url);
@@ -110,7 +135,7 @@ async function fetchCueUrl(clean: string, retries = 1): Promise<string | null> {
         // retry below
       }
       if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, 350));
       }
     }
     return null;
@@ -132,21 +157,25 @@ async function drainPrefetchQueue() {
       const next = prefetchQueue.shift();
       if (!next || blobUrlCache.has(next)) continue;
       await fetchCueUrl(next, 1);
-      // Small breath between requests so serverless TTS never rate-limits or drops cues
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 120));
     }
   } finally {
     prefetchQueueRunning = false;
   }
 }
 
-/** Pre-generates natural voice cues sequentially in the background so they never drop or cut out. */
+/** Pre-generates short sentence chunks sequentially using the fixed "Kore" voice. */
 export function prefetchCoachCues(texts: string[], mode: CoachAudioMode) {
   if (mode !== 'voice') return;
-  texts
-    .map((t) => t.trim().slice(0, MAX_TEXT_LEN))
-    .filter((t) => Boolean(t) && !blobUrlCache.has(t) && !prefetchQueue.includes(t))
-    .forEach((t) => prefetchQueue.push(t));
+  for (const raw of texts) {
+    const trimmed = raw.trim().slice(0, MAX_TEXT_LEN);
+    if (!trimmed) continue;
+    for (const chunk of splitIntoSpeechChunks(trimmed)) {
+      if (chunk && !blobUrlCache.has(chunk) && !prefetchQueue.includes(chunk)) {
+        prefetchQueue.push(chunk);
+      }
+    }
+  }
   void drainPrefetchQueue();
 }
 
@@ -222,9 +251,6 @@ export function unlockCoachAudio() {
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       setTimeout(() => ctx.close().catch(() => {}), 200);
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-    }
   } catch {
     // ignore
   }
@@ -244,54 +270,9 @@ export function stopCoachAudio() {
       sharedAudio.pause();
       sharedAudio.currentTime = 0;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   } catch {
     // ignore
   }
-}
-
-function speakNaturalBrowserFallback(text: string, mySeq: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || mySeq !== speakSeq) {
-      resolve();
-      return;
-    }
-    let finished = false;
-    const done = () => {
-      if (finished) return;
-      finished = true;
-      window.clearTimeout(safety);
-      if (activeResolve === done) activeResolve = null;
-      resolve();
-    };
-    const safety = window.setTimeout(done, Math.max(4000, text.length * 100));
-    activeResolve = done;
-
-    try {
-      const voices = window.speechSynthesis.getVoices() || [];
-      const trVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('tr'));
-      const preferred =
-        trVoices.find((v) => /natural|neural|emel|google|yelda|seda/i.test(v.name)) ||
-        trVoices[0];
-      if (!preferred) {
-        done();
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.voice = preferred;
-      u.lang = 'tr-TR';
-      u.rate = 0.96;
-      u.pitch = 1.02;
-      u.onend = done;
-      u.onerror = done;
-      window.speechSynthesis.speak(u);
-    } catch {
-      done();
-    }
-  });
 }
 
 function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Promise<boolean> {
@@ -332,25 +313,38 @@ function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Pro
   });
 }
 
-/** Plays a natural Turkish cue using the fixed "Kore" voice and awaits actual playback completion. */
+/**
+ * Plays natural Turkish narration using ONLY the fixed "Kore" neural voice.
+ * Splits longer sentences into chunks so speech starts rapidly with zero robotic fallback.
+ */
 export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise<void> {
   if (mode !== 'voice') return;
   const clean = text.trim().slice(0, MAX_TEXT_LEN);
   if (!clean) return;
+
   stopCoachAudio();
   const mySeq = ++speakSeq;
+  const chunks = splitIntoSpeechChunks(clean);
+  if (chunks.length === 0) return;
 
-  try {
-    const url = await fetchCueUrl(clean, 1);
+  // Start fetching remaining chunks in the background immediately while chunk 0 plays
+  if (chunks.length > 1) {
+    chunks.slice(1).forEach((c) => {
+      void fetchCueUrl(c, 1);
+    });
+  }
+
+  for (let i = 0; i < chunks.length; i++) {
     if (mySeq !== speakSeq) return;
-    if (url) {
-      const ok = await playBlobUrlOnSharedAudio(url, clean, mySeq);
-      if (ok || mySeq !== speakSeq) return;
+    const chunk = chunks[i];
+    const url = await fetchCueUrl(chunk, 1);
+    if (mySeq !== speakSeq) return;
+    if (!url) {
+      // Soft chime instead of ever switching to a robotic/different voice
+      playStudioChime('tick', mode);
+      return;
     }
-    await speakNaturalBrowserFallback(clean, mySeq);
-  } catch {
-    if (mySeq === speakSeq) {
-      await speakNaturalBrowserFallback(clean, mySeq);
-    }
+    const ok = await playBlobUrlOnSharedAudio(url, chunk, mySeq);
+    if (!ok || mySeq !== speakSeq) return;
   }
 }

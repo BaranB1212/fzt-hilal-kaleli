@@ -116,8 +116,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Exercise completion logs
+  // Exercise completion logs & per-exercise duration telemetry
   const [logs, setLogs] = useState<Record<string, { status: 'yaptim' | 'zorlandim' | 'yapamadim'; note: string }>>({});
+  const exerciseElapsedRef = useRef<Record<string, number>>({});
+  const setsCompletedRef = useRef<Record<string, number>>({});
   const [currentNote, setCurrentNote] = useState('');
   const [painAfter, setPainAfter] = useState(2);
   const [saving, setSaving] = useState(false);
@@ -249,12 +251,18 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exIndex, phase]);
 
-  // Total elapsed timer
+  // Total elapsed timer + per-exercise active seconds tracker
   useEffect(() => {
     if (paused || phase === 'summary') return;
-    const t = window.setInterval(() => setTotalElapsedSec((s) => s + 1), 1000);
+    const t = window.setInterval(() => {
+      setTotalElapsedSec((s) => s + 1);
+      if (currentEx && (phase === 'active' || phase === 'countdown' || phase === 'rest')) {
+        exerciseElapsedRef.current[currentEx.id] =
+          (exerciseElapsedRef.current[currentEx.id] || 0) + 1;
+      }
+    }, 1000);
     return () => window.clearInterval(t);
-  }, [paused, phase]);
+  }, [paused, phase, currentEx]);
 
   // Breathing rhythm guide during active phase (2s inhale -> 2s hold -> 3s exhale)
   useEffect(() => {
@@ -366,6 +374,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
   const handleRateExercise = (status: 'yaptim' | 'zorlandim' | 'yapamadim') => {
     if (!currentEx) return;
+    setsCompletedRef.current[currentEx.id] = Math.max(
+      setsCompletedRef.current[currentEx.id] || 0,
+      status === 'yapamadim' ? Math.max(0, currentSet - 1) : currentSet
+    );
     setLogs((prev) => ({
       ...prev,
       [currentEx.id]: { status, note: currentNote.trim() },
@@ -386,12 +398,18 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
   const handleSaveSession = async () => {
     setSaving(true);
-    const items: WorkoutExerciseLog[] = exercises.map((ex) => ({
-      exerciseId: ex.id,
-      exerciseName: ex.exerciseName,
-      status: logs[ex.id]?.status || 'yapamadim',
-      note: logs[ex.id]?.note || undefined,
-    }));
+    const items: WorkoutExerciseLog[] = exercises.map((ex) => {
+      const targetSets = parseFirstNumber(ex.sets, 3);
+      return {
+        exerciseId: ex.id,
+        exerciseName: ex.exerciseName,
+        status: logs[ex.id]?.status || 'yapamadim',
+        durationSeconds: exerciseElapsedRef.current[ex.id] || 0,
+        setsCompleted: setsCompletedRef.current[ex.id] || 0,
+        totalSets: targetSets,
+        note: logs[ex.id]?.note || undefined,
+      };
+    });
     await onComplete({
       durationMinutes: Math.max(1, Math.round(totalElapsedSec / 60)),
       overallPainAfter: painAfter,
