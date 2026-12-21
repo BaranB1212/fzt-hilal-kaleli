@@ -528,9 +528,28 @@ export const PublicAnamnesisPage: React.FC = () => {
       `VAS Aktivite: ${finalForm.vasPainActivity}/10 • MR: ${finalForm.imaging.hasMR ? 'Var' : 'Yok'}`
     );
     await savePatient(updatedPatient);
+    const imagingList = finalForm.imaging?.images || [];
+    const mrOrXrayCount = imagingList.filter((i) => i.type === 'mr' || i.type === 'rontgen' || i.type === 'usg').length;
+    const dicomCount = imagingList.filter((i) => i.type === 'dicom').length;
+    const reportCount = imagingList.filter((i) => i.type === 'rapor_pdf' || i.type === 'rapor').length;
+    const activeRedFlags = finalForm.redFlags
+      ? Object.values(finalForm.redFlags).filter(Boolean).length
+      : 0;
+    const severePain = finalForm.vasPainActivity >= 8 || finalForm.vasPainRest >= 7;
+    const fileParts: string[] = [];
+    if (mrOrXrayCount > 0) fileParts.push(`${mrOrXrayCount} MR/Röntgen`);
+    if (dicomCount > 0) fileParts.push(`${dicomCount} DICOM`);
+    if (reportCount > 0) fileParts.push(`${reportCount} Rapor`);
+    const fileSummary = fileParts.length > 0 ? fileParts.join(', ') : finalForm.imaging.hasMR ? 'MR Mevcut' : 'Dosya Yok';
+
     triggerFreePushNotification(
-      `Yeni Anamnez: ${patient.fullName}`,
-      `${patient.fullName} anamnez formunu doldurdu. Aktivite VAS: ${finalForm.vasPainActivity}/10, MR: ${finalForm.imaging.hasMR ? 'Mevcut' : 'Yok'}.`
+      activeRedFlags > 0 || severePain
+        ? `🚨 KLİNİK UYARI — Yeni Anamnez: ${patient.fullName}`
+        : `📋 Yeni Anamnez: ${patient.fullName}`,
+      activeRedFlags > 0 || severePain
+        ? `${activeRedFlags > 0 ? `${activeRedFlags} kırmızı bayrak • ` : ''}Ağrı İ:${finalForm.vasPainRest}/10 A:${finalForm.vasPainActivity}/10 • ${fileSummary}`
+        : `${patient.fullName} anamnez formunu doldurdu. Aktivite VAS: ${finalForm.vasPainActivity}/10 • ${fileSummary}.`,
+      '/panel'
     );
     setSaving(false);
     setSubmitted(true);

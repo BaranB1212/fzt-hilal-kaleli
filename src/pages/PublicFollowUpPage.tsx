@@ -225,11 +225,14 @@ export const PublicFollowUpPage: React.FC = () => {
       });
 
       if (updated) setPatient(updated);
+      const isFollowUpAlert = vasPain >= 7 || adherence <= 30;
       void triggerFreePushNotification(
-        `${isEdit ? 'Güncellenen' : 'Yeni'} ${type === 'aylik' ? 'Aylık' : 'Haftalık'} Kontrol: ${patient.fullName}`,
+        isFollowUpAlert
+          ? `🚨 ${vasPain >= 7 ? 'Yüksek Ağrı' : 'Düşük Uyum'} — ${type === 'aylik' ? 'Aylık' : 'Haftalık'} Kontrol: ${patient.fullName}`
+          : `📝 ${isEdit ? 'Güncellenen' : 'Yeni'} ${type === 'aylik' ? 'Aylık' : 'Haftalık'} Kontrol: ${patient.fullName}`,
         `Güncel Ağrı: ${vasPain}/10 • Uyum: %${adherence}${
-          patientFeedback ? ' • Not: ' + patientFeedback.slice(0, 80) : ''
-        }`,
+          difficultExercises ? ' • Zorlayan: ' + difficultExercises.slice(0, 60) : ''
+        }${patientFeedback ? ' • Not: ' + patientFeedback.slice(0, 70) : ''}`,
         '/panel'
       );
       setSubmittedMode(isEdit ? 'edit' : 'new');

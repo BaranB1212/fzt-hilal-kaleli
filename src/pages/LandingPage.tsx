@@ -250,9 +250,18 @@ export const LandingPage: React.FC = () => {
     );
 
     await savePatient(newPatient);
+    const reqPkgSummary = [
+      chosenOnline?.name,
+      chosenHomeNames.length > 0 ? `Evde: ${chosenHomeNames.join(', ')}` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ');
     triggerFreePushNotification(
-      `Yeni Web Talebi: ${newPatient.fullName}`,
-      `${gender === 'Kadin' ? 'Kadın' : 'Erkek'} • ${complaint.trim().slice(0, 100)}`
+      `🌟 Yeni Web Talebi: ${newPatient.fullName}`,
+      `${gender === 'Kadin' ? 'Kadın' : 'Erkek'} • ${phone.trim()}${
+        reqPkgSummary ? ` • ${reqPkgSummary}` : ''
+      } • ${complaint.trim().slice(0, 80)}`,
+      '/panel'
     );
 
     const summaryMsg = `Merhaba Fzt. Hilal Kaleli, web sitenizden ön değerlendirme talebi oluşturdum.\nAd Soyad: ${fullName.trim()}\nAlan: ${

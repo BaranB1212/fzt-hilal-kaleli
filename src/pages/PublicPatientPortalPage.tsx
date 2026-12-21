@@ -131,6 +131,14 @@ export const PublicPatientPortalPage: React.FC = () => {
         setAccountErr('Bu kullanıcı adı başka bir danışan tarafından kullanılıyor. Lütfen farklı bir kullanıcı adı seçin.');
         return;
       }
+      const changedFields: string[] = [];
+      if (cleanName !== patient.fullName) changedFields.push('Ad Soyad');
+      if (cleanPhone !== (patient.phone || '')) changedFields.push('Telefon');
+      if (cleanEmail !== (patient.email || '')) changedFields.push('E-posta');
+      if (cleanUser !== (patient.username || '')) changedFields.push('Kullanıcı adı');
+      if (cleanPass !== (patient.password || '')) changedFields.push('Şifre');
+      const changeDetail = changedFields.length > 0 ? `Değişenler: ${changedFields.join(', ')}` : 'Bilgiler doğrulandı';
+
       const updated = await patchPatientFromPortal(patient.token, (latest) =>
         appendActivity(
           {
@@ -140,12 +148,14 @@ export const PublicPatientPortalPage: React.FC = () => {
             email: cleanEmail,
             username: cleanUser,
             password: cleanPass,
+            hasUnreadSubmission: true,
             anamnesis: latest.anamnesis
               ? { ...latest.anamnesis, contactPhone: cleanPhone }
               : latest.anamnesis,
           },
           'danisan',
-          'Hesap ve iletişim bilgilerini güncelledi'
+          'Hesap ve iletişim bilgilerini güncelledi',
+          changeDetail
         )
       );
       if (updated) {
@@ -153,6 +163,11 @@ export const PublicPatientPortalPage: React.FC = () => {
         if (getRememberedPatient()?.token === updated.token) {
           setRememberedPatient({ token: updated.token, fullName: cleanName, username: cleanUser });
         }
+        void triggerFreePushNotification(
+          `👤 Hesap Bilgisi Güncellendi: ${cleanName}`,
+          changeDetail,
+          '/panel'
+        );
       }
       setAccountSaved('Hesap ve iletişim bilgileriniz güvenle güncellendi ✓');
     } finally {
@@ -1225,6 +1240,21 @@ export const PublicPatientPortalPage: React.FC = () => {
                       href={buildWhatsAppUrl(settings?.phone || '', waMsg)}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() => {
+                        void patchPatientFromPortal(patient.token, (latest) =>
+                          appendActivity(
+                            { ...latest, hasUnreadSubmission: true },
+                            'danisan',
+                            `Evde hizmet hakkında bilgi talep etti: ${srv.name}`,
+                            `${srv.price.toLocaleString('tr-TR')} ${srv.currency}`
+                          )
+                        ).then((u) => { if (u) setPatient(u); });
+                        void triggerFreePushNotification(
+                          `🏠 Evde Hizmet Bilgi Talebi: ${patient.fullName}`,
+                          `${srv.name} (${srv.price.toLocaleString('tr-TR')} ${srv.currency}) için bilgi istedi.`,
+                          '/panel'
+                        );
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white text-xs font-bold"
                     >
                       <MessageCircle className="w-3.5 h-3.5" /> Detaylı Bilgi Al (WhatsApp)

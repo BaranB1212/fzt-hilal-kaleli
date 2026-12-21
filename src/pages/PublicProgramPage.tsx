@@ -247,9 +247,19 @@ export const PublicProgramPage: React.FC = () => {
     setSessionSavedMsg(
       `Tebrikler! ${durationMinutes} dakikalık seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
     );
+    const problemNames = items
+      .filter((i) => i.status === 'yapamadim' || i.status === 'zorlandim')
+      .map((i) => i.exerciseName)
+      .slice(0, 2);
+    const hasSessionAlert = painAfter >= 7 || skippedCount > 0;
     triggerFreePushNotification(
-      `Seans Tamamlandı: ${patient.fullName}`,
-      `${durationMinutes} dk çalıştı • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${painAfter}/10`
+      hasSessionAlert
+        ? `⚠️ Ağrı/Zorlanma — Seans Tamamlandı: ${patient.fullName}`
+        : `💪 Seans Tamamlandı: ${patient.fullName}`,
+      `${durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${painAfter}/10${
+        problemNames.length > 0 ? ` • Zorlandığı: ${problemNames.join(', ')}` : ''
+      }`,
+      '/panel'
     );
   };
 
@@ -296,9 +306,19 @@ export const PublicProgramPage: React.FC = () => {
     setSessionSavedMsg(
       `Harika! ${res.durationMinutes} dakikalık canlı rehberli seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
     );
+    const guidedProblemNames = res.items
+      .filter((i) => i.status === 'yapamadim' || i.status === 'zorlandim')
+      .map((i) => i.exerciseName)
+      .slice(0, 2);
+    const hasGuidedAlert = res.overallPainAfter >= 7 || skippedCount > 0;
     triggerFreePushNotification(
-      `Rehberli Seans Tamamlandı: ${patient.fullName}`,
-      `${res.durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Ağrı: ${res.overallPainAfter}/10`
+      hasGuidedAlert
+        ? `⚠️ Ağrı/Zorlanma — Rehberli Seans: ${patient.fullName}`
+        : `💪 Rehberli Seans Tamamlandı: ${patient.fullName}`,
+      `${res.durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${res.overallPainAfter}/10${
+        guidedProblemNames.length > 0 ? ` • Zorlandığı: ${guidedProblemNames.join(', ')}` : ''
+      }`,
+      '/panel'
     );
   };
 

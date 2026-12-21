@@ -44,6 +44,7 @@ import {
   subscribeDeviceToWebPush,
 } from './lib/deviceNotifications';
 import { NotificationPermissionBanner } from './components/NotificationPermissionBanner';
+import { computeAdminClinicalAlerts, isPassivePresenceAction } from './lib/adminAlerts';
 import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
@@ -156,8 +157,9 @@ const ClinicianApp: React.FC = () => {
   }, []);
 
   const handleAdminPushSubscribed = async (sub: NonNullable<Awaited<ReturnType<typeof subscribeDeviceToWebPush>>>) => {
-    const nextSubs = mergePushSubscription(settings.adminPushSubscriptions, sub);
-    const updated = { ...settings, adminPushSubscriptions: nextSubs };
+    const latest = await loadSettings();
+    const nextSubs = mergePushSubscription(latest.adminPushSubscriptions, sub);
+    const updated = { ...latest, adminPushSubscriptions: nextSubs };
     await saveSettings(updated);
     setSettings(updated);
   };
@@ -169,9 +171,10 @@ const ClinicianApp: React.FC = () => {
     (async () => {
       const sub = await subscribeDeviceToWebPush();
       if (!sub) return;
-      const existing = settings.adminPushSubscriptions || [];
+      const latest = await loadSettings();
+      const existing = latest.adminPushSubscriptions || [];
       if (!existing.some((x) => x.endpoint === sub.endpoint)) {
-        const updated = { ...settings, adminPushSubscriptions: mergePushSubscription(existing, sub) };
+        const updated = { ...latest, adminPushSubscriptions: mergePushSubscription(existing, sub) };
         await saveSettings(updated);
         setSettings(updated);
       }
@@ -295,7 +298,19 @@ const ClinicianApp: React.FC = () => {
     [activePatients]
   );
 
-  // Fire real device notification when a new patient activity arrives while Admin panel is open
+  const adminAlerts = useMemo(
+    () => computeAdminClinicalAlerts(activePatients, trashedPatients),
+    [activePatients, trashedPatients]
+  );
+
+  const urgentAlertCount = useMemo(
+    () => adminAlerts.filter((a) => a.severity === 'urgent').length,
+    [adminAlerts]
+  );
+
+  const totalBellBadge = unreadPatients.length + urgentAlertCount;
+
+  // Fire real device notification when a new meaningful patient activity arrives while Admin panel is open
   const seenActivityIdsRef = React.useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!isAdminAuth || activePatients.length === 0) return;
@@ -309,19 +324,46 @@ const ClinicianApp: React.FC = () => {
     }
     const seen = seenActivityIdsRef.current;
     for (const p of activePatients) {
-      const newest = p.activities?.[0];
-      if (!newest || seen.has(newest.id)) continue;
+      const unseenMeaningful = (p.activities || [])
+        .filter((a) => !seen.has(a.id) && a.actor === 'danisan' && !isPassivePresenceAction(a.action))
+        .slice(0, 3);
       for (const a of p.activities || []) seen.add(a.id);
-      if (newest.actor === 'danisan') {
+      for (const act of unseenMeaningful) {
         void showLocalDeviceNotification(
           `${p.fullName}`,
-          newest.action + (newest.detail ? ` — ${newest.detail}` : ''),
+          act.action + (act.detail ? ` — ${act.detail}` : ''),
           '/panel',
-          `adm-act-${newest.id}`
+          `adm-act-${act.id}`
         );
       }
     }
   }, [isAdminAuth, activePatients]);
+
+  // Once-daily urgent clinical/package summary notification for Admin
+  useEffect(() => {
+    if (!isAdminAuth || urgentAlertCount === 0) return;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const urgentList = adminAlerts.filter((a) => a.severity === 'urgent');
+    const preview = urgentList
+      .slice(0, 2)
+      .map((a) => `${a.patientName}: ${a.title}`)
+      .join(' • ');
+    void showLocalDeviceNotification(
+      `🚨 ${urgentAlertCount} Acil Klinik Hatırlatma`,
+      preview + (urgentList.length > 2 ? ` (+${urgentList.length - 2} diğer)` : ''),
+      '/panel',
+      `fzt-adm-daily-${todayKey}`
+    );
+  }, [isAdminAuth, urgentAlertCount, adminAlerts]);
+
+  const markAllUnreadRead = async () => {
+    const targets = unreadPatients;
+    if (targets.length === 0) return;
+    for (const t of targets) {
+      await savePatient({ ...t, hasUnreadSubmission: false });
+    }
+    await refreshAll();
+  };
 
   const openPatientAndClearUnread = async (patientId: string) => {
     setSelectedPatientId(patientId);
@@ -492,9 +534,9 @@ const ClinicianApp: React.FC = () => {
             className="relative p-2 rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] text-[#25423B] cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            {unreadPatients.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#D14334] text-white text-[10px] font-bold flex items-center justify-center">
-                {unreadPatients.length}
+            {totalBellBadge > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#D14334] text-white text-[10px] font-bold flex items-center justify-center">
+                {totalBellBadge}
               </span>
             )}
           </button>
@@ -556,9 +598,9 @@ const ClinicianApp: React.FC = () => {
             >
               <Bell className="w-4 h-4 text-[#3B665B]" />
               Bildirimler
-              {unreadPatients.length > 0 && (
+              {totalBellBadge > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
-                  {unreadPatients.length}
+                  {totalBellBadge}
                 </span>
               )}
             </button>
@@ -586,37 +628,112 @@ const ClinicianApp: React.FC = () => {
               className="no-print fixed inset-0 z-40 bg-black/15 md:bg-transparent"
               onClick={() => setShowNotifDropdown(false)}
             />
-            <div className="no-print fixed top-14 inset-x-3 md:inset-x-auto md:right-8 md:w-96 bg-white rounded-3xl border border-[#E5E0D8] shadow-2xl p-4 space-y-3 z-50 max-h-[75vh] overflow-y-auto">
-              <div className="flex items-center justify-between">
+            <div className="no-print fixed top-14 inset-x-3 md:inset-x-auto md:right-8 md:w-96 bg-white rounded-3xl border border-[#E5E0D8] shadow-2xl p-4 space-y-3 z-50 max-h-[78vh] overflow-y-auto">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E2422]">Gelen Danışan Bildirimleri</span>
-                <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
+                <div className="flex items-center gap-2">
+                  {unreadPatients.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { void markAllUnreadRead(); }}
+                      className="text-[10px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                    >
+                      Tümünü Okundu İşaretle
+                    </button>
+                  )}
+                  <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
+                </div>
               </div>
               <NotificationPermissionBanner role="admin" compact showDeniedHint onSubscribed={handleAdminPushSubscribed} />
               {unreadPatients.length === 0 ? (
-                <p className="text-xs text-[#6C7773] py-3 text-center">
+                <p className="text-xs text-[#6C7773] py-2 text-center">
                   Okunmamış yeni form bildirimi yok.
                 </p>
               ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {unreadPatients.map((p) => (
-                    <div
-                      key={p.id}
-                      onClick={() => openPatientAndClearUnread(p.id)}
-                      className="p-3 rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] hover:border-[#D14334] cursor-pointer space-y-0.5"
-                    >
-                      <div className="flex items-center justify-between text-xs gap-2">
-                        <strong className="text-[#9E3223] truncate">{p.fullName}</strong>
-                        <span className="text-[10px] text-[#6C7773] shrink-0">
-                          {formatRelativeTr(p.lastPatientActivityAt)}
-                        </span>
+                <div className="space-y-2 max-h-52 overflow-y-auto">
+                  {unreadPatients.map((p) => {
+                    const latestAct =
+                      (p.activities || []).find(
+                        (a) => a.actor === 'danisan' && !isPassivePresenceAction(a.action)
+                      ) || p.activities?.[0];
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => openPatientAndClearUnread(p.id)}
+                        className="p-3 rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] hover:border-[#D14334] cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <strong className="text-[#9E3223] truncate">{p.fullName}</strong>
+                          <span className="text-[10px] text-[#6C7773] shrink-0">
+                            {formatRelativeTr(p.lastPatientActivityAt)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#4A2520]">
+                          {latestAct?.action || 'Yeni form gönderdi'}
+                        </div>
+                        {latestAct?.detail && (
+                          <div className="text-[10px] text-[#6E4429] line-clamp-2">
+                            {latestAct.detail}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[11px] text-[#4A2520]">
-                        {p.activities[0]?.action || 'Yeni form gönderdi'}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
+
+              {/* Proactive Clinical Reminders */}
+              <div className="pt-2 border-t border-[#EAE5DC] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#1E2422]">Klinik Hatırlatmalar</span>
+                  <span className="text-[11px] text-[#5C6763]">{adminAlerts.length} kayıt</span>
+                </div>
+                {adminAlerts.length === 0 ? (
+                  <p className="text-xs text-[#6C7773] py-2 text-center">
+                    Bekleyen klinik uyarı veya hatırlatma yok.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                    {adminAlerts.map((alert) => {
+                      const cls =
+                        alert.severity === 'urgent'
+                          ? 'bg-[#FEF2F2] border-[#FECACA] hover:border-[#DC2626] text-[#991B1B]'
+                          : alert.severity === 'warning'
+                            ? 'bg-[#FFFBEB] border-[#FDE68A] hover:border-[#D97706] text-[#92400E]'
+                            : 'bg-[#F0F7F5] border-[#CDE0D8] hover:border-[#3B665B] text-[#25423B]';
+                      return (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          onClick={() => {
+                            if (alert.category === 'trash') {
+                              setSelectedPatientId(null);
+                              setNav('patients');
+                              setShowNotifDropdown(false);
+                            } else if (alert.patientId) {
+                              void openPatientAndClearUnread(alert.patientId);
+                            }
+                          }}
+                          className={`w-full text-left p-2.5 rounded-2xl border cursor-pointer transition-colors space-y-0.5 ${cls}`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <strong className="truncate">{alert.patientName}</strong>
+                            <span className="text-[9px] font-bold uppercase shrink-0 opacity-80">
+                              {alert.severity === 'urgent'
+                                ? 'Acil'
+                                : alert.severity === 'warning'
+                                  ? 'Uyarı'
+                                  : 'Bilgi'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-semibold">{alert.title}</div>
+                          <div className="text-[10px] opacity-85 line-clamp-2">{alert.detail}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}

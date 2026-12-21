@@ -57,8 +57,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [pendingCleanPatient, setPendingCleanPatient] = useState<{ patient: Patient; mediaCount: number } | null>(null);
   const [cleanPassInput, setCleanPassInput] = useState('');
   const [cleanPassErr, setCleanPassErr] = useState('');
+  const [pushServerEnabled, setPushServerEnabled] = useState<boolean | null>(null);
   const cloudActive = isCloudEnabled();
   const storageStats = useMemo(() => computeClinicStorageStats(patients), [patients]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/push', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d && typeof d.enabled === 'boolean') {
+          setPushServerEnabled(d.enabled);
+        }
+      })
+      .catch(() => {
+        if (active) setPushServerEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleConfirmCleanWithPassword = async () => {
     if (!pendingCleanPatient || !onUpdatePatient) return;
@@ -379,18 +397,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Free Instant iPad/iPhone Push Notifications */}
       <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-3 shadow-sm">
-        <div className="flex items-center gap-2 text-[#3B665B]">
-          <Bell className="w-5 h-5" />
-          <h2 className="font-editorial text-xl font-bold">
-            %100 Ücretsiz iPad / iPhone Anlık Bildirimleri (ntfy.sh)
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#3B665B]">
+            <Bell className="w-5 h-5" />
+            <h2 className="font-editorial text-xl font-bold">
+              Admin Anlık Bildirimleri (Web Push &amp; ntfy.sh)
+            </h2>
+          </div>
+          <span
+            className={`text-[11px] font-bold px-3 py-1 rounded-full ${
+              pushServerEnabled
+                ? 'bg-[#DCFCE7] text-[#166534]'
+                : 'bg-[#FEF3C7] text-[#92400E]'
+            }`}
+          >
+            {pushServerEnabled === null
+              ? 'Kontrol ediliyor...'
+              : pushServerEnabled
+                ? `Kapalı Uygulama Push Aktif (${form.adminPushSubscriptions?.length || 0} cihaz)`
+                : `VAPID Bekleniyor (${form.adminPushSubscriptions?.length || 0} cihaz)`}
+          </span>
         </div>
         <p className="text-xs text-[#5C6763] leading-relaxed">
-          Danışan anamnez veya haftalık kontrol gönderdiği saniye iPad/iPhone ekranınıza ücretsiz bildirim düşmesi için App Store’dan ücretsiz <strong>ntfy</strong> uygulamasını indirip kendinize özel bir kanal adı (örn. <code>fzt-hilal-kaleli-2026</code>) oluşturun ve aynı adı aşağıya yazın.
+          Yeni web talebi, anamnez (kırmızı bayrak uyarılı), kontrol formu, seans tamamlama, mesaj, hesap değişikliği ve evde hizmet bilgi talepleri kayıtlı admin cihazlarına otomatik düşer. İsteğe bağlı olarak App Store’dan ücretsiz <strong>ntfy</strong> uygulamasını indirip ek kanal adı da tanımlayabilirsiniz.
         </p>
         <div className="flex flex-wrap gap-2">
           <input
-            placeholder="Örn. fzt-hilal-kaleli-2026"
+            placeholder="İsteğe bağlı ntfy kanal adı (örn. fzt-hilal-kaleli-2026)"
             value={form.ntfyTopic || ''}
             onChange={(e) => setForm({ ...form, ntfyTopic: e.target.value })}
             className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
@@ -401,12 +434,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               await onSaveSettings(form);
               const ok = await triggerFreePushNotification(
                 'Fzt. Hilal Kaleli — Test Bildirimi',
-                'Harika! Danışanlarınız form doldurduğunda bildirimler iPad/iPhone ekranınıza anında böyle düşecek.'
+                'Harika! Danışanlarınız işlem yaptığında ve acil klinik uyarı oluştuğunda bildirimler cihazınıza anında böyle düşecek.',
+                '/panel'
               );
+              const hasDevices = (form.adminPushSubscriptions?.length || 0) > 0;
+              const hasTopic = Boolean((form.ntfyTopic || '').trim());
               alert(
                 ok
-                  ? 'Test bildirimi gönderildi! iPad/iPhone ntfy uygulamanızı kontrol edin.'
-                  : 'Önce geçerli bir kanal adı yazın (sadece harf, rakam ve tire).'
+                  ? `Test bildirimi gönderildi! ${hasDevices ? 'Kayıtlı cihazlarınızı' : ''}${hasDevices && hasTopic ? ' ve ' : ''}${hasTopic ? 'ntfy uygulamanızı' : ''} kontrol edin.`
+                  : 'Bildirim gönderilemedi. Lütfen üstteki "Bildirimlere İzin Ver" düğmesiyle cihazınızı kaydedin veya geçerli bir ntfy kanal adı yazın.'
               );
             }}
             className="px-4 py-2.5 rounded-xl bg-[#EBF2EF] hover:bg-[#3B665B] text-[#25423B] hover:text-white text-xs font-bold cursor-pointer transition-colors"
