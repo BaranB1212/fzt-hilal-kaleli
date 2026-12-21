@@ -2,7 +2,7 @@
   "name": "Fzt. Hilal Kaleli",
   "short_name": "Fzt. Hilal",
   "description": "Fizyoterapist Hilal Kaleli online danışmanlık, anamnez, egzersiz reçetesi ve takip uygulaması",
-  "start_url": "/",
+  "start_url": "/?pwa=2",
   "display": "standalone",
   "background_color": "#FAF8F5",
   "theme_color": "#3B665B",

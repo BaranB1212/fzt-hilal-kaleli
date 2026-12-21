@@ -18,6 +18,8 @@ import {
 } from '../lib/driveBackup';
 import { isCloudEnabled } from '../lib/supabase';
 import { triggerFreePushNotification } from '../lib/notifications';
+import { sendWebPush } from '../lib/deviceNotifications';
+import { PWA_SHELL_VERSION } from '../components/PwaReinstallPrompt';
 import {
   ADMIN_NOTIFICATION_OPTIONS,
   DEFAULT_ADMIN_NOTIFICATION_PREFS,
@@ -62,6 +64,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [cleanPassInput, setCleanPassInput] = useState('');
   const [cleanPassErr, setCleanPassErr] = useState('');
   const [pushServerEnabled, setPushServerEnabled] = useState<boolean | null>(null);
+  const [confirmBroadcast, setConfirmBroadcast] = useState(false);
+  const [broadcasting, setBroadcasting] = useState(false);
+  const [broadcastStatus, setBroadcastStatus] = useState('');
   const cloudActive = isCloudEnabled();
   const storageStats = useMemo(() => computeClinicStorageStats(patients), [patients]);
 
@@ -502,6 +507,108 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           >
             Test Bildirimi Gönder
           </button>
+        </div>
+
+        {/* Optional 1-Click Broadcast for Pinned App Shortcut Renewal */}
+        <div className="pt-3 mt-1 border-t border-[#EAE5DC] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-[#1E2422]">
+                Sabitlenmiş Uygulama Güncelleme Duyurusu
+              </h3>
+              <p className="text-[11px] text-[#5C6763] leading-relaxed">
+                Normal özellik güncellemeleri otomatik yüklenir; yalnızca logo veya kısa ad değiştiğinde eski kısayolu kullananlara otomatik uyarı çıkar. Dilerseniz tüm aktif danışanlara tek tıkla kısayol yenileme bildirimi de gönderebilirsiniz.
+              </p>
+            </div>
+          </div>
+          {!confirmBroadcast ? (
+            <button
+              type="button"
+              disabled={!onUpdatePatient || broadcasting}
+              onClick={() => {
+                setBroadcastStatus('');
+                setConfirmBroadcast(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#EBF2EF] border border-[#DDD6CC] text-xs font-bold text-[#25423B] cursor-pointer disabled:opacity-50"
+            >
+              Tüm Aktif Danışanlara Kısayol Yenileme Bildirimi Gönder
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl p-3">
+              <span className="text-xs font-semibold text-[#92400E] flex-1 min-w-[200px]">
+                {patients.filter((p) => !p.deletedAt).length} aktif danışana portal içi duyuru ve kayıtlı cihazlarına Web Push gönderilecek. Onaylıyor musunuz?
+              </span>
+              <button
+                type="button"
+                disabled={broadcasting}
+                onClick={async () => {
+                  if (!onUpdatePatient) return;
+                  setBroadcasting(true);
+                  setBroadcastStatus('');
+                  const title = 'Uygulama Logosu & Altyapısı Güncellendi';
+                  const body =
+                    'Yeni HK/FZT logomuzu ve güncel kısayolu görmek için ana ekran kısayolunuzu silip tekrar ekleyebilirsiniz. Tüm verileriniz güvendedir.';
+                  let notifiedCount = 0;
+                  let pushedCount = 0;
+                  try {
+                    const activeList = patients.filter((p) => !p.deletedAt);
+                    for (const p of activeList) {
+                      const notif = {
+                        id: `ntf-pwa-v${PWA_SHELL_VERSION}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        createdAt: new Date().toISOString(),
+                        type: 'clinician_note' as const,
+                        title,
+                        summary: body,
+                        changes: [
+                          'Ana ekrandaki eski kısayolu silip yeniden ekleyin',
+                          'Hesabınız ve programınız bulutta güvendedir',
+                        ],
+                        read: false,
+                      };
+                      await onUpdatePatient({
+                        ...p,
+                        patientNotifications: [notif, ...(p.patientNotifications || [])].slice(0, 50),
+                      });
+                      notifiedCount += 1;
+                      if (p.pushSubscriptions && p.pushSubscriptions.length > 0) {
+                        const sent = await sendWebPush(p.pushSubscriptions, {
+                          title,
+                          body,
+                          url: `/danisan/${p.token}`,
+                          tag: `fzt-pwa-reinstall-v${PWA_SHELL_VERSION}`,
+                        });
+                        if (sent) pushedCount += 1;
+                      }
+                    }
+                    setBroadcastStatus(
+                      `✓ ${notifiedCount} danışana duyuru eklendi (${pushedCount} cihazda anlık push gönderildi).`
+                    );
+                  } catch (err: any) {
+                    setBroadcastStatus(`✕ Gönderim sırasında hata: ${err?.message || 'Bilinmeyen hata'}`);
+                  } finally {
+                    setBroadcasting(false);
+                    setConfirmBroadcast(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {broadcasting ? 'Gönderiliyor...' : 'Evet, Gönder'}
+              </button>
+              <button
+                type="button"
+                disabled={broadcasting}
+                onClick={() => setConfirmBroadcast(false)}
+                className="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6CC] text-xs font-semibold text-[#5C6763] cursor-pointer"
+              >
+                İptal
+              </button>
+            </div>
+          )}
+          {broadcastStatus && (
+            <div className="text-xs font-semibold text-[#25423B] bg-[#EBF2EF] border border-[#CDE0D8] rounded-xl px-3 py-2">
+              {broadcastStatus}
+            </div>
+          )}
         </div>
       </div>
 

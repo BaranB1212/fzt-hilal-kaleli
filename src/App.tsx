@@ -57,6 +57,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
 import { InstallAppGuide } from './components/InstallAppGuide';
+import { PwaReinstallPrompt } from './components/PwaReinstallPrompt';
 import { isRememberedAdminValid, setRememberedAdmin, setSessionToken } from './lib/security';
 import { DashboardPage } from './pages/DashboardPage';
 import { PatientsListPage } from './pages/PatientsListPage';
@@ -1038,6 +1039,7 @@ export function App() {
     <GlobalErrorBoundary>
       <BrowserRouter>
         <AppAutoUpdater />
+        <PwaReinstallPrompt />
         <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/giris" element={<ClinicianApp />} />
