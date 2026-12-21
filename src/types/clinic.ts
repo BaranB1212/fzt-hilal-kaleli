@@ -340,12 +340,13 @@ export interface PatientPackageSubscription {
   category: 'online' | 'evde_terapi';
   purchasedAt: string; // YYYY-MM-DD (Talep / Satın alma tarihi)
   startedAt?: string; // YYYY-MM-DD (Paketi Başlat tarihi)
+  pausedAt?: string; // YYYY-MM-DD (Dondurulma tarihi — devam ettirilince gün sayısı eklenir)
   durationDays?: number; // Süreli paket (örn. 30, 90 gün)
   totalSessions?: number; // Seanslı paket (örn. 1, 5, 10 seans)
   validityDays?: number; // Kullanım hakkı süresi (varsayılan 180 gün = 6 ay)
   expiresAt?: string; // YYYY-MM-DD (Son kullanım tarihi — geçerse kalan hak yanar, elle düzenlenebilir)
   sessionLogs: PackageSessionLog[];
-  status: 'bekliyor' | 'aktif' | 'tamamlandi' | 'iptal';
+  status: 'bekliyor' | 'aktif' | 'donduruldu' | 'durduruldu' | 'tamamlandi' | 'iptal';
   note?: string;
 }
 

@@ -8,11 +8,14 @@ import {
   Home,
   MessageCircle,
   Package,
+  Pause,
   Pencil,
   Play,
   Plus,
   SlidersHorizontal,
+  Square,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -83,13 +86,21 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const effectiveToday =
+    sub.status === 'donduruldu' && sub.pausedAt
+      ? (() => {
+          const p = new Date(`${sub.pausedAt}T00:00:00`);
+          p.setHours(0, 0, 0, 0);
+          return Number.isNaN(p.getTime()) ? today : p;
+        })()
+      : today;
 
   let remainingDays: number | null = null;
   let endDateIso: string | null = null;
   if (sub.startedAt && typeof sub.durationDays === 'number' && sub.durationDays > 0) {
     endDateIso = addDaysIso(sub.startedAt, sub.durationDays);
     const end = new Date(`${endDateIso}T00:00:00`);
-    remainingDays = Math.max(0, Math.ceil((end.getTime() - today.getTime()) / 86400000));
+    remainingDays = Math.max(0, Math.ceil((end.getTime() - effectiveToday.getTime()) / 86400000));
   }
 
   // 6-month (or custom) validity deadline for session-based packages (and optional custom expiry on any package)
@@ -115,8 +126,10 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
   const isCompletedByDays = remainingDays !== null && remainingDays === 0 && sub.category === 'online';
 
   // Expired ("yandi"): 6-month (or custom) validity passed while unused sessions still remain
+  const isPausedOrStopped = sub.status === 'donduruldu' || sub.status === 'durduruldu';
   const isExpired =
     sub.status !== 'iptal' &&
+    !isPausedOrStopped &&
     !isCompletedBySessions &&
     validityDaysLeft !== null &&
     validityDaysLeft < 0 &&
@@ -124,20 +137,25 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
 
   const isExpiringSoon =
     !isExpired &&
+    !isPausedOrStopped &&
     !isCompletedBySessions &&
     validityDaysLeft !== null &&
     validityDaysLeft >= 0 &&
     validityDaysLeft <= 30 &&
     hasRemainingSessions;
 
-  const effectiveStatus: 'yandi' | 'tamamlandi' | 'aktif' | 'bekliyor' | 'iptal' =
+  const effectiveStatus: 'yandi' | 'tamamlandi' | 'aktif' | 'donduruldu' | 'durduruldu' | 'bekliyor' | 'iptal' =
     sub.status === 'iptal'
       ? 'iptal'
-      : isCompletedBySessions || isCompletedByDays || sub.status === 'tamamlandi'
-        ? 'tamamlandi'
-        : isExpired
-          ? 'yandi'
-          : sub.status;
+      : sub.status === 'donduruldu'
+        ? 'donduruldu'
+        : sub.status === 'durduruldu'
+          ? 'durduruldu'
+          : isCompletedBySessions || isCompletedByDays || sub.status === 'tamamlandi'
+            ? 'tamamlandi'
+            : isExpired
+              ? 'yandi'
+              : sub.status;
 
   return {
     usedSessions,
@@ -154,7 +172,7 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
 
 export interface ExerciseAccessState {
   hasAccess: boolean;
-  reason: 'active' | 'pending_start' | 'expired' | 'no_package';
+  reason: 'active' | 'pending_start' | 'paused' | 'expired' | 'no_package';
   activeSub?: PatientPackageSubscription;
   packageName?: string;
   remainingDays: number | null;
@@ -169,6 +187,7 @@ export function getExerciseAccessState(patient?: Patient | null): ExerciseAccess
   }
 
   let hasPending = false;
+  let hasPaused = false;
   let hasEnded = false;
 
   for (const sub of subs) {
@@ -183,7 +202,9 @@ export function getExerciseAccessState(patient?: Patient | null): ExerciseAccess
         remainingSessions: st.remainingSessions,
       };
     }
-    if (st.effectiveStatus === 'bekliyor' || (!sub.startedAt && sub.status !== 'iptal')) {
+    if (st.effectiveStatus === 'donduruldu' || st.effectiveStatus === 'durduruldu') {
+      hasPaused = true;
+    } else if (st.effectiveStatus === 'bekliyor' || (!sub.startedAt && sub.status !== 'iptal')) {
       hasPending = true;
     } else if (st.effectiveStatus === 'tamamlandi' || st.effectiveStatus === 'yandi') {
       hasEnded = true;
@@ -192,7 +213,7 @@ export function getExerciseAccessState(patient?: Patient | null): ExerciseAccess
 
   return {
     hasAccess: false,
-    reason: hasPending ? 'pending_start' : hasEnded ? 'expired' : 'no_package',
+    reason: hasPaused ? 'paused' : hasPending ? 'pending_start' : hasEnded ? 'expired' : 'no_package',
     remainingDays: null,
     remainingSessions: null,
   };
@@ -220,7 +241,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
   const [selectedPkgId, setSelectedPkgId] = useState(selectablePackages[0]?.id || 'custom');
   const [purchasedAt, setPurchasedAt] = useState(todayIso());
-  const [startNow, setStartNow] = useState(true);
+  const [startNow, setStartNow] = useState(false);
   const [subNote, setSubNote] = useState('');
   const [showCustomOverride, setShowCustomOverride] = useState(false);
 
@@ -254,6 +275,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     startedAt: string;
     durationDays: string;
     totalSessions: string;
+    usedSessions: string;
     validityDays: string;
     expiresAt: string;
     status: PatientPackageSubscription['status'];
@@ -334,28 +356,33 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       note: subNote.trim() || undefined,
     };
 
-    const notif: PatientNotification = {
-      id: generateId('ntf'),
-      createdAt: new Date().toISOString(),
-      type: 'package_update',
-      title: `Yeni paketiniz tanımlandı: ${name}`,
-      summary:
-        cat === 'evde_terapi'
-          ? `${finalTotalSessions} seanslık paketiniz tanımlandı (Son kullanım: ${expiresAt ? formatDateTr(expiresAt) : '6 Ay'}).`
-          : `${finalDurationDays} günlük online paketiniz ${startNow ? 'başlatıldı' : 'tanımlandı'}.`,
-      changes: [
-        cat === 'evde_terapi'
-          ? `Toplam Hak: ${finalTotalSessions} Seans • Geçerlilik: ${Math.round((finalValidityDays || 180) / 30)} Ay (${expiresAt ? formatDateTr(expiresAt) : ''})`
-          : `Online Takip Süresi: ${finalDurationDays} Gün`,
-      ],
-      read: false,
-    };
+    const nextNotifs = startNow
+      ? [
+          {
+            id: generateId('ntf'),
+            createdAt: new Date().toISOString(),
+            type: 'package_update' as const,
+            title: `Paketiniz başlatıldı: ${name}`,
+            summary:
+              cat === 'evde_terapi'
+                ? `${finalTotalSessions} seanslık paketiniz başlatıldı (Son kullanım: ${expiresAt ? formatDateTr(expiresAt) : '6 Ay'}).`
+                : `${finalDurationDays} günlük online paketiniz başlatıldı.`,
+            changes: [
+              cat === 'evde_terapi'
+                ? `Toplam Hak: ${finalTotalSessions} Seans • Geçerlilik: ${Math.round((finalValidityDays || 180) / 30)} Ay (${expiresAt ? formatDateTr(expiresAt) : ''})`
+                : `Online Takip Süresi: ${finalDurationDays} Gün`,
+            ],
+            read: false,
+          },
+          ...(patient.patientNotifications || []),
+        ].slice(0, 30)
+      : patient.patientNotifications || [];
 
     const next = appendActivity(
       {
         ...patient,
         subscriptions: [newSub, ...subs],
-        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+        patientNotifications: nextNotifs,
       },
       'fizyoterapist',
       `Paket tanımlandı: ${name}`,
@@ -377,17 +404,116 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
         : sub.expiresAt;
     const updated = subs.map((s) =>
       s.id === sub.id
-        ? { ...s, startedAt: startDt, expiresAt: nextExpires, status: 'aktif' as const }
+        ? { ...s, startedAt: startDt, pausedAt: undefined, expiresAt: nextExpires, status: 'aktif' as const }
         : s
     );
+    const notif: PatientNotification = {
+      id: generateId('ntf'),
+      createdAt: new Date().toISOString(),
+      type: 'package_update',
+      title: `Paketiniz başlatıldı: ${sub.packageName}`,
+      summary: `${formatDateTr(startDt)} tarihi itibarıyla paketiniz aktif edildi.`,
+      changes: [
+        typeof sub.totalSessions === 'number'
+          ? `Toplam Hak: ${sub.totalSessions} Seans${nextExpires ? ` • Son kullanım: ${formatDateTr(nextExpires)}` : ''}`
+          : `Online Takip Süresi: ${sub.durationDays || 30} Gün`,
+      ],
+      read: false,
+    };
     const next = appendActivity(
-      { ...patient, subscriptions: updated },
+      {
+        ...patient,
+        subscriptions: updated,
+        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
+      },
       'fizyoterapist',
       `Paket başlatıldı: ${sub.packageName}`,
       `Başlangıç tarihi: ${formatDateTr(startDt)}`
     );
     await onUpdatePatient(next);
     setStartingId(null);
+  };
+
+  // Sessiz dondurma / durdurma / devam ettirme (danışana gereksiz bildirim gitmez)
+  const handleFreezeSubscription = async (sub: PatientPackageSubscription) => {
+    const pauseDate = todayIso();
+    const updated = subs.map((s) =>
+      s.id === sub.id ? { ...s, status: 'donduruldu' as const, pausedAt: pauseDate } : s
+    );
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      `Paket donduruldu: ${sub.packageName}`,
+      `Dondurma tarihi: ${formatDateTr(pauseDate)}`
+    );
+    await onUpdatePatient(next);
+  };
+
+  const handleStopSubscription = async (sub: PatientPackageSubscription) => {
+    if (!window.confirm(`"${sub.packageName}" paketini durdurmak istediğinize emin misiniz?\nDilediğiniz zaman tekrar "Devam Ettir" diyebilirsiniz.`)) {
+      return;
+    }
+    const updated = subs.map((s) =>
+      s.id === sub.id ? { ...s, status: 'durduruldu' as const, pausedAt: undefined } : s
+    );
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      `Paket durduruldu: ${sub.packageName}`
+    );
+    await onUpdatePatient(next);
+  };
+
+  const handleResumeSubscription = async (sub: PatientPackageSubscription) => {
+    let pausedDays = 0;
+    if (sub.status === 'donduruldu' && sub.pausedAt) {
+      const p = new Date(`${sub.pausedAt}T00:00:00`);
+      const now = new Date(`${todayIso()}T00:00:00`);
+      if (!Number.isNaN(p.getTime())) {
+        pausedDays = Math.max(0, Math.floor((now.getTime() - p.getTime()) / 86400000));
+      }
+    }
+    const updated = subs.map((s) => {
+      if (s.id !== sub.id) return s;
+      const nextDuration =
+        s.category === 'online' && typeof s.durationDays === 'number'
+          ? s.durationDays + pausedDays
+          : s.durationDays;
+      const nextExpires =
+        s.expiresAt && pausedDays > 0 ? addDaysIso(s.expiresAt, pausedDays) : s.expiresAt;
+      return {
+        ...s,
+        startedAt: s.startedAt || todayIso(),
+        durationDays: nextDuration,
+        expiresAt: nextExpires,
+        pausedAt: undefined,
+        status: 'aktif' as const,
+      };
+    });
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      `Paket tekrar aktif edildi: ${sub.packageName}`,
+      pausedDays > 0 ? `Dondurulmuş ${pausedDays} gün süreye eklendi.` : undefined
+    );
+    await onUpdatePatient(next);
+  };
+
+  // Yanlışlıkla basılan "Hizmet Verildi" kaydını sessizce geri al (bildirim gitmez)
+  const handleUndoLastSession = async (sub: PatientPackageSubscription) => {
+    const logs = sub.sessionLogs || [];
+    if (logs.length === 0) return;
+    const nextLogs = logs.slice(1);
+    const nextStatus =
+      sub.status === 'tamamlandi' &&
+      typeof sub.totalSessions === 'number' &&
+      nextLogs.length < sub.totalSessions
+        ? ('aktif' as const)
+        : sub.status;
+    const updated = subs.map((s) =>
+      s.id === sub.id ? { ...s, sessionLogs: nextLogs, status: nextStatus } : s
+    );
+    await onUpdatePatient({ ...patient, subscriptions: updated });
   };
 
   const handleAddSessionLog = async (sub: PatientPackageSubscription) => {
@@ -494,6 +620,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       startedAt: sub.startedAt || '',
       durationDays: sub.durationDays ? String(sub.durationDays) : '',
       totalSessions: sub.totalSessions ? String(sub.totalSessions) : '',
+      usedSessions: String(sub.sessionLogs?.length || 0),
       validityDays: String(sub.validityDays || DEFAULT_SESSION_VALIDITY_DAYS),
       expiresAt: sub.expiresAt || st.expiresAtIso || '',
       status: sub.status,
@@ -509,10 +636,31 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       Number(editSubForm.durationDays) > 0 ? Number(editSubForm.durationDays) : undefined;
     const nextValidity =
       Number(editSubForm.validityDays) > 0 ? Number(editSubForm.validityDays) : undefined;
-    const used = sub.sessionLogs?.length || 0;
+
+    // Reconcile used session count silently (no notification spam on manual corrections)
+    let nextLogs = [...(sub.sessionLogs || [])];
+    if (sub.category === 'evde_terapi' || typeof nextSessions === 'number') {
+      const targetUsed = Math.max(0, Number(editSubForm.usedSessions) || 0);
+      if (targetUsed < nextLogs.length) {
+        nextLogs = nextLogs.slice(nextLogs.length - targetUsed);
+      } else if (targetUsed > nextLogs.length) {
+        const toAdd = targetUsed - nextLogs.length;
+        const extras = Array.from({ length: toAdd }, () => ({
+          id: generateId('sl'),
+          date: todayIso(),
+          note: 'Elle düzenlendi',
+        }));
+        nextLogs = [...extras, ...nextLogs];
+      }
+    }
+
+    const used = nextLogs.length;
     let nextStatus = editSubForm.status;
     if (nextStatus === 'tamamlandi' && nextSessions && used < nextSessions) {
       nextStatus = 'aktif';
+    }
+    if (nextStatus === 'aktif' && nextSessions && used >= nextSessions) {
+      nextStatus = 'tamamlandi';
     }
 
     const updated = subs.map((s) =>
@@ -521,9 +669,11 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
             ...s,
             packageName: editSubForm.packageName.trim() || s.packageName,
             purchasedAt: editSubForm.purchasedAt || s.purchasedAt,
-            startedAt: editSubForm.startedAt || undefined,
+            startedAt: editSubForm.startedAt || (nextStatus === 'aktif' ? todayIso() : undefined),
+            pausedAt: nextStatus === 'donduruldu' ? s.pausedAt || todayIso() : undefined,
             durationDays: s.category === 'online' ? nextDuration || 30 : nextDuration,
             totalSessions: s.category === 'evde_terapi' ? nextSessions || 1 : nextSessions,
+            sessionLogs: nextLogs,
             validityDays: nextValidity,
             expiresAt: editSubForm.expiresAt || undefined,
             status: nextStatus,
@@ -531,6 +681,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
           }
         : s
     );
+    // Silent update: portal reflects changes immediately without sending a notification
     const next = appendActivity(
       { ...patient, subscriptions: updated },
       'fizyoterapist',
@@ -813,18 +964,26 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                               ? 'bg-[#B42318] text-white'
                               : st.effectiveStatus === 'aktif'
                                 ? 'bg-[#EBF7F0] text-[#1C5C3A]'
-                                : st.effectiveStatus === 'tamamlandi'
-                                  ? 'bg-[#E5E0D8] text-[#4A5551]'
-                                  : 'bg-[#FFF8EB] text-[#8A5A2B]'
+                                : st.effectiveStatus === 'donduruldu'
+                                  ? 'bg-[#E0F2FE] text-[#075985]'
+                                  : st.effectiveStatus === 'durduruldu'
+                                    ? 'bg-[#FEE2E2] text-[#991B1B]'
+                                    : st.effectiveStatus === 'tamamlandi'
+                                      ? 'bg-[#E5E0D8] text-[#4A5551]'
+                                      : 'bg-[#FFF8EB] text-[#8A5A2B]'
                           }`}
                         >
                           {st.effectiveStatus === 'yandi'
                             ? '✕ Kullanım Süresi Doldu (Hak Yandı)'
                             : st.effectiveStatus === 'aktif'
                               ? 'Aktif'
-                              : st.effectiveStatus === 'tamamlandi'
-                                ? 'Tamamlandı'
-                                : 'Başlatılmayı Bekliyor'}
+                              : st.effectiveStatus === 'donduruldu'
+                                ? `❄ Donduruldu${sub.pausedAt ? ` (${formatDateTr(sub.pausedAt)})` : ''}`
+                                : st.effectiveStatus === 'durduruldu'
+                                  ? '■ Durduruldu'
+                                  : st.effectiveStatus === 'tamamlandi'
+                                    ? 'Tamamlandı'
+                                    : 'Başlatılmayı Bekliyor'}
                         </span>
                         {st.isExpiringSoon && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
@@ -847,9 +1006,9 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       {sub.note && <div className="text-xs text-[#4A5551] italic">{sub.note}</div>}
                     </div>
 
-                    {/* Action Buttons — Mobile-friendly wrapped full-width row */}
+                    {/* Action Buttons — Mobile/iPad/Tablet/Desktop friendly */}
                     <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5E0D8]/70">
-                      {!sub.startedAt && (
+                      {!sub.startedAt && st.effectiveStatus === 'bekliyor' && (
                         <button
                           type="button"
                           onClick={() => {
@@ -861,10 +1020,41 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           <Play className="w-3.5 h-3.5" /> Paketi Başlat
                         </button>
                       )}
+                      {st.effectiveStatus === 'aktif' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleFreezeSubscription(sub)}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#075985] border border-[#7DD3FC] text-xs font-bold cursor-pointer"
+                            title="Paketi dondur (kalan günler durur, devam ettirince eklenir)"
+                          >
+                            <Pause className="w-3.5 h-3.5" /> Dondur
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStopSubscription(sub)}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-[#FDF4F2] text-[#9E3223] border border-[#F2CFC9] text-xs font-bold cursor-pointer"
+                            title="Paketi durdur"
+                          >
+                            <Square className="w-3 h-3" /> Durdur
+                          </button>
+                        </>
+                      )}
+                      {(st.effectiveStatus === 'donduruldu' || st.effectiveStatus === 'durduruldu') && (
+                        <button
+                          type="button"
+                          onClick={() => handleResumeSubscription(sub)}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer flex-1 sm:flex-none"
+                        >
+                          <Play className="w-3.5 h-3.5" /> Devam Ettir
+                        </button>
+                      )}
                       {typeof sub.totalSessions === 'number' &&
                         st.remainingSessions !== null &&
                         st.remainingSessions > 0 &&
-                        st.effectiveStatus !== 'yandi' && (
+                        st.effectiveStatus !== 'yandi' &&
+                        st.effectiveStatus !== 'donduruldu' &&
+                        st.effectiveStatus !== 'durduruldu' && (
                           <button
                             type="button"
                             onClick={() => {
@@ -877,6 +1067,16 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             <CheckCircle2 className="w-3.5 h-3.5" /> Hizmet Verildi (-1 Seans)
                           </button>
                         )}
+                      {typeof sub.totalSessions === 'number' && st.usedSessions > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleUndoLastSession(sub)}
+                          className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-[#FFF9EE] text-[#8A4F2B] border border-[#E6CBB5] text-xs font-bold cursor-pointer"
+                          title="Yanlışlıkla işaretlenen son seansı sessizce geri al"
+                        >
+                          <Undo2 className="w-3.5 h-3.5" /> Son Seansı Geri Al (+1)
+                        </button>
+                      )}
                       {patient.phone && (st.isExpiringSoon || (st.remainingSessions !== null && st.remainingSessions === 1) || (st.remainingDays !== null && st.remainingDays <= 7 && st.remainingDays > 0)) && (
                         <a
                           href={buildWhatsAppUrl(patient.phone, waReminderMsg)}
@@ -1012,6 +1212,21 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             </div>
                             <div>
                               <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                                Verilen (Kullanılan) Seans{' '}
+                                <span className="text-[#8A4F2B]">
+                                  (Kalan: {Math.max(0, (Number(editSubForm.totalSessions) || 0) - (Number(editSubForm.usedSessions) || 0))})
+                                </span>
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={editSubForm.usedSessions}
+                                onChange={(e) => setEditSubForm({ ...editSubForm, usedSessions: e.target.value })}
+                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
                                 Son Kullanım Tarihi (6 Ay Sınırı)
                               </label>
                               <input
@@ -1064,7 +1279,29 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             />
                           </div>
                         )}
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Paket Durumu</label>
+                          <select
+                            value={editSubForm.status}
+                            onChange={(e) =>
+                              setEditSubForm({
+                                ...editSubForm,
+                                status: e.target.value as PatientPackageSubscription['status'],
+                              })
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                          >
+                            <option value="bekliyor">Bekliyor</option>
+                            <option value="aktif">Aktif</option>
+                            <option value="donduruldu">Donduruldu</option>
+                            <option value="durduruldu">Durduruldu</option>
+                            <option value="tamamlandi">Tamamlandı</option>
+                          </select>
+                        </div>
                       </div>
+                      <p className="text-[11px] text-[#6C7773]">
+                        Not: Buradan yapılan düzenlemeler danışan portalına sessizce yansır (bildirim gönderilmez).
+                      </p>
                       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                         <button
                           type="button"
@@ -1211,18 +1448,18 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                     note: log.note || '',
                                   })
                                 }
-                                className="text-[#3B665B] hover:text-[#1E2422] ml-1 cursor-pointer"
+                                className="inline-flex items-center justify-center min-h-[30px] min-w-[30px] rounded-md text-[#3B665B] hover:bg-[#EBF2EF] ml-1 cursor-pointer"
                                 title="Seans tarihini veya notunu düzenle"
                               >
-                                <Pencil className="w-3 h-3" />
+                                <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteSessionLog(sub.id, log.id)}
-                                className="text-[#9E3223] hover:text-red-700 cursor-pointer"
+                                className="inline-flex items-center justify-center min-h-[30px] min-w-[30px] rounded-md text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
                                 title="Bu seans kaydını sil"
                               >
-                                <X className="w-3 h-3" />
+                                <X className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           );

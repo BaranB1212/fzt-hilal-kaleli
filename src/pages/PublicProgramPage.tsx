@@ -273,14 +273,18 @@ export const PublicProgramPage: React.FC = () => {
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-4 shadow-sm">
           <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">
-            {exerciseAccess.reason === 'expired'
-              ? 'Paket Süreniz Tamamlandı'
-              : 'Egzersiz Programı Henüz Açılmadı'}
+            {exerciseAccess.reason === 'paused'
+              ? 'Paketiniz Şu An Durduruldu / Donduruldu'
+              : exerciseAccess.reason === 'expired'
+                ? 'Paket Süreniz Tamamlandı'
+                : 'Egzersiz Programı Henüz Açılmadı'}
           </h1>
           <p className="text-sm text-[#5C6763] leading-relaxed">
-            {exerciseAccess.reason === 'expired'
-              ? 'Egzersiz programınıza yeniden erişim sağlamak ve yeni dönemi planlamak için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
-              : 'Aktif paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
+            {exerciseAccess.reason === 'paused'
+              ? 'Paketiniz şu an dondurulmuş veya durdurulmuş durumda. Tekrar aktif edildiğinde egzersiz programınız burada açılacaktır.'
+              : exerciseAccess.reason === 'expired'
+                ? 'Egzersiz programınıza yeniden erişim sağlamak ve yeni dönemi planlamak için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
+                : 'Aktif paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
           </p>
           {token && (
             <Link

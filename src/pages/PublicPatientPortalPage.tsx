@@ -593,21 +593,31 @@ export const PublicPatientPortalPage: React.FC = () => {
                     <Dumbbell className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-[#FFF8EB] text-[#8A5A2B] text-[10px] font-bold border border-[#E5C9A8]">
-                    {exerciseAccess.reason === 'expired' ? 'Süre Doldu' : 'Kilitli'}
+                    {exerciseAccess.reason === 'paused'
+                      ? 'Donduruldu / Durduruldu'
+                      : exerciseAccess.reason === 'expired'
+                        ? 'Süre Doldu'
+                        : 'Kilitli'}
                   </span>
                 </div>
                 <div>
                   <h2 className="font-bold text-base text-[#4A4640]">2. Egzersiz Programım</h2>
                   <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
-                    {exerciseAccess.reason === 'expired'
-                      ? 'Paket süreniz tamamlandı. Egzersizlerinize yeniden erişmek için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
-                      : 'Paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
+                    {exerciseAccess.reason === 'paused'
+                      ? 'Paketiniz şu an dondurulmuş veya durdurulmuş durumda. Tekrar aktif edildiğinde programınız burada açılacaktır.'
+                      : exerciseAccess.reason === 'expired'
+                        ? 'Paket süreniz tamamlandı. Egzersizlerinize yeniden erişmek için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
+                        : 'Paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
                   </p>
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs font-bold text-[#7C756C] pt-2 border-t border-[#E5E0D8]">
                 <span>
-                  {exerciseAccess.reason === 'expired' ? 'Paket Yenileme Gerekli' : 'Paket Başlatılması Bekleniyor'}
+                  {exerciseAccess.reason === 'paused'
+                    ? 'Paket Durduruldu / Donduruldu'
+                    : exerciseAccess.reason === 'expired'
+                      ? 'Paket Yenileme Gerekli'
+                      : 'Paket Başlatılması Bekleniyor'}
                 </span>
               </div>
             </div>
@@ -741,18 +751,26 @@ export const PublicPatientPortalPage: React.FC = () => {
                                   ? 'bg-[#B42318] text-white'
                                   : st.effectiveStatus === 'aktif'
                                     ? 'bg-[#EBF7F0] text-[#1C5C3A]'
-                                    : st.effectiveStatus === 'tamamlandi'
-                                      ? 'bg-[#E5E0D8] text-[#4A5551]'
-                                      : 'bg-[#FFF8EB] text-[#8A5A2B]'
+                                    : st.effectiveStatus === 'donduruldu'
+                                      ? 'bg-[#E0F2FE] text-[#075985]'
+                                      : st.effectiveStatus === 'durduruldu'
+                                        ? 'bg-[#FEE2E2] text-[#991B1B]'
+                                        : st.effectiveStatus === 'tamamlandi'
+                                          ? 'bg-[#E5E0D8] text-[#4A5551]'
+                                          : 'bg-[#FFF8EB] text-[#8A5A2B]'
                               }`}
                             >
                               {st.effectiveStatus === 'yandi'
                                 ? 'Kullanım Süresi Doldu'
                                 : st.effectiveStatus === 'aktif'
                                   ? 'Aktif'
-                                  : st.effectiveStatus === 'tamamlandi'
-                                    ? 'Tamamlandı'
-                                    : 'Başlatılacak'}
+                                  : st.effectiveStatus === 'donduruldu'
+                                    ? 'Donduruldu'
+                                    : st.effectiveStatus === 'durduruldu'
+                                      ? 'Durduruldu'
+                                      : st.effectiveStatus === 'tamamlandi'
+                                        ? 'Tamamlandı'
+                                        : 'Başlatılacak'}
                             </span>
                           </div>
                           <div className="font-bold text-sm text-[#1E2422]">{sub.packageName}</div>
