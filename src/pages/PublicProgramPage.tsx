@@ -34,11 +34,17 @@ import {
   WORKOUT_CORE_CUES,
 } from '../lib/voiceCoach';
 
+const DAYS_TR = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] as const;
+const JS_DAY_TO_TR = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'] as const;
+const getTodayTrDay = () => JS_DAY_TO_TR[new Date().getDay()];
+
 export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [dayFilter, setDayFilter] = useState<'all' | string>('all');
+  const todayTr = getTodayTrDay();
 
   // Live Workout Session State
   const [guidedOpen, setGuidedOpen] = useState(false);
@@ -537,9 +543,79 @@ export const PublicProgramPage: React.FC = () => {
           )}
         </div>
 
+        {/* Gün Filtresi (Planlanan Egzersiz Günleri) */}
+        {(() => {
+          const hasAnyDays = latestProgram.exercises.some(
+            (e) => Array.isArray(e.daysOfWeek) && e.daysOfWeek.length > 0
+          );
+          if (!hasAnyDays) return null;
+          const todayCount = latestProgram.exercises.filter((e) =>
+            (e.daysOfWeek || []).includes(todayTr)
+          ).length;
+          return (
+            <div className="bg-white rounded-3xl border border-[#E5E0D8] p-3.5 shadow-sm space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#25423B]">Haftalık Gün Planı</span>
+                <span className="text-[11px] font-semibold text-[#5C6763]">
+                  Bugün: <strong className="text-[#2B5046]">{todayTr}</strong> ({todayCount} hareket)
+                </span>
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button
+                  type="button"
+                  onClick={() => setDayFilter('all')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer border transition-colors ${
+                    dayFilter === 'all'
+                      ? 'bg-[#2B5046] text-white border-[#2B5046]'
+                      : 'bg-[#FAF8F5] text-[#4A5551] border-[#E5E0D8]'
+                  }`}
+                >
+                  Tümü ({latestProgram.exercises.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDayFilter(todayTr)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer border transition-colors ${
+                    dayFilter === todayTr
+                      ? 'bg-[#8A5A2B] text-white border-[#8A5A2B]'
+                      : 'bg-[#FFF8EB] text-[#7C3E00] border-[#EAD0B3]'
+                  }`}
+                >
+                  Bugün: {todayTr} ({todayCount})
+                </button>
+                {DAYS_TR.filter((d) => d !== todayTr).map((d) => {
+                  const cnt = latestProgram.exercises.filter((e) =>
+                    (e.daysOfWeek || []).includes(d)
+                  ).length;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDayFilter(d)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer border transition-colors ${
+                        dayFilter === d
+                          ? 'bg-[#2B5046] text-white border-[#2B5046]'
+                          : 'bg-[#FAF8F5] text-[#4A5551] border-[#E5E0D8]'
+                      }`}
+                    >
+                      {d} ({cnt})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Exercise Cards */}
         <div className="space-y-4">
-          {latestProgram.exercises.map((ex, idx) => {
+          {latestProgram.exercises
+            .filter(
+              (ex) =>
+                dayFilter === 'all' ||
+                (Array.isArray(ex.daysOfWeek) && ex.daysOfWeek.includes(dayFilter))
+            )
+            .map((ex, idx) => {
             const st = statuses[ex.id]?.status;
             return (
               <div
@@ -593,6 +669,32 @@ export const PublicProgramPage: React.FC = () => {
                         {ex.frequency}
                       </span>
                     </div>
+
+                    {Array.isArray(ex.daysOfWeek) && ex.daysOfWeek.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        <span className="text-[10px] font-bold uppercase text-[#5C6763] mr-1">
+                          Günler:
+                        </span>
+                        {DAYS_TR.map((d) => {
+                          const assigned = ex.daysOfWeek?.includes(d);
+                          const isToday = d === todayTr;
+                          return (
+                            <span
+                              key={d}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                assigned
+                                  ? isToday
+                                    ? 'bg-[#2B5046] text-[#E7D3B0] ring-2 ring-[#C8A97E]'
+                                    : 'bg-[#2B5046] text-white'
+                                  : 'bg-[#F3F0EA] text-[#9B958C]'
+                              }`}
+                            >
+                              {d}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {ex.instructions && ex.instructions.length > 0 && (
                       <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-xl p-3 space-y-1">

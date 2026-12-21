@@ -4,18 +4,22 @@ import {
   getNotificationSupportState,
   NotificationSupportState,
   requestDeviceNotificationPermission,
+  subscribeDeviceToWebPush,
 } from '../lib/deviceNotifications';
+import { StoredPushSubscription } from '../types/clinic';
 
 interface NotificationPermissionBannerProps {
   role: 'patient' | 'admin';
   compact?: boolean;
   showDeniedHint?: boolean;
+  onSubscribed?: (sub: StoredPushSubscription) => void | Promise<void>;
 }
 
 export const NotificationPermissionBanner: React.FC<NotificationPermissionBannerProps> = ({
   role,
   compact = false,
   showDeniedHint = false,
+  onSubscribed,
 }) => {
   const [state, setState] = useState<NotificationSupportState>('unsupported');
   const [dismissed, setDismissed] = useState(false);
@@ -40,7 +44,13 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
     try {
       const next = await requestDeviceNotificationPermission();
       setState(next);
-      if (next === 'granted') setJustEnabled(true);
+      if (next === 'granted') {
+        setJustEnabled(true);
+        const sub = await subscribeDeviceToWebPush();
+        if (sub && onSubscribed) {
+          await onSubscribed(sub);
+        }
+      }
     } finally {
       setRequesting(false);
     }

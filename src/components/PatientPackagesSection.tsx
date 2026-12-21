@@ -25,6 +25,7 @@ import {
   ServicePackage,
 } from '../types/clinic';
 import { appendActivity, buildWhatsAppUrl, formatDateTr, generateId } from '../lib/storage';
+import { sendWebPush } from '../lib/deviceNotifications';
 
 export const DEFAULT_SESSION_VALIDITY_DAYS = 180; // 6 ay kullanım hakkı
 
@@ -431,6 +432,12 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       `Başlangıç tarihi: ${formatDateTr(startDt)}`
     );
     await onUpdatePatient(next);
+    void sendWebPush(patient.pushSubscriptions, {
+      title: notif.title,
+      body: notif.summary,
+      url: `/danisan/${patient.token}?bildirim=1`,
+      tag: notif.id,
+    });
     setStartingId(null);
   };
 
@@ -569,6 +576,12 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       }`
     );
     await onUpdatePatient(next);
+    void sendWebPush(patient.pushSubscriptions, {
+      title: notif.title,
+      body: notif.summary,
+      url: `/danisan/${patient.token}?bildirim=1`,
+      tag: notif.id,
+    });
     setLoggingId(null);
     setLogNoteInput('');
   };

@@ -350,6 +350,16 @@ export interface PatientPackageSubscription {
   note?: string;
 }
 
+export interface StoredPushSubscription {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+  updatedAt: string;
+}
+
 export interface PatientNotification {
   id: string;
   createdAt: string;
@@ -390,6 +400,7 @@ export interface Patient {
   aiAnalyses?: { id: string; createdAt: string; result: any }[]; // Kalıcı AI klinik analiz geçmişi (sayfa değişince silinmez)
   payments: PaymentRecord[];
   activities: ActivityLog[];
+  pushSubscriptions?: StoredPushSubscription[]; // Kapalı uygulamada gerçek Web Push bildirim abonelikleri
   deletedAt?: string; // 5 günlük çöp kutusu (soft-delete) zaman damgası
 }
 
@@ -415,4 +426,5 @@ export interface ClinicSettings {
   driveAutoBackupEnabled?: boolean; // Haftalık otomatik Google Drive yedekleme
   lastDriveBackupAt?: string; // Son başarılı Google Drive yedekleme zamanı (ISO)
   mediaDeletePassword?: string; // Veritabanından MR/PDF/fotoğraf silme güvenlik şifresi
+  adminPushSubscriptions?: StoredPushSubscription[]; // Admin cihazlarının Web Push abonelikleri
 }

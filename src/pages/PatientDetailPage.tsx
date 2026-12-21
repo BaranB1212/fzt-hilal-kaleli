@@ -63,6 +63,7 @@ import {
   getShareLink,
 } from '../lib/storage';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
+import { sendWebPush } from '../lib/deviceNotifications';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { ReportMode } from '../components/PrintableReport';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
@@ -335,6 +336,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       replyText.trim().slice(0, 70)
     );
     await onUpdatePatient(next);
+    void sendWebPush(patient.pushSubscriptions, {
+      title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} size mesaj gönderdi`,
+      body: msg.text.slice(0, 120),
+      url: `/danisan/${patient.token}`,
+      tag: msg.id,
+    });
     setReplyText('');
   };
 
@@ -447,6 +454,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       );
 
       await onUpdatePatient(next);
+      void sendWebPush(latest.pushSubscriptions, {
+        title: notif.title,
+        body: notif.summary,
+        url: `/danisan/${latest.token}?bildirim=1`,
+        tag: notif.id,
+      });
       setDraftProgram(stamped);
       setDraftSavedNotice(null);
       setLastPublishedChanges(effectiveChanges);

@@ -8,6 +8,9 @@
     },
     "api/tts.ts": {
       "maxDuration": 30
+    },
+    "api/push.ts": {
+      "maxDuration": 20
     }
   },
   "headers": [

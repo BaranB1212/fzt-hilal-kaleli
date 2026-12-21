@@ -37,7 +37,12 @@ import {
   saveSettings,
   softDeletePatientById,
 } from './lib/storage';
-import { registerNotificationSW, showLocalDeviceNotification } from './lib/deviceNotifications';
+import {
+  mergePushSubscription,
+  registerNotificationSW,
+  showLocalDeviceNotification,
+  subscribeDeviceToWebPush,
+} from './lib/deviceNotifications';
 import { NotificationPermissionBanner } from './components/NotificationPermissionBanner';
 import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
@@ -149,6 +154,30 @@ const ClinicianApp: React.FC = () => {
   useEffect(() => {
     void registerNotificationSW();
   }, []);
+
+  const handleAdminPushSubscribed = async (sub: NonNullable<Awaited<ReturnType<typeof subscribeDeviceToWebPush>>>) => {
+    const nextSubs = mergePushSubscription(settings.adminPushSubscriptions, sub);
+    const updated = { ...settings, adminPushSubscriptions: nextSubs };
+    await saveSettings(updated);
+    setSettings(updated);
+  };
+
+  // Silently sync Admin device Web Push subscription once Admin logs in & permission is already granted
+  useEffect(() => {
+    if (!isAdminAuth) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    (async () => {
+      const sub = await subscribeDeviceToWebPush();
+      if (!sub) return;
+      const existing = settings.adminPushSubscriptions || [];
+      if (!existing.some((x) => x.endpoint === sub.endpoint)) {
+        const updated = { ...settings, adminPushSubscriptions: mergePushSubscription(existing, sub) };
+        await saveSettings(updated);
+        setSettings(updated);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdminAuth]);
 
   // Real-time auto-sync (Supabase Realtime + 6s visible-tab fallback) while Admin panel is open
   useEffect(() => {
@@ -562,7 +591,7 @@ const ClinicianApp: React.FC = () => {
                 <span className="text-xs font-bold text-[#1E2422]">Gelen Danışan Bildirimleri</span>
                 <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
               </div>
-              <NotificationPermissionBanner role="admin" compact showDeniedHint />
+              <NotificationPermissionBanner role="admin" compact showDeniedHint onSubscribed={handleAdminPushSubscribed} />
               {unreadPatients.length === 0 ? (
                 <p className="text-xs text-[#6C7773] py-3 text-center">
                   Okunmamış yeni form bildirimi yok.
@@ -610,7 +639,7 @@ const ClinicianApp: React.FC = () => {
           <>
             {nav === 'dashboard' && (
               <div className="space-y-4">
-                <NotificationPermissionBanner role="admin" />
+                <NotificationPermissionBanner role="admin" onSubscribed={handleAdminPushSubscribed} />
                 <DashboardPage
                   patients={activePatients}
                   settings={settings}

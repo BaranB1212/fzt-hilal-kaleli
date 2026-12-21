@@ -640,6 +640,11 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                     Tempo: {currentEx.tempo}
                   </span>
                 )}
+                {currentEx.daysOfWeek && currentEx.daysOfWeek.length > 0 && (
+                  <span className="px-3 py-1.5 rounded-xl bg-[#2B5046] border border-[#6FA898]/50 text-[#E7D3B0] font-bold">
+                    Günler: {currentEx.daysOfWeek.join(', ')}
+                  </span>
+                )}
               </div>
             </div>
 

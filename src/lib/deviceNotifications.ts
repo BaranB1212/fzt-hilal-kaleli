@@ -1,3 +1,5 @@
+import { StoredPushSubscription } from '../types/clinic';
+
 export type NotificationSupportState =
   | 'unsupported'
   | 'ios_needs_install'
@@ -25,6 +27,17 @@ function isStandaloneMode(): boolean {
     Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
     Boolean((window.navigator as unknown as { standalone?: boolean }).standalone)
   );
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
 }
 
 export async function registerNotificationSW(): Promise<ServiceWorkerRegistration | null> {
@@ -125,5 +138,79 @@ export async function requestDeviceNotificationPermission(): Promise<Notificatio
     return result === 'denied' ? 'denied' : 'default';
   } catch {
     return getNotificationSupportState();
+  }
+}
+
+/** Subscribes this device to real closed-app Web Push using server VAPID public key. */
+export async function subscribeDeviceToWebPush(): Promise<StoredPushSubscription | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return null;
+  }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+
+  try {
+    const cfgRes = await fetch('/api/push', { cache: 'no-store' });
+    if (!cfgRes.ok) return null;
+    const cfg = await cfgRes.json();
+    if (!cfg?.enabled || !cfg?.publicKey) return null;
+
+    const reg = (await registerNotificationSW()) || (await navigator.serviceWorker.ready);
+    if (!reg || !reg.pushManager) return null;
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.publicKey) as unknown as BufferSource,
+      });
+    }
+    const json = sub.toJSON();
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return null;
+
+    return {
+      endpoint: json.endpoint,
+      keys: {
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+      },
+      userAgent: (navigator.userAgent || '').slice(0, 120),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function mergePushSubscription(
+  existing: StoredPushSubscription[] | undefined,
+  sub: StoredPushSubscription
+): StoredPushSubscription[] {
+  const list = Array.isArray(existing) ? existing : [];
+  return [sub, ...list.filter((x) => x && x.endpoint !== sub.endpoint)].slice(0, 8);
+}
+
+/** Sends a real closed-app Web Push notification via /api/push (non-blocking, safe). */
+export async function sendWebPush(
+  subscriptions: StoredPushSubscription[] | undefined,
+  payload: { title: string; body: string; url?: string; tag?: string }
+): Promise<boolean> {
+  if (!subscriptions || subscriptions.length === 0) return false;
+  try {
+    const res = await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscriptions,
+        title: payload.title,
+        body: payload.body,
+        url: payload.url || '/',
+        tag: payload.tag || `fzt-${Date.now()}`,
+      }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.sent > 0);
+  } catch {
+    return false;
   }
 }

@@ -40,7 +40,11 @@ import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PatientBottomNav } from '../components/PatientBottomNav';
 import { NotificationPermissionBanner } from '../components/NotificationPermissionBanner';
-import { showLocalDeviceNotification } from '../lib/deviceNotifications';
+import {
+  mergePushSubscription,
+  showLocalDeviceNotification,
+  subscribeDeviceToWebPush,
+} from '../lib/deviceNotifications';
 import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 
@@ -288,6 +292,32 @@ export const PublicPatientPortalPage: React.FC = () => {
       }
     }
   }, [patient]);
+
+  const handlePatientPushSubscribed = async (
+    sub: NonNullable<Awaited<ReturnType<typeof subscribeDeviceToWebPush>>>
+  ) => {
+    if (!token) return;
+    const updated = await patchPatientFromPortal(token, (latest) => ({
+      ...latest,
+      pushSubscriptions: mergePushSubscription(latest.pushSubscriptions, sub),
+    }));
+    if (updated) setPatient(updated);
+  };
+
+  // Silently sync patient device Web Push subscription when permission is already granted
+  useEffect(() => {
+    if (!token || !patient) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    (async () => {
+      const sub = await subscribeDeviceToWebPush();
+      if (!sub) return;
+      const existing = patient.pushSubscriptions || [];
+      if (!existing.some((x) => x.endpoint === sub.endpoint)) {
+        await handlePatientPushSubscribed(sub);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, Boolean(patient)]);
 
   const handleMarkNotificationsRead = async (notifId?: string) => {
     if (!patient || !patient.patientNotifications?.length) return;
@@ -594,7 +624,7 @@ export const PublicPatientPortalPage: React.FC = () => {
               </button>
             </div>
             <div className="px-4 pt-3">
-              <NotificationPermissionBanner role="patient" compact showDeniedHint />
+              <NotificationPermissionBanner role="patient" compact showDeniedHint onSubscribed={handlePatientPushSubscribed} />
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
@@ -721,7 +751,7 @@ export const PublicPatientPortalPage: React.FC = () => {
       )}
 
       <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
-        <NotificationPermissionBanner role="patient" />
+        <NotificationPermissionBanner role="patient" onSubscribed={handlePatientPushSubscribed} />
         {/* Kişiye Özel Okunmamış Bildirimler (Okundu deyince ana ekrandan kalkar, yukarıdaki Çan'da hep kalır) */}
         {unreadNotifs.length > 0 && (
           <section className="rounded-3xl border p-5 space-y-3 shadow-sm bg-gradient-to-br from-[#FFF9EE] to-[#FFFFFF] border-[#E0B77C]">
@@ -856,6 +886,20 @@ export const PublicPatientPortalPage: React.FC = () => {
                       ? `${activeProgram.exercises.length} hareketlik canlı sesli & aynalı programınız hazır.`
                       : 'Anamneziniz incelendikten sonra programınız burada açılacaktır.'}
                   </p>
+                  {activeProgram && (() => {
+                    const dayMap = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+                    const todayLabel = dayMap[new Date().getDay()];
+                    const withDays = activeProgram.exercises.filter(
+                      (e) => Array.isArray(e.daysOfWeek) && e.daysOfWeek.length > 0
+                    );
+                    if (withDays.length === 0) return null;
+                    const todayCount = withDays.filter((e) => e.daysOfWeek?.includes(todayLabel)).length;
+                    return (
+                      <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDF8F4] border border-[#E7D8C3] text-[10px] font-bold text-[#6B4A23]">
+                        Bugün ({todayLabel}) planlı: {todayCount} hareket
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs font-bold text-[#3B665B] pt-2 border-t border-[#F0ECE4]">
