@@ -1,28 +1,44 @@
 import React, { useState } from 'react';
-import { ArrowRight, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { ClinicalFocus, Patient, ServicePackage } from '../types/clinic';
-import { daysSince, formatRelativeTr, generateId, generatePassword, generateToken, generateUsername } from '../lib/storage';
+import {
+  daysSince,
+  formatRelativeTr,
+  generateId,
+  generatePassword,
+  generateToken,
+  generateUsername,
+  getTrashRemainingDays,
+} from '../lib/storage';
 
 interface PatientsListPageProps {
   patients: Patient[];
+  trashedPatients?: Patient[];
   packages: ServicePackage[];
   onSelectPatient: (id: string) => void;
   onCreatePatient: (p: Patient) => Promise<void>;
+  onRestorePatient?: (id: string) => Promise<void>;
+  onPermanentDeletePatient?: (id: string) => Promise<void>;
   openNewModalInitially?: boolean;
   onCloseNewModal?: () => void;
 }
 
 export const PatientsListPage: React.FC<PatientsListPageProps> = ({
   patients,
+  trashedPatients = [],
   packages,
   onSelectPatient,
   onCreatePatient,
+  onRestorePatient,
+  onPermanentDeletePatient,
   openNewModalInitially = false,
   onCloseNewModal,
 }) => {
   const [query, setQuery] = useState('');
   const [focusFilter, setFocusFilter] = useState<'all' | ClinicalFocus>('all');
   const [showNew, setShowNew] = useState(openNewModalInitially);
+  const [showTrash, setShowTrash] = useState(false);
+  const [confirmHardDeleteId, setConfirmHardDeleteId] = useState<string | null>(null);
 
   // New patient fields
   const [fullName, setFullName] = useState('');
@@ -190,6 +206,100 @@ export const PatientsListPage: React.FC<PatientsListPageProps> = ({
           );
         })}
       </div>
+
+      {/* 5-Day Soft-Delete Trash */}
+      {trashedPatients.length > 0 && (
+        <div className="bg-[#FDF8F5] rounded-3xl border border-[#E7CFC3] p-4 sm:p-5 space-y-3">
+          <button
+            type="button"
+            onClick={() => setShowTrash((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#F6E2DA] text-[#9E3223] flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[#6E2318]">
+                  Çöp Kutusu ({trashedPatients.length}) — 5 Gün Sonra Kalıcı Silinir
+                </div>
+                <div className="text-[11px] text-[#8A4F3E]">
+                  Silinen danışanların tüm kayıtları ve görselleri 5 gün dolduğunda otomatik olarak tamamen silinir.
+                </div>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-[#9E3223] shrink-0">
+              {showTrash ? 'Gizle' : 'Göster'}
+            </span>
+          </button>
+
+          {showTrash && (
+            <div className="space-y-2 pt-2 border-t border-[#EEDBD1]">
+              {trashedPatients.map((tp) => {
+                const daysLeft = getTrashRemainingDays(tp.deletedAt);
+                const confirming = confirmHardDeleteId === tp.id;
+                return (
+                  <div
+                    key={tp.id}
+                    className="bg-white rounded-2xl border border-[#EEDBD1] p-3.5 flex flex-wrap items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-[#1E2422]">{tp.fullName}</div>
+                      <div className="text-[11px] text-[#8A4F3E]">
+                        {daysLeft > 0
+                          ? `Kalıcı silinmeye ${daysLeft} gün kaldı`
+                          : 'Kalıcı olarak silinmek üzere'}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onRestorePatient && (
+                        <button
+                          type="button"
+                          onClick={() => onRestorePatient(tp.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EBF2EF] hover:bg-[#DCE9E3] text-[#25423B] text-xs font-bold cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Geri Al
+                        </button>
+                      )}
+                      {onPermanentDeletePatient && !confirming && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmHardDeleteId(tp.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FDF4F2] hover:bg-[#FCE2DC] border border-[#F2CFC9] text-[#9E3223] text-xs font-bold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Şimdi Kalıcı Sil
+                        </button>
+                      )}
+                      {onPermanentDeletePatient && confirming && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-[#9E3223]">Emin misiniz?</span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onPermanentDeletePatient(tp.id);
+                              setConfirmHardDeleteId(null);
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#D14334] text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Evet, Sil
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmHardDeleteId(null)}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#F3F0EA] text-[#4A5551] text-[11px] font-bold cursor-pointer"
+                          >
+                            Vazgeç
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* New Patient Modal */}
       {showNew && (

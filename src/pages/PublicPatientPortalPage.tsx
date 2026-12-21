@@ -39,6 +39,8 @@ import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PatientBottomNav } from '../components/PatientBottomNav';
+import { NotificationPermissionBanner } from '../components/NotificationPermissionBanner';
+import { showLocalDeviceNotification } from '../lib/deviceNotifications';
 import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 
@@ -262,6 +264,30 @@ export const PublicPatientPortalPage: React.FC = () => {
       }
     };
   }, [token]);
+
+  // Fire real device notification when a new unread notification arrives via Realtime/polling
+  const seenNotifIdsRef = React.useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!patient) return;
+    const list = patient.patientNotifications || [];
+    if (seenNotifIdsRef.current === null) {
+      seenNotifIdsRef.current = new Set(list.map((n) => n.id));
+      return;
+    }
+    const seen = seenNotifIdsRef.current;
+    for (const n of list) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      if (!n.read) {
+        void showLocalDeviceNotification(
+          n.title,
+          n.summary,
+          `/danisan/${patient.token}`,
+          `pat-ntf-${n.id}`
+        );
+      }
+    }
+  }, [patient]);
 
   const handleMarkNotificationsRead = async (notifId?: string) => {
     if (!patient || !patient.patientNotifications?.length) return;
@@ -567,6 +593,9 @@ export const PublicPatientPortalPage: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <div className="px-4 pt-3">
+              <NotificationPermissionBanner role="patient" compact showDeniedHint />
+            </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
               {notifications.length === 0 ? (
@@ -692,6 +721,7 @@ export const PublicPatientPortalPage: React.FC = () => {
       )}
 
       <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
+        <NotificationPermissionBanner role="patient" />
         {/* Kişiye Özel Okunmamış Bildirimler (Okundu deyince ana ekrandan kalkar, yukarıdaki Çan'da hep kalır) */}
         {unreadNotifs.length > 0 && (
           <section className="rounded-3xl border p-5 space-y-3 shadow-sm bg-gradient-to-br from-[#FFF9EE] to-[#FFFFFF] border-[#E0B77C]">

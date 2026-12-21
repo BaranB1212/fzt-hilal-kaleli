@@ -30,11 +30,15 @@ import {
   loadPackages,
   loadPatients,
   loadSettings,
+  restorePatientById,
   saveCustomExercise,
   savePackages,
   savePatient,
   saveSettings,
+  softDeletePatientById,
 } from './lib/storage';
+import { registerNotificationSW, showLocalDeviceNotification } from './lib/deviceNotifications';
+import { NotificationPermissionBanner } from './components/NotificationPermissionBanner';
 import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
@@ -141,6 +145,11 @@ const ClinicianApp: React.FC = () => {
       .catch(() => setExerciseDbAnimated([]));
   }, []);
 
+  // Register network-only Service Worker once for real device notifications
+  useEffect(() => {
+    void registerNotificationSW();
+  }, []);
+
   // Real-time auto-sync (Supabase Realtime + 6s visible-tab fallback) while Admin panel is open
   useEffect(() => {
     if (!isAdminAuth) return;
@@ -237,15 +246,53 @@ const ClinicianApp: React.FC = () => {
     });
   }, [customExercises, exerciseDbAnimated]);
 
+  const activePatients = useMemo(
+    () => patients.filter((p) => !p.deletedAt),
+    [patients]
+  );
+
+  const trashedPatients = useMemo(
+    () => patients.filter((p) => Boolean(p.deletedAt)),
+    [patients]
+  );
+
   const selectedPatient = useMemo(
-    () => patients.find((p) => p.id === selectedPatientId) || null,
-    [patients, selectedPatientId]
+    () => activePatients.find((p) => p.id === selectedPatientId) || null,
+    [activePatients, selectedPatientId]
   );
 
   const unreadPatients = useMemo(
-    () => patients.filter((p) => p.hasUnreadSubmission),
-    [patients]
+    () => activePatients.filter((p) => p.hasUnreadSubmission),
+    [activePatients]
   );
+
+  // Fire real device notification when a new patient activity arrives while Admin panel is open
+  const seenActivityIdsRef = React.useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!isAdminAuth || activePatients.length === 0) return;
+    if (seenActivityIdsRef.current === null) {
+      const initial = new Set<string>();
+      for (const p of activePatients) {
+        for (const a of p.activities || []) initial.add(a.id);
+      }
+      seenActivityIdsRef.current = initial;
+      return;
+    }
+    const seen = seenActivityIdsRef.current;
+    for (const p of activePatients) {
+      const newest = p.activities?.[0];
+      if (!newest || seen.has(newest.id)) continue;
+      for (const a of p.activities || []) seen.add(a.id);
+      if (newest.actor === 'danisan') {
+        void showLocalDeviceNotification(
+          `${p.fullName}`,
+          newest.action + (newest.detail ? ` — ${newest.detail}` : ''),
+          '/panel',
+          `adm-act-${newest.id}`
+        );
+      }
+    }
+  }, [isAdminAuth, activePatients]);
 
   const openPatientAndClearUnread = async (patientId: string) => {
     setSelectedPatientId(patientId);
@@ -281,9 +328,20 @@ const ClinicianApp: React.FC = () => {
   };
 
   const handleDeletePatient = async (id: string) => {
-    const list = await deletePatientById(id);
+    const list = await softDeletePatientById(id);
     setPatients(list);
     setSelectedPatientId(null);
+  };
+
+  const handleRestorePatient = async (id: string) => {
+    const list = await restorePatientById(id);
+    setPatients(list);
+  };
+
+  const handlePermanentDeletePatient = async (id: string) => {
+    const list = await deletePatientById(id);
+    setPatients(list);
+    if (selectedPatientId === id) setSelectedPatientId(null);
   };
 
   const handleQuickAssignExercise = async (patientId: string, ex: ExerciseItem) => {
@@ -389,8 +447,16 @@ const ClinicianApp: React.FC = () => {
 
       {/* Mobile Top Bar */}
       <header className="no-print md:hidden bg-white border-b border-[#E5E0D8] px-3.5 py-2.5 flex items-center justify-between gap-2 sticky top-0 z-30">
-        <BrandLogo size="sm" subtitle="Online Danışmanlık" />
-        <div className="flex items-center gap-1.5 relative">
+        <div className="flex items-center gap-2 min-w-0">
+          <BrandLogo size="sm" subtitle="Online Danışmanlık" />
+          {isCloudEnabled() && (
+            <span
+              title="Canlı bağlantı aktif"
+              className="w-2.5 h-2.5 rounded-full bg-[#16A34A] animate-pulse shrink-0"
+            />
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 relative shrink-0">
           <button
             onClick={() => setShowNotifDropdown((s) => !s)}
             aria-label="Bildirimler"
@@ -481,44 +547,52 @@ const ClinicianApp: React.FC = () => {
             >
               <LogOut className="w-3.5 h-3.5" /> Çıkış
             </button>
-
-            {showNotifDropdown && (
-              <div className="absolute right-0 top-12 w-80 bg-white rounded-3xl border border-[#E5E0D8] shadow-2xl p-4 space-y-3 z-50">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#1E2422]">Gelen Danışan Bildirimleri</span>
-                  <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
-                </div>
-                {unreadPatients.length === 0 ? (
-                  <p className="text-xs text-[#6C7773] py-3 text-center">
-                    Okunmamış yeni form bildirimi yok.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {unreadPatients.map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => openPatientAndClearUnread(p.id)}
-                        className="p-3 rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] hover:border-[#D14334] cursor-pointer space-y-0.5"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <strong className="text-[#9E3223]">{p.fullName}</strong>
-                          <span className="text-[10px] text-[#6C7773]">
-                            {formatRelativeTr(p.lastPatientActivityAt)}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#4A2520]">
-                          {p.activities[0]?.action || 'Yeni form gönderdi'}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 md:pb-10 max-w-6xl w-full mx-auto">
+        {/* Responsive Notifications Popover (works on iPhone, Android, iPad & Desktop!) */}
+        {showNotifDropdown && (
+          <>
+            <div
+              className="no-print fixed inset-0 z-40 bg-black/15 md:bg-transparent"
+              onClick={() => setShowNotifDropdown(false)}
+            />
+            <div className="no-print fixed top-14 inset-x-3 md:inset-x-auto md:right-8 md:w-96 bg-white rounded-3xl border border-[#E5E0D8] shadow-2xl p-4 space-y-3 z-50 max-h-[75vh] overflow-y-auto">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#1E2422]">Gelen Danışan Bildirimleri</span>
+                <span className="text-[11px] text-[#5C6763]">{unreadPatients.length} yeni</span>
+              </div>
+              <NotificationPermissionBanner role="admin" compact showDeniedHint />
+              {unreadPatients.length === 0 ? (
+                <p className="text-xs text-[#6C7773] py-3 text-center">
+                  Okunmamış yeni form bildirimi yok.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {unreadPatients.map((p) => (
+                    <div
+                      key={p.id}
+                      onClick={() => openPatientAndClearUnread(p.id)}
+                      className="p-3 rounded-2xl bg-[#FDF4F2] border border-[#F2CFC9] hover:border-[#D14334] cursor-pointer space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <strong className="text-[#9E3223] truncate">{p.fullName}</strong>
+                        <span className="text-[10px] text-[#6C7773] shrink-0">
+                          {formatRelativeTr(p.lastPatientActivityAt)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#4A2520]">
+                        {p.activities[0]?.action || 'Yeni form gönderdi'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 md:pb-10 max-w-6xl w-full mx-auto overflow-x-hidden">
         {selectedPatient ? (
           <PatientDetailPage
             patient={selectedPatient}
@@ -535,37 +609,43 @@ const ClinicianApp: React.FC = () => {
         ) : (
           <>
             {nav === 'dashboard' && (
-              <DashboardPage
-                patients={patients}
-                settings={settings}
-                onSelectPatient={(id) => openPatientAndClearUnread(id)}
-                onUpdatePatient={handleUpdatePatient}
-                onOpenSettings={() => {
-                  setSelectedPatientId(null);
-                  setNav('settings');
-                }}
-                onActivateLead={async (lead) => {
-                  const activated = appendActivity(
-                    { ...lead, status: 'aktif', hasUnreadSubmission: false },
-                    'fizyoterapist',
-                    'Ön talep onaylandı ve aktif danışan olarak başlatıldı'
-                  );
-                  await handleUpdatePatient(activated);
-                  setSelectedPatientId(activated.id);
-                }}
-                onNewPatient={() => {
-                  setNav('patients');
-                  setOpenNewPatientModal(true);
-                }}
-                onPrintBlankAnamnesis={() => setReportState({ mode: 'anamnez_bos' })}
-              />
+              <div className="space-y-4">
+                <NotificationPermissionBanner role="admin" />
+                <DashboardPage
+                  patients={activePatients}
+                  settings={settings}
+                  onSelectPatient={(id) => openPatientAndClearUnread(id)}
+                  onUpdatePatient={handleUpdatePatient}
+                  onOpenSettings={() => {
+                    setSelectedPatientId(null);
+                    setNav('settings');
+                  }}
+                  onActivateLead={async (lead) => {
+                    const activated = appendActivity(
+                      { ...lead, status: 'aktif', hasUnreadSubmission: false },
+                      'fizyoterapist',
+                      'Ön talep onaylandı ve aktif danışan olarak başlatıldı'
+                    );
+                    await handleUpdatePatient(activated);
+                    setSelectedPatientId(activated.id);
+                  }}
+                  onNewPatient={() => {
+                    setNav('patients');
+                    setOpenNewPatientModal(true);
+                  }}
+                  onPrintBlankAnamnesis={() => setReportState({ mode: 'anamnez_bos' })}
+                />
+              </div>
             )}
             {nav === 'patients' && (
               <PatientsListPage
-                patients={patients}
+                patients={activePatients}
+                trashedPatients={trashedPatients}
                 packages={packages}
                 onSelectPatient={(id) => openPatientAndClearUnread(id)}
                 onCreatePatient={handleUpdatePatient}
+                onRestorePatient={handleRestorePatient}
+                onPermanentDeletePatient={handlePermanentDeletePatient}
                 openNewModalInitially={openNewPatientModal}
                 onCloseNewModal={() => setOpenNewPatientModal(false)}
               />
@@ -573,7 +653,7 @@ const ClinicianApp: React.FC = () => {
             {nav === 'exercises' && (
               <ExerciseCatalogPage
                 exercises={allExercises}
-                patients={patients}
+                patients={activePatients}
                 onSaveExercise={async (ex) => {
                   const next = await saveCustomExercise(ex);
                   setCustomExercises(next);
@@ -588,7 +668,7 @@ const ClinicianApp: React.FC = () => {
             {nav === 'packages' && (
               <PackagesFinancePage
                 packages={packages}
-                patients={patients}
+                patients={activePatients}
                 onSavePackages={async (next) => {
                   await savePackages(next);
                   setPackages(next);
@@ -619,7 +699,7 @@ const ClinicianApp: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-[#E5E0D8] px-2 py-2 flex justify-around z-30">
+      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 z-40 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = nav === item.id && !selectedPatientId;
@@ -630,12 +710,12 @@ const ClinicianApp: React.FC = () => {
                 setSelectedPatientId(null);
                 setNav(item.id);
               }}
-              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${
-                active ? 'text-[#3B665B]' : 'text-[#6C7773]'
+              className={`flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-h-[48px] rounded-xl text-[10px] cursor-pointer transition-colors ${
+                active ? 'bg-[#EBF2EF] text-[#1C352E] font-extrabold' : 'text-[#5C6763] font-semibold'
               }`}
             >
               <Icon className="w-5 h-5" />
-              {item.label.split(' ')[0]}
+              <span className="truncate max-w-full">{item.label.split(' ')[0]}</span>
             </button>
           );
         })}

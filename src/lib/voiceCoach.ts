@@ -18,42 +18,85 @@ export const WORKOUT_CORE_CUES = {
 
 export const buildNextExerciseCue = (name: string) => `Sıradaki hareket: ${name}. Hazırlanın.`;
 
+// Tiny valid silent WAV to unlock a single persistent HTMLAudioElement on iOS Safari / Android Chrome
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 const blobUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
-let activeAudio: HTMLAudioElement | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
 let speakSeq = 0;
+let activeResolve: (() => void) | null = null;
+let prefetchQueueRunning = false;
+const prefetchQueue: string[] = [];
 
-function fetchCueUrl(clean: string): Promise<string | null> {
-  const hit = blobUrlCache.get(clean);
-  if (hit) return Promise.resolve(hit);
-  const pending = inflight.get(clean);
-  if (pending) return pending;
-  const p = (async () => {
-    try {
-      const res = await fetch(`/api/tts?v=2&text=${encodeURIComponent(clean)}`);
-      if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) return null;
-      const url = URL.createObjectURL(await res.blob());
-      blobUrlCache.set(clean, url);
-      return url;
-    } catch {
-      return null;
-    } finally {
-      inflight.delete(clean);
-    }
-  })();
-  inflight.set(clean, p);
-  return p;
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+    sharedAudio.setAttribute('playsinline', 'true');
+  }
+  return sharedAudio;
 }
 
-/** Pre-generates natural voice cues in the background so they play instantly later. */
+async function fetchCueUrl(clean: string, retries = 1): Promise<string | null> {
+  const hit = blobUrlCache.get(clean);
+  if (hit) return hit;
+  const pending = inflight.get(clean);
+  if (pending) return pending;
+
+  const p = (async () => {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await fetch(`/api/tts?v=2&text=${encodeURIComponent(clean)}`);
+        if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
+          const url = URL.createObjectURL(await res.blob());
+          blobUrlCache.set(clean, url);
+          return url;
+        }
+      } catch {
+        // retry below
+      }
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+    return null;
+  })();
+
+  inflight.set(clean, p);
+  try {
+    return await p;
+  } finally {
+    inflight.delete(clean);
+  }
+}
+
+async function drainPrefetchQueue() {
+  if (prefetchQueueRunning) return;
+  prefetchQueueRunning = true;
+  try {
+    while (prefetchQueue.length > 0) {
+      const next = prefetchQueue.shift();
+      if (!next || blobUrlCache.has(next)) continue;
+      await fetchCueUrl(next, 1);
+      // Small breath between requests so serverless TTS never rate-limits or drops cues
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  } finally {
+    prefetchQueueRunning = false;
+  }
+}
+
+/** Pre-generates natural voice cues sequentially in the background so they never drop or cut out. */
 export function prefetchCoachCues(texts: string[], mode: CoachAudioMode) {
   if (mode !== 'voice') return;
   texts
     .map((t) => t.trim().slice(0, 175))
-    .filter(Boolean)
-    .forEach((t) => {
-      void fetchCueUrl(t);
-    });
+    .filter((t) => Boolean(t) && !blobUrlCache.has(t) && !prefetchQueue.includes(t))
+    .forEach((t) => prefetchQueue.push(t));
+  void drainPrefetchQueue();
 }
 
 export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mode: CoachAudioMode) {
@@ -103,6 +146,24 @@ export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mo
 
 export function unlockCoachAudio() {
   try {
+    // Unlock persistent HTMLAudioElement synchronously inside user gesture (critical for iOS Safari)
+    const audio = getSharedAudio();
+    if (audio && audio.paused) {
+      audio.src = SILENT_WAV_DATA_URI;
+      audio.volume = 0.01;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          audio.pause();
+          audio.volume = 1;
+        }).catch(() => {
+          audio.volume = 1;
+        });
+      } else {
+        audio.volume = 1;
+      }
+    }
+
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -120,10 +181,18 @@ export function unlockCoachAudio() {
 }
 
 export function stopCoachAudio() {
+  speakSeq += 1;
   try {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
+    if (activeResolve) {
+      const r = activeResolve;
+      activeResolve = null;
+      r();
+    }
+    if (sharedAudio) {
+      sharedAudio.onended = null;
+      sharedAudio.onerror = null;
+      sharedAudio.pause();
+      sharedAudio.currentTime = 0;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -133,29 +202,88 @@ export function stopCoachAudio() {
   }
 }
 
-function speakNaturalBrowserFallback(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    const voices = window.speechSynthesis.getVoices() || [];
-    const trVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('tr'));
-    // Prefer natural/neural/Google/Apple voices only; avoid harsh robotic SAPI voices
-    const preferred =
-      trVoices.find((v) => /natural|neural|emel|google|yelda|seda/i.test(v.name)) ||
-      trVoices[0];
-    if (!preferred) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = preferred;
-    u.lang = 'tr-TR';
-    u.rate = 0.96;
-    u.pitch = 1.02;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // ignore
-  }
+function speakNaturalBrowserFallback(text: string, mySeq: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || mySeq !== speakSeq) {
+      resolve();
+      return;
+    }
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(safety);
+      if (activeResolve === done) activeResolve = null;
+      resolve();
+    };
+    const safety = window.setTimeout(done, Math.max(4000, text.length * 100));
+    activeResolve = done;
+
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      const trVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('tr'));
+      const preferred =
+        trVoices.find((v) => /natural|neural|emel|google|yelda|seda/i.test(v.name)) ||
+        trVoices[0];
+      if (!preferred) {
+        done();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = preferred;
+      u.lang = 'tr-TR';
+      u.rate = 0.96;
+      u.pitch = 1.02;
+      u.onend = done;
+      u.onerror = done;
+      window.speechSynthesis.speak(u);
+    } catch {
+      done();
+    }
+  });
 }
 
-export async function speakCoachCue(text: string, mode: CoachAudioMode) {
+function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const audio = getSharedAudio();
+    if (!audio || mySeq !== speakSeq) {
+      resolve(false);
+      return;
+    }
+    let finished = false;
+    const finish = (ok: boolean) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(safety);
+      audio.onended = null;
+      audio.onerror = null;
+      if (activeResolve === cancel) activeResolve = null;
+      resolve(ok);
+    };
+    const cancel = () => finish(true);
+    const safety = window.setTimeout(() => finish(true), Math.max(5500, text.length * 120));
+    activeResolve = cancel;
+
+    try {
+      audio.pause();
+      audio.src = url;
+      audio.volume = 1;
+      audio.currentTime = 0;
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(false);
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => finish(false));
+      }
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+/** Plays a natural Turkish cue and awaits actual playback completion (zero cut-offs on mobile/tablet). */
+export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise<void> {
   if (mode !== 'voice') return;
   const clean = text.trim().slice(0, 175);
   if (!clean) return;
@@ -163,18 +291,16 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode) {
   const mySeq = ++speakSeq;
 
   try {
-    const url = await fetchCueUrl(clean);
-    if (mySeq !== speakSeq) return; // a newer cue superseded this one
-    if (!url) {
-      speakNaturalBrowserFallback(clean);
-      return;
+    const url = await fetchCueUrl(clean, 1);
+    if (mySeq !== speakSeq) return;
+    if (url) {
+      const ok = await playBlobUrlOnSharedAudio(url, clean, mySeq);
+      if (ok || mySeq !== speakSeq) return;
     }
-    const audio = new Audio(url);
-    activeAudio = audio;
-    await audio.play().catch(() => {
-      speakNaturalBrowserFallback(clean);
-    });
+    await speakNaturalBrowserFallback(clean, mySeq);
   } catch {
-    speakNaturalBrowserFallback(clean);
+    if (mySeq === speakSeq) {
+      await speakNaturalBrowserFallback(clean, mySeq);
+    }
   }
 }

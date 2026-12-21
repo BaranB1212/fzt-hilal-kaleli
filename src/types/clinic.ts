@@ -390,6 +390,7 @@ export interface Patient {
   aiAnalyses?: { id: string; createdAt: string; result: any }[]; // Kalıcı AI klinik analiz geçmişi (sayfa değişince silinmez)
   payments: PaymentRecord[];
   activities: ActivityLog[];
+  deletedAt?: string; // 5 günlük çöp kutusu (soft-delete) zaman damgası
 }
 
 export interface ClinicSettings {

@@ -313,62 +313,177 @@ async function upsertPatientRowToSupabase(patient: Patient): Promise<boolean> {
   }
 }
 
+export const PATIENT_TRASH_DAYS = 5;
+
+export function getTrashRemainingDays(deletedAt?: string): number {
+  if (!deletedAt) return PATIENT_TRASH_DAYS;
+  const elapsedMs = Date.now() - new Date(deletedAt).getTime();
+  const remainingMs = PATIENT_TRASH_DAYS * 86400000 - elapsedMs;
+  return Math.max(0, Math.ceil(remainingMs / 86400000));
+}
+
+function mergeActivities(a: ActivityLog[] = [], b: ActivityLog[] = []): ActivityLog[] {
+  const map = new Map<string, ActivityLog>();
+  for (const item of [...a, ...b]) {
+    if (item && item.id && !map.has(item.id)) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values())
+    .sort((x, y) => new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime())
+    .slice(0, 200);
+}
+
+function maxIsoTimestamp(a?: string, b?: string): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
+}
+
+function mergePatientThreeWay(
+  base: Patient | undefined,
+  local: Patient,
+  remote: Patient
+): Patient {
+  const merged: Record<string, unknown> = { ...remote };
+  const keys = new Set<string>([
+    ...Object.keys(local),
+    ...(base ? Object.keys(base) : []),
+  ]);
+
+  for (const k of keys) {
+    if (k === 'activities' || k === 'lastPatientActivityAt' || k === 'lastClinicianTouchAt') {
+      continue;
+    }
+    const localVal = (local as unknown as Record<string, unknown>)[k];
+    if (!base) {
+      if (localVal !== undefined) {
+        merged[k] = localVal;
+      }
+      continue;
+    }
+    const baseVal = (base as unknown as Record<string, unknown>)[k];
+    const changedLocally = JSON.stringify(localVal) !== JSON.stringify(baseVal);
+    if (changedLocally) {
+      if (localVal === undefined) {
+        delete merged[k];
+      } else {
+        merged[k] = localVal;
+      }
+    }
+  }
+
+  merged.activities = mergeActivities(local.activities, remote.activities);
+  const lastPat = maxIsoTimestamp(local.lastPatientActivityAt, remote.lastPatientActivityAt);
+  if (lastPat) merged.lastPatientActivityAt = lastPat;
+  const lastCli = maxIsoTimestamp(local.lastClinicianTouchAt, remote.lastClinicianTouchAt);
+  if (lastCli) merged.lastClinicianTouchAt = lastCli;
+
+  return merged as unknown as Patient;
+}
+
 export async function loadPatients(): Promise<Patient[]> {
   let local = readLocal<Patient[] | null>(KEYS.PATIENTS, null);
-  const hadLocalCustom = Boolean(local && local.length > 0);
   if (!local) {
     local = DEMO_PATIENTS;
     writeLocal(KEYS.PATIENTS, local);
   }
   const sb = getSupabaseClient();
-  if (!sb) return local.map(healPatientMedia);
+  if (!sb) {
+    const kept = local
+      .filter((p) => !p.deletedAt || Date.now() - new Date(p.deletedAt).getTime() < PATIENT_TRASH_DAYS * 86400000)
+      .map(healPatientMedia);
+    writeLocal(KEYS.PATIENTS, kept);
+    return kept;
+  }
   try {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('patients')
       .select('data')
       .order('updated_at', { ascending: false });
-    if (data && data.length > 0) {
+    if (!error && Array.isArray(data)) {
+      // Supabase is the single source of truth: stale localStorage NEVER re-uploads deleted patients!
       const remoteList = data.map((r) => healPatientMedia(r.data as Patient));
-      const remoteIds = new Set(remoteList.map((p) => p.id));
-      // Merge any locally created non-demo patients that weren't synced yet
-      const unsyncedLocal = (local || []).filter(
-        (p) => !remoteIds.has(p.id) && !p.id.startsWith('pat_demo_')
+      const nowMs = Date.now();
+      const expired = remoteList.filter(
+        (p) => p.deletedAt && nowMs - new Date(p.deletedAt).getTime() >= PATIENT_TRASH_DAYS * 86400000
       );
-      if (unsyncedLocal.length > 0) {
-        for (const p of unsyncedLocal) {
-          await upsertPatientRowToSupabase(p);
+      for (const exp of expired) {
+        try {
+          await sb.from('patients').delete().eq('id', exp.id);
+        } catch {
+          // ignore individual purge failure
         }
-        const merged = [...unsyncedLocal, ...remoteList];
-        writeLocal(KEYS.PATIENTS, merged);
-        return merged;
       }
-      writeLocal(KEYS.PATIENTS, remoteList);
-      return remoteList;
-    } else if (hadLocalCustom && local) {
-      // Cloud table is empty — automatically push existing local patients to cloud!
-      for (const p of local) {
-        await upsertPatientRowToSupabase(p);
-      }
-      return local;
+      const expiredIds = new Set(expired.map((p) => p.id));
+      const cleaned = remoteList.filter((p) => !expiredIds.has(p.id));
+      writeLocal(KEYS.PATIENTS, cleaned);
+      return cleaned;
     }
   } catch {
-    // fallback
+    // fallback to local cache when offline
   }
-  return local;
+  return local.map(healPatientMedia);
 }
 
 export async function savePatient(patient: Patient): Promise<Patient[]> {
-  const current = await loadPatients();
-  const idx = current.findIndex((p) => p.id === patient.id);
-  const next = idx >= 0 ? current.map((p) => (p.id === patient.id ? patient : p)) : [patient, ...current];
+  const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const prevLocal = cachedList.find((p) => p.id === patient.id);
+  let toSave: Patient = patient;
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from('patients')
+        .select('data')
+        .eq('id', patient.id)
+        .maybeSingle();
+      if (data?.data) {
+        const remote = healPatientMedia(data.data as Patient);
+        toSave = mergePatientThreeWay(prevLocal, patient, remote);
+      }
+    } catch {
+      // fallback to local copy if remote read fails
+    }
+  }
+
+  const idx = cachedList.findIndex((p) => p.id === toSave.id);
+  const next = idx >= 0 ? cachedList.map((p) => (p.id === toSave.id ? toSave : p)) : [toSave, ...cachedList];
   writeLocal(KEYS.PATIENTS, next);
-  await upsertPatientRowToSupabase(patient);
+  await upsertPatientRowToSupabase(toSave);
   return next;
 }
 
+export async function softDeletePatientById(patientId: string): Promise<Patient[]> {
+  const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const target = cachedList.find((p) => p.id === patientId);
+  if (!target) return loadPatients();
+  const now = new Date().toISOString();
+  const trashed: Patient = appendActivity(
+    { ...target, deletedAt: now },
+    'fizyoterapist',
+    'Danışan çöp kutusuna taşındı',
+    `${PATIENT_TRASH_DAYS} gün içinde geri alınmazsa kalıcı olarak silinecek.`
+  );
+  return savePatient(trashed);
+}
+
+export async function restorePatientById(patientId: string): Promise<Patient[]> {
+  const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const target = cachedList.find((p) => p.id === patientId);
+  if (!target) return loadPatients();
+  const restored: Patient = appendActivity(
+    { ...target, deletedAt: undefined },
+    'fizyoterapist',
+    'Danışan çöp kutusundan geri alındı'
+  );
+  return savePatient(restored);
+}
+
 export async function deletePatientById(patientId: string): Promise<Patient[]> {
-  const current = await loadPatients();
-  const next = current.filter((p) => p.id !== patientId);
+  const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const next = cachedList.filter((p) => p.id !== patientId);
   writeLocal(KEYS.PATIENTS, next);
   const sb = getSupabaseClient();
   if (sb) {
@@ -386,13 +501,17 @@ export async function findPatientByToken(token: string): Promise<Patient | null>
   if (sb) {
     try {
       const { data } = await sb.from('patients').select('data').eq('token', token).maybeSingle();
-      if (data?.data) return healPatientMedia(data.data as Patient);
+      if (data?.data) {
+        const found = healPatientMedia(data.data as Patient);
+        return found.deletedAt ? null : found;
+      }
     } catch {
       // fallback
     }
   }
   const all = await loadPatients();
-  return all.find((p) => p.token === token) || null;
+  const found = all.find((p) => p.token === token && !p.deletedAt) || null;
+  return found;
 }
 
 /**
@@ -406,7 +525,7 @@ export async function patchPatientFromPortal(
   mutator: (latest: Patient) => Patient
 ): Promise<Patient | null> {
   const latest = await findPatientByToken(token);
-  if (!latest) return null;
+  if (!latest || latest.deletedAt) return null;
   const mutated = mutator(latest);
   const safeNext: Patient = {
     ...mutated,
@@ -419,6 +538,7 @@ export async function patchPatientFromPortal(
     assignedPackageId: latest.assignedPackageId,
     agreedFee: latest.agreedFee,
     status: latest.status,
+    deletedAt: latest.deletedAt,
   };
   await savePatient(safeNext);
   return safeNext;
@@ -437,6 +557,7 @@ export async function authenticatePatient(
   const found =
     all.find(
       (p) =>
+        !p.deletedAt &&
         normalizeUsername(p.username || '') === u &&
         (p.password || '').trim() === pw
     ) || null;
