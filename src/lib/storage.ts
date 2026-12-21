@@ -502,6 +502,21 @@ export async function saveCustomExercise(ex: ExerciseItem): Promise<ExerciseItem
   return next;
 }
 
+export async function deleteCustomExercise(id: string): Promise<ExerciseItem[]> {
+  const current = await loadCustomExercises();
+  const next = current.filter((e) => e.id !== id);
+  writeLocal(KEYS.CUSTOM_EXERCISES, next);
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      await sb.from('custom_exercises').delete().eq('id', id);
+    } catch (e) {
+      console.warn('Supabase custom exercise delete error:', e);
+    }
+  }
+  return next;
+}
+
 // ================= HEIC / HEIF SUPPORT (iPhone/iPad -> JPEG, lazy-loaded) =================
 export function isHeicFile(file: File | Blob, fileName?: string): boolean {
   const name = (fileName || (file instanceof File ? file.name : '')).toLowerCase();

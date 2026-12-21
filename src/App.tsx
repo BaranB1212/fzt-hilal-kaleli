@@ -20,6 +20,7 @@ import {
 } from './types/clinic';
 import {
   appendActivity,
+  deleteCustomExercise,
   deletePatientById,
   generateId,
   loadCustomExercises,
@@ -145,7 +146,12 @@ const ClinicianApp: React.FC = () => {
   }, [isAdminAuth]);
 
   const allExercises = useMemo(() => {
-    const merged = [...customExercises, ...PHYSIO_EXERCISES, ...exerciseDbAnimated];
+    // Deduplicate by id so editing any built-in or custom exercise overrides it cleanly everywhere
+    const map = new Map<string, ExerciseItem>();
+    for (const ex of exerciseDbAnimated) map.set(ex.id, ex);
+    for (const ex of PHYSIO_EXERCISES) map.set(ex.id, ex);
+    for (const ex of customExercises) map.set(ex.id, ex);
+    const merged = Array.from(map.values());
     // Keep custom & real HD MP4 videos prioritized at the top, followed by smooth animated GIFs
     return merged.sort((a, b) => {
       const score = (e: ExerciseItem) => (e.isCustom ? 4 : e.videoUrl ? 3 : e.id.startsWith('physio_') ? 2 : 1);
@@ -478,8 +484,12 @@ const ClinicianApp: React.FC = () => {
               <ExerciseCatalogPage
                 exercises={allExercises}
                 patients={patients}
-                onAddCustomExercise={async (ex) => {
+                onSaveExercise={async (ex) => {
                   const next = await saveCustomExercise(ex);
+                  setCustomExercises(next);
+                }}
+                onDeleteCustomExercise={async (id) => {
+                  const next = await deleteCustomExercise(id);
                   setCustomExercises(next);
                 }}
                 onQuickAssignToPatient={handleQuickAssignExercise}

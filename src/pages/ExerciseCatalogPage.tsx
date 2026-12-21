@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Dumbbell, HeartHandshake, Plus, Search, Sparkles, X } from 'lucide-react';
+import { Dumbbell, HeartHandshake, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { CLINICAL_CONDITION_META, ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { generateId } from '../lib/storage';
@@ -7,14 +7,16 @@ import { generateId } from '../lib/storage';
 interface ExerciseCatalogPageProps {
   exercises: ExerciseItem[];
   patients: Patient[];
-  onAddCustomExercise: (ex: ExerciseItem) => Promise<void>;
+  onSaveExercise: (ex: ExerciseItem) => Promise<void>;
+  onDeleteCustomExercise: (id: string) => Promise<void>;
   onQuickAssignToPatient: (patientId: string, ex: ExerciseItem) => Promise<void>;
 }
 
 export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   exercises,
   patients,
-  onAddCustomExercise,
+  onSaveExercise,
+  onDeleteCustomExercise,
   onQuickAssignToPatient,
 }) => {
   const [query, setQuery] = useState('');
@@ -27,18 +29,59 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const [assignPatientId, setAssignPatientId] = useState(patients[0]?.id || '');
   const [assignToast, setAssignToast] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [editingEx, setEditingEx] = useState<ExerciseItem | null>(null);
+  const [saveToast, setSaveToast] = useState('');
 
-  // New custom exercise form state
+  // Create / Edit exercise form state
   const [newName, setNewName] = useState('');
   const [newDomain, setNewDomain] = useState<ExerciseItem['domain']>('fizyoterapi');
   const [newRegion, setNewRegion] = useState('Bel & Omurga');
+  const [newMuscle, setNewMuscle] = useState('Bel & Omurga');
+  const [newDifficulty, setNewDifficulty] = useState<ExerciseItem['difficulty']>('Başlangıç');
   const [newEquipment, setNewEquipment] = useState('Mat');
   const [newVideoUrl, setNewVideoUrl] = useState('');
   const [newGifUrl, setNewGifUrl] = useState('');
   const [newInstructions, setNewInstructions] = useState('');
   const [newCautions, setNewCautions] = useState('');
+  const [newClinicianNote, setNewClinicianNote] = useState('');
   const [newPregSafe, setNewPregSafe] = useState(false);
   const [newTags, setNewTags] = useState<ClinicalConditionTag[]>([]);
+
+  const openCreateModal = () => {
+    setEditingEx(null);
+    setNewName('');
+    setNewDomain('fizyoterapi');
+    setNewRegion('Bel & Omurga');
+    setNewMuscle('Bel & Omurga');
+    setNewDifficulty('Başlangıç');
+    setNewEquipment('Mat');
+    setNewVideoUrl('');
+    setNewGifUrl('');
+    setNewInstructions('');
+    setNewCautions('');
+    setNewClinicianNote('');
+    setNewPregSafe(false);
+    setNewTags([]);
+    setShowNewModal(true);
+  };
+
+  const openEditModal = (ex: ExerciseItem) => {
+    setEditingEx(ex);
+    setNewName(ex.name || '');
+    setNewDomain(ex.domain || 'fizyoterapi');
+    setNewRegion(ex.region || 'Bel & Omurga');
+    setNewMuscle(ex.muscle || ex.region || '');
+    setNewDifficulty(ex.difficulty || 'Başlangıç');
+    setNewEquipment(ex.equipment || 'Mat');
+    setNewVideoUrl(ex.videoUrl || '');
+    setNewGifUrl(ex.gifUrl || '');
+    setNewInstructions((ex.instructions || []).join('\n'));
+    setNewCautions(ex.cautions || '');
+    setNewClinicianNote(ex.clinicianNote || '');
+    setNewPregSafe(Boolean(ex.pregnancySafe));
+    setNewTags(Array.isArray(ex.safeFor) ? ex.safeFor.filter((t) => t !== 'hamilelik') : []);
+    setShowNewModal(true);
+  };
 
   const regions = useMemo(() => {
     const set = new Set(exercises.map((e) => e.region));
@@ -48,8 +91,8 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      // Zero blank exercises & zero 2-photo slideshows: require real HD video or smooth multi-frame animated GIF
-      const hasMedia = Boolean(ex.videoUrl || ex.gifUrl);
+      // Allow custom exercises even without media URL so saved custom entries never vanish
+      const hasMedia = Boolean(ex.isCustom || ex.videoUrl || ex.gifUrl);
       if (!hasMedia) return false;
       if (domain !== 'all' && ex.domain !== domain) return false;
       if (mediaFilter === 'video' && !ex.videoUrl) return false;
@@ -71,37 +114,60 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
     });
   }, [exercises, query, domain, mediaFilter, region, conditionFilters]);
 
-  const handleCreateCustom = async (e: React.FormEvent) => {
+  const handleSaveExerciseForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    const isEdit = Boolean(editingEx);
     const item: ExerciseItem = {
-      id: generateId('custom_ex'),
+      ...(editingEx || {}),
+      id: editingEx ? editingEx.id : generateId('custom_ex'),
       name: newName.trim(),
       domain: newDomain,
-      region: newRegion,
-      muscle: newRegion,
-      equipment: newEquipment,
-      difficulty: 'Başlangıç',
+      region: newRegion.trim() || 'Genel',
+      muscle: newMuscle.trim() || newRegion.trim() || 'Genel',
+      equipment: newEquipment.trim() || 'Ekipmansız',
+      difficulty: newDifficulty,
       videoUrl: newVideoUrl.trim() || undefined,
       gifUrl: newGifUrl.trim() || undefined,
-      svgAnimationType: 'general',
+      svgAnimationType: editingEx?.svgAnimationType || 'general',
       instructions: newInstructions
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
       cautions: newCautions.trim() || 'Ağrısız eklem açıklığında uygulayın.',
+      clinicianNote: newClinicianNote.trim() || undefined,
       pregnancySafe: newPregSafe,
       safeFor: Array.from(new Set([...newTags, ...(newPregSafe ? (['hamilelik'] as ClinicalConditionTag[]) : [])])),
-      source: 'Fzt. Hilal Kaleli Özel',
+      source: isEdit && editingEx?.source && !editingEx.isCustom ? `${editingEx.source} (Düzenlendi)` : 'Fzt. Hilal Kaleli Özel',
       isCustom: true,
     };
-    await onAddCustomExercise(item);
-    setNewName('');
-    setNewVideoUrl('');
-    setNewGifUrl('');
-    setNewInstructions('');
-    setNewCautions('');
+    await onSaveExercise(item);
+    if (selectedEx && selectedEx.id === item.id) {
+      setSelectedEx(item);
+    }
     setShowNewModal(false);
+    setEditingEx(null);
+    setSaveToast(isEdit ? 'Egzersiz güncellendi!' : 'Yeni egzersiz kataloğa eklendi!');
+    window.setTimeout(() => setSaveToast(''), 3000);
+  };
+
+  const handleDeleteOrReset = async () => {
+    if (!editingEx) return;
+    const isPureCustom = editingEx.id.startsWith('custom_ex');
+    const ok = window.confirm(
+      isPureCustom
+        ? `"${editingEx.name}" egzersizini katalogdan kalıcı olarak silmek istiyor musunuz?`
+        : `"${editingEx.name}" üzerindeki düzenlemeleri kaldırıp orijinal katalog haline sıfırlamak istiyor musunuz?`
+    );
+    if (!ok) return;
+    await onDeleteCustomExercise(editingEx.id);
+    if (isPureCustom && selectedEx?.id === editingEx.id) {
+      setSelectedEx(null);
+    }
+    setShowNewModal(false);
+    setEditingEx(null);
+    setSaveToast(isPureCustom ? 'Egzersiz silindi.' : 'Egzersiz varsayılan haline sıfırlandı.');
+    window.setTimeout(() => setSaveToast(''), 3000);
   };
 
   return (
@@ -117,12 +183,18 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
           </p>
         </div>
         <button
-          onClick={() => setShowNewModal(true)}
+          onClick={openCreateModal}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold shadow-sm cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Yeni Özel Egzersiz Ekle
         </button>
       </div>
+
+      {saveToast && (
+        <div className="bg-[#EBF7F0] border border-[#A6D8BC] text-[#1C5C3A] text-xs font-bold px-4 py-2.5 rounded-2xl">
+          ✓ {saveToast}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-3xl border border-[#E5E0D8] p-4 sm:p-5 space-y-4 shadow-sm">
@@ -282,17 +354,34 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             />
             <div className="flex-1 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                    ex.domain === 'fitness'
-                      ? 'bg-[#F0ECE4] text-[#6B5B45]'
-                      : 'bg-[#EBF2EF] text-[#3B665B]'
-                  }`}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                      ex.domain === 'fitness'
+                        ? 'bg-[#F0ECE4] text-[#6B5B45]'
+                        : 'bg-[#EBF2EF] text-[#3B665B]'
+                    }`}
+                  >
+                    {ex.domain === 'fitness' ? 'Fitness' : ex.domain === 'hamilelik' ? 'Hamilelik' : 'Fizyoterapi'}
+                  </span>
+                  {ex.isCustom && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FDF4E3] text-[#8A5A2B] border border-[#E5C9A8] shrink-0">
+                      {ex.id.startsWith('custom_ex') ? 'Özel' : 'Düzenlendi'}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditModal(ex);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#EBF2EF] border border-[#E5E0D8] text-[10px] font-bold text-[#3B665B] cursor-pointer shrink-0"
                 >
-                  {ex.domain === 'fitness' ? 'Fitness' : ex.domain === 'hamilelik' ? 'Hamilelik' : 'Fizyoterapi'}
-                </span>
-                <span className="text-[11px] text-[#5C6763] font-medium">{ex.region}</span>
+                  <Pencil className="w-3 h-3" /> Düzenle
+                </button>
               </div>
+              <div className="text-[11px] text-[#5C6763] font-medium">{ex.region}</div>
               <h3 className="font-bold text-sm text-[#1E2422] line-clamp-2">{ex.name}</h3>
               <div className="text-xs text-[#5C6763] flex items-center gap-2">
                 <Dumbbell className="w-3.5 h-3.5 shrink-0" />
@@ -346,15 +435,24 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                   <div className="text-xs text-[#5C6763]">{selectedEx.englishName}</div>
                 )}
               </div>
-              <button
-                onClick={() => {
-                  setSelectedEx(null);
-                  setAssignToast('');
-                }}
-                className="p-2 rounded-xl hover:bg-[#F3F0EA] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(selectedEx)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EBF2EF] hover:bg-[#DCE8E3] text-[#25423B] text-xs font-bold cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> Düzenle
+                </button>
+                <button
+                  onClick={() => {
+                    setSelectedEx(null);
+                    setAssignToast('');
+                  }}
+                  className="p-2 rounded-xl hover:bg-[#F3F0EA] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <ExerciseVisual
@@ -441,16 +539,25 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
         </div>
       )}
 
-      {/* New Custom Exercise Modal */}
+      {/* Create / Edit Exercise Modal */}
       {showNewModal && (
         <div className="fixed inset-0 z-50 bg-[#1E2422]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreateCustom}
+            onSubmit={handleSaveExerciseForm}
             className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-editorial text-2xl font-bold">Yeni Özel Egzersiz Ekle</h2>
-              <button type="button" onClick={() => setShowNewModal(false)} className="p-1.5 rounded-lg hover:bg-[#F3F0EA] cursor-pointer">
+              <h2 className="font-editorial text-2xl font-bold">
+                {editingEx ? 'Egzersizi Düzenle' : 'Yeni Özel Egzersiz Ekle'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNewModal(false);
+                  setEditingEx(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-[#F3F0EA] cursor-pointer"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -481,10 +588,32 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                   </select>
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold mb-1">Zorluk</label>
+                  <select
+                    value={newDifficulty}
+                    onChange={(e) => setNewDifficulty(e.target.value as ExerciseItem['difficulty'])}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  >
+                    <option value="Başlangıç">Başlangıç</option>
+                    <option value="Orta">Orta</option>
+                    <option value="İleri">İleri</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block text-xs font-semibold mb-1">Bölge</label>
                   <input
                     value={newRegion}
                     onChange={(e) => setNewRegion(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Hedef Kas</label>
+                  <input
+                    value={newMuscle}
+                    onChange={(e) => setNewMuscle(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                   />
                 </div>
@@ -520,20 +649,31 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Yapılış Adımları (Her satır bir adım)</label>
+                <label className="block text-xs font-semibold mb-1">Türkçe Yapılış Tarifi (Her satır bir adım)</label>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={newInstructions}
                   onChange={(e) => setNewInstructions(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Dikkat Edilecekler</label>
-                <input
+                <label className="block text-xs font-semibold mb-1">Dikkat Edilmesi Gerekenler</label>
+                <textarea
+                  rows={2}
                   value={newCautions}
                   onChange={(e) => setNewCautions(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Fzt. Hilal Kaleli Notu</label>
+                <textarea
+                  rows={2}
+                  value={newClinicianNote}
+                  onChange={(e) => setNewClinicianNote(e.target.value)}
+                  placeholder="Nefes, tempo veya postür ipucu..."
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDE7E2] bg-[#F3F7F5] text-sm"
                 />
               </div>
               <label className="flex items-center gap-2 text-xs font-semibold">
@@ -562,12 +702,31 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="w-full py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white font-bold text-sm cursor-pointer"
-            >
-              Kataloğa Kaydet
-            </button>
+            <div className="flex items-center gap-2">
+              {editingEx && editingEx.isCustom && (
+                <button
+                  type="button"
+                  onClick={handleDeleteOrReset}
+                  className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-[#FDF4F2] hover:bg-[#FCE4E0] border border-[#F2CFC9] text-[#9E3223] font-bold text-xs cursor-pointer shrink-0"
+                >
+                  {editingEx.id.startsWith('custom_ex') ? (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" /> Sil
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5" /> Varsayılana Sıfırla
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="submit"
+                className="flex-1 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white font-bold text-sm cursor-pointer"
+              >
+                {editingEx ? 'Değişiklikleri Kaydet' : 'Kataloğa Kaydet'}
+              </button>
+            </div>
           </form>
         </div>
       )}
