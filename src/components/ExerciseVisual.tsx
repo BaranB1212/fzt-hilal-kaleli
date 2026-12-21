@@ -155,14 +155,13 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
           src={effectiveVideoUrl}
           poster={thumbUrl}
           autoPlay
-          controls
           loop
           muted
           playsInline
           className="w-full h-full object-contain bg-[#111514]"
         />
         <span className="absolute top-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046]/90 text-white pointer-events-none">
-          HD Gerçek Video
+          Sessiz HD Video
         </span>
       </div>
     );
@@ -239,7 +238,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
           </button>
         )}
         <span className="absolute bottom-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#1C352E]/85 text-white pointer-events-none">
-          Akıcı Animasyon
+          Sessiz Akıcı Animasyon
         </span>
       </div>
     );

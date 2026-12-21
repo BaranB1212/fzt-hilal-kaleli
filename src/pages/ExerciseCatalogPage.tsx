@@ -112,7 +112,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             Egzersiz Kataloğu
           </h1>
           <p className="text-sm text-[#5C6763] mt-1">
-            %100 gerçek insan görselleri &amp; videolu egzersiz kütüphanesi — toplam{' '}
+            %100 sessiz, konuşmasız döngülü HD video &amp; akıcı egzersiz kütüphanesi — toplam{' '}
             <strong>{exercises.length.toLocaleString('tr-TR')}</strong> doğrulanmış hareket.
           </p>
         </div>
@@ -189,11 +189,11 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               { id: 'all', label: `Tümü (${exercises.length.toLocaleString('tr-TR')})` },
               {
                 id: 'video',
-                label: `Gerçek Video (${exercises.filter((e) => Boolean(e.videoUrl)).length})`,
+                label: `Sessiz HD Video (${exercises.filter((e) => Boolean(e.videoUrl)).length})`,
               },
               {
                 id: 'animated_gif',
-                label: `Akıcı Animasyon (${exercises.filter((e) => Boolean(e.gifUrl)).length})`,
+                label: `Sessiz Akıcı Animasyon (${exercises.filter((e) => Boolean(e.gifUrl)).length})`,
               },
             ].map((mf) => (
               <button
