@@ -502,8 +502,41 @@ export async function saveCustomExercise(ex: ExerciseItem): Promise<ExerciseItem
   return next;
 }
 
+// ================= HEIC / HEIF SUPPORT (iPhone/iPad -> JPEG, lazy-loaded) =================
+export function isHeicFile(file: File | Blob, fileName?: string): boolean {
+  const name = (fileName || (file instanceof File ? file.name : '')).toLowerCase();
+  const mime = (file.type || '').toLowerCase();
+  return (
+    name.endsWith('.heic') ||
+    name.endsWith('.heif') ||
+    mime === 'image/heic' ||
+    mime === 'image/heif' ||
+    mime === 'image/heic-sequence' ||
+    mime === 'image/heif-sequence'
+  );
+}
+
+export async function convertHeicBlobToJpeg(blob: Blob, quality = 0.82): Promise<Blob> {
+  const mod = await import('heic2any');
+  const heic2any = (mod.default || mod) as unknown as (opts: {
+    blob: Blob;
+    toType: string;
+    quality?: number;
+  }) => Promise<Blob | Blob[]>;
+  const converted = await heic2any({ blob, toType: 'image/jpeg', quality });
+  return Array.isArray(converted) ? converted[0] : converted;
+}
+
 // ================= IMAGE COMPRESSION (Client-Side ~220KB) =================
 export async function compressImageFile(file: File, maxWidth = 1280, quality = 0.78): Promise<string> {
+  let sourceBlob: Blob = file;
+  if (isHeicFile(file, file.name)) {
+    try {
+      sourceBlob = await convertHeicBlobToJpeg(file, quality);
+    } catch (err) {
+      console.warn('HEIC conversion fallback:', err);
+    }
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Dosya okunamadı'));
@@ -525,7 +558,7 @@ export async function compressImageFile(file: File, maxWidth = 1280, quality = 0
       };
       img.src = String(reader.result);
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(sourceBlob);
   });
 }
 

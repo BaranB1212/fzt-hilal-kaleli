@@ -1318,7 +1318,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         <ImagePlus className="w-4 h-4" /> MR / PDF / .DCM Ekle
                         <input
                           type="file"
-                          accept="image/*,application/pdf,.dcm,.dicom"
+                          accept="image/*,.heic,.heif,image/heic,image/heif,application/pdf,.dcm,.dicom"
                           multiple
                           onChange={handleUploadMedicalImage}
                           className="hidden"
@@ -2140,7 +2140,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <ImagePlus className="w-4 h-4" /> Postür / Gelişim Fotoğrafı Ekle ({fuPhotos.length})
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif,image/heic,image/heif"
                   multiple
                   className="hidden"
                   onChange={async (e) => {

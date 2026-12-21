@@ -1097,7 +1097,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                     {uploading ? 'İşleniyor...' : 'MR / Röntgen / .DCM Serisi Seç'}
                     <input
                       type="file"
-                      accept="image/*,.dcm,.dicom"
+                      accept="image/*,.heic,.heif,image/heic,image/heif,.dcm,.dicom"
                       multiple
                       disabled={uploading}
                       onChange={(e) => handleImageUpload(e, 'mr')}
@@ -1124,7 +1124,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                     {uploading ? 'İşleniyor...' : 'PDF Rapor / Rapor Görseli Seç'}
                     <input
                       type="file"
-                      accept="application/pdf,image/*"
+                      accept="application/pdf,image/*,.heic,.heif,image/heic,image/heif"
                       multiple
                       disabled={uploading || form.imaging.images.filter((i) => i.type !== 'dicom').length >= MAX_NORMAL_FILES}
                       onChange={(e) => handleImageUpload(e, 'rapor')}

@@ -233,7 +233,7 @@ export const PublicFollowUpPage: React.FC = () => {
               <span className="text-xs font-semibold text-[#4A5551]">Postür / Gelişim veya Yeni Rapor Fotoğrafı (İsteğe Bağlı)</span>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EBF2EF] text-[#3B665B] text-xs font-semibold cursor-pointer">
                 <Upload className="w-3.5 h-3.5" /> Fotoğraf Ekle
-                <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                <input type="file" accept="image/*,.heic,.heif,image/heic,image/heif" multiple onChange={handlePhotoUpload} className="hidden" />
               </label>
             </div>
             {photos.length > 0 && (

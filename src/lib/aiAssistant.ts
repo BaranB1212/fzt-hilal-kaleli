@@ -1,6 +1,7 @@
 ﻿import { ExerciseItem, Patient } from '../types/clinic';
 import { describePainAreas, painCategorySet } from '../components/BodyMap';
 import { getSessionToken } from './security';
+import { convertHeicBlobToJpeg } from './storage';
 
 export interface SuggestedPrescriptionItem {
   exerciseId: string;
@@ -626,25 +627,68 @@ ${physioCatalogSummary}`;
       }
     });
 
+  const dataUrlToBlob = (dataUrl: string): Blob | null => {
+    const parts = /^data:([^;]+);base64,(.+)$/.exec(dataUrl || '');
+    if (!parts) return null;
+    try {
+      const binary = atob(parts[2]);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: parts[1] });
+    } catch {
+      return null;
+    }
+  };
+
+  const blobToDataUrl = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Blob read error'));
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsDataURL(blob);
+    });
+
   // Extract up to 16 uploaded MR / X-ray / DICOM contact-sheets & PDF reports (staying under Vercel 4MB JSON budget)
   const visionImages: { name: string; label?: string; mimeType: string; data: string }[] = [];
   const unsupportedFiles: FileVerificationItem[] = [];
   let totalBytes = 0;
   for (const img of (anm.imaging.images || []).slice(0, 16)) {
-    const m = /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,(.+)$/.exec(img.dataUrl || '');
+    let workingDataUrl = img.dataUrl || '';
+    const lowerName = (img.name || '').toLowerCase();
+    const isLegacyHeic =
+      lowerName.endsWith('.heic') ||
+      lowerName.endsWith('.heif') ||
+      /^data:(image\/heic|image\/heif|image\/heic-sequence|image\/heif-sequence|application\/octet-stream);base64,/i.test(
+        workingDataUrl
+      );
+
+    let m = /^data:((?:image\/(?!heic|heif)[a-zA-Z0-9.+-]+)|application\/pdf);base64,(.+)$/i.exec(workingDataUrl);
+    if (!m && isLegacyHeic) {
+      const rawBlob = dataUrlToBlob(workingDataUrl);
+      if (rawBlob) {
+        try {
+          const jpegBlob = await convertHeicBlobToJpeg(rawBlob, 0.82);
+          workingDataUrl = await blobToDataUrl(jpegBlob);
+          m = /^data:(image\/jpeg);base64,(.+)$/i.exec(workingDataUrl);
+        } catch (err) {
+          console.warn('AI HEIC convert failed:', img.name, err);
+        }
+      }
+    }
+
     if (!m) {
       unsupportedFiles.push({
         fileName: img.name || 'yuklenen_dosya',
         verdict: 'okunamiyor',
-        detectedContent: 'Desteklenmeyen dosya formatı (ör. HEIC veya binary dosya).',
-        clinicalNote: 'Desteklenmeyen format — lütfen JPG, PNG veya PDF olarak yükleyin.',
+        detectedContent: 'Desteklenmeyen veya dönüştürülemeyen dosya formatı.',
+        clinicalNote: 'Lütfen JPG, PNG, HEIC veya PDF olarak tekrar yükleyin.',
       });
       continue;
     }
     let mimeType = m[1];
     let b64 = m[2];
     if (mimeType.startsWith('image/') && typeof document !== 'undefined') {
-      const scaled = await downscaleImageBase64(img.dataUrl);
+      const scaled = await downscaleImageBase64(workingDataUrl);
       if (scaled && scaled.data.length < b64.length) {
         mimeType = scaled.mimeType;
         b64 = scaled.data;

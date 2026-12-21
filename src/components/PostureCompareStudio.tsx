@@ -71,7 +71,7 @@ export const PostureCompareStudio: React.FC<PostureCompareStudioProps> = ({
               {uploading ? 'Yükleniyor...' : 'Postür Fotoğrafı Ekle'}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif,image/heic,image/heif"
                 onChange={handleFileChange}
                 className="hidden"
               />
