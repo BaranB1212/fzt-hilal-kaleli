@@ -1,7 +1,9 @@
-import React from 'react';
-import { ClinicSettings, ExerciseProgram, Patient } from '../types/clinic';
+import React, { useMemo } from 'react';
+import { ClinicSettings, ExerciseItem, ExerciseProgram, Patient } from '../types/clinic';
 import { BrandLogo } from './BrandLogo';
 import { BodyMap, describePainAreas } from './BodyMap';
+import { ExerciseVisual } from './ExerciseVisual';
+import { PHYSIO_EXERCISES } from '../data/physioExercises';
 import { formatDateTr } from '../lib/storage';
 
 export type ReportMode = 'anamnez_dolu' | 'anamnez_bos' | 'egzersiz_programi' | 'aylik_rapor';
@@ -10,6 +12,7 @@ interface PrintableReportProps {
   mode: ReportMode;
   patient?: Patient;
   program?: ExerciseProgram;
+  exercises?: ExerciseItem[];
   settings: ClinicSettings;
   onClose: () => void;
 }
@@ -33,9 +36,19 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
   mode,
   patient,
   program,
+  exercises,
   settings,
   onClose,
 }) => {
+  const catalogLookup = useMemo(() => {
+    const map = new Map<string, ExerciseItem>();
+    for (const ex of PHYSIO_EXERCISES) map.set(ex.id, ex);
+    if (Array.isArray(exercises)) {
+      for (const ex of exercises) map.set(ex.id, ex);
+    }
+    return map;
+  }, [exercises]);
+
   const titleMap: Record<ReportMode, string> = {
     anamnez_dolu: 'Fizyoterapi Danışan Anamnez & Değerlendirme Raporu',
     anamnez_bos: 'Fizyoterapi Online Danışan Anamnez Formu',
@@ -336,30 +349,47 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
               </div>
 
               <div className="space-y-3">
-                {program.exercises.map((ex, idx) => (
+                {program.exercises.map((ex, idx) => {
+                  const catEx = ex.exerciseId ? catalogLookup.get(ex.exerciseId) : undefined;
+                  const resolvedName = ex.exerciseName || catEx?.name || `Egzersiz ${idx + 1}`;
+                  const resolvedRegion = ex.region || catEx?.region || '';
+                  const resolvedVideoUrl = ex.videoUrl || catEx?.videoUrl;
+                  const resolvedGifUrl =
+                    (ex.gifUrl && !ex.gifUrl.includes('cdn.jsdelivr.net') ? ex.gifUrl : undefined) ||
+                    catEx?.gifUrl;
+                  const resolvedPhotoFrames =
+                    ex.photoFrames && ex.photoFrames.length > 0 ? ex.photoFrames : catEx?.photoFrames;
+                  const blockLabel =
+                    ex.block === 'isinma' ? 'Isınma' : ex.block === 'soguma' ? 'Soğuma' : 'Ana Egzersiz';
+                  return (
                   <div
                     key={ex.id}
                     className="print-break-inside-avoid flex flex-col sm:flex-row gap-4 border border-[#E5E0D8] rounded-xl p-4 bg-white"
                   >
-                    {ex.gifUrl || ex.photoFrames?.[0] ? (
-                      <img
-                        src={ex.gifUrl || ex.photoFrames?.[0]}
-                        alt={ex.exerciseName}
-                        className="w-28 h-28 object-cover rounded-lg border border-[#EAE5DC] bg-[#FAF8F5] shrink-0"
-                      />
-                    ) : (
-                      <div className="w-24 h-24 rounded-lg bg-[#EBF2EF] text-[#3B665B] font-editorial font-bold text-2xl flex items-center justify-center shrink-0">
-                        #{idx + 1}
-                      </div>
-                    )}
+                    <ExerciseVisual
+                      exerciseId={ex.exerciseId}
+                      videoUrl={resolvedVideoUrl}
+                      gifUrl={resolvedGifUrl}
+                      photoFrames={resolvedPhotoFrames}
+                      svgAnimationType={ex.svgAnimationType || catEx?.svgAnimationType}
+                      name={resolvedName}
+                      className="w-32 h-32 rounded-xl border border-[#EAE5DC] bg-[#FAF8F5] shrink-0"
+                    />
                     <div className="flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-bold text-base text-[#1E2422]">
-                          {idx + 1}. {ex.exerciseName}
+                          {idx + 1}. {resolvedName}
                         </h3>
-                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B] font-semibold">
-                          {ex.region}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#DDE7E2] text-[#25423B] font-semibold">
+                            {blockLabel}
+                          </span>
+                          {resolvedRegion && (
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B] font-semibold">
+                              {resolvedRegion}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#3B665B]">
                         <span>Set: {ex.sets}</span>
@@ -369,6 +399,9 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                         {ex.tempo && <span>• Tempo: {ex.tempo}</span>}
                         {ex.rpe && <span>• {ex.rpe}</span>}
                         <span>• Sıklık: {ex.frequency}</span>
+                        {ex.daysOfWeek && ex.daysOfWeek.length > 0 && (
+                          <span>• Günler: {ex.daysOfWeek.join(', ')}</span>
+                        )}
                       </div>
                       {ex.instructions && ex.instructions.length > 0 && (
                         <ol className="list-decimal list-inside text-[11px] text-[#384742] space-y-0.5 pt-1">
@@ -389,7 +422,8 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

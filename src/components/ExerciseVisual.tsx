@@ -166,21 +166,23 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
 
   // 1. Direct MP4 / WebM real HD trainer video player (MacFit-style autoPlay + object-contain)
   if (directVid && effectiveVideoUrl) {
+    const videoSrc = effectiveVideoUrl.includes('#') ? effectiveVideoUrl : `${effectiveVideoUrl}#t=0.5`;
     return (
       <div
         className={`relative overflow-hidden rounded-2xl bg-[#111514] border border-[#E6E1D8] flex items-center justify-center ${className}`}
       >
         <video
-          key={effectiveVideoUrl}
-          src={effectiveVideoUrl}
+          key={videoSrc}
+          src={videoSrc}
           poster={thumbUrl}
+          preload="auto"
           autoPlay
           loop
           muted
           playsInline
           className="w-full h-full object-contain bg-[#111514]"
         />
-        <span className="absolute top-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046]/90 text-white pointer-events-none">
+        <span className="print:hidden absolute top-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046]/90 text-white pointer-events-none">
           Sessiz HD Video
         </span>
       </div>
@@ -257,7 +259,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
             <Film className="w-3 h-3" /> Video İzle
           </button>
         )}
-        <span className="absolute bottom-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#1C352E]/85 text-white pointer-events-none">
+        <span className="print:hidden absolute bottom-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#1C352E]/85 text-white pointer-events-none">
           Sessiz Akıcı Animasyon
         </span>
       </div>
@@ -299,11 +301,11 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
                 setPlaying((p) => !p);
               }}
               title={playing ? 'Duraklat' : 'Oynat'}
-              className="absolute bottom-2 left-2 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center cursor-pointer"
+              className="print:hidden absolute bottom-2 left-2 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center cursor-pointer"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             </button>
-            <div className="absolute bottom-2 right-2 flex items-center gap-1.5 bg-black/70 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
+            <div className="print:hidden absolute bottom-2 right-2 flex items-center gap-1.5 bg-black/70 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
               <span>Gerçek Foto • {frameIdx + 1}/{resolvedPhotoFrames!.length}</span>
             </div>
           </>

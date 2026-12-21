@@ -545,6 +545,7 @@ const ClinicianApp: React.FC = () => {
           mode={reportState.mode}
           patient={reportState.patient}
           program={reportState.program}
+          exercises={allExercises}
           settings={settings}
           onClose={() => setReportState(null)}
         />
