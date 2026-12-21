@@ -26,10 +26,14 @@ import {
   getLastBackupAt,
 } from '../lib/storage';
 import {
+  buildPatientMediaEntries,
   computeClinicStorageStats,
   downloadPatientMediaZip,
   formatBytesTr,
+  saveToLocalDriveFolder,
+  shareOrDownloadFile,
   stripPatientMediaAfterArchive,
+  supportsFolderPicker,
   uploadFullBackupToDrive,
   uploadPatientFilesToDrive,
 } from '../lib/driveBackup';
@@ -70,18 +74,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const hasDrive = Boolean(settings?.driveWebhookUrl?.trim());
   const isStorageExpanded = showStoragePanel || storageStats.isWarning;
 
-  const handleQuickBackup = async () => {
+  const handleQuickBackup = async (mode: 'download' | 'share' = 'download') => {
     setBackupBusy(true);
     try {
       const json = await exportFullBackup();
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `fzt-hilal-kaleli-yedek-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setLastBackupIso(new Date().toISOString());
+      const fileName = `fzt-hilal-kaleli-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([json], fileName, { type: 'application/json' });
+      const res = mode === 'share' ? await shareOrDownloadFile(file) : 'downloaded';
+      if (mode === 'download') {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+      if (res !== 'cancelled') {
+        setLastBackupIso(new Date().toISOString());
+        setDriveFeedback(
+          res === 'shared'
+            ? '✓ Yedek dosyası paylaşıldı (Google Drive / iCloud seçebilirsiniz).'
+            : `✓ Yedek indirildi (${fileName}).`
+        );
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleSaveBackupToFolder = async () => {
+    setBackupBusy(true);
+    setDriveFeedback('');
+    try {
+      const json = await exportFullBackup();
+      const fileName = `fzt-hilal-kaleli-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      const res = await saveToLocalDriveFolder([{ name: fileName, data: json }]);
+      if (res.ok) {
+        setLastBackupIso(new Date().toISOString());
+        setDriveFeedback(`✓ Yedek "${res.folderName}" klasörüne kaydedildi (${fileName}).`);
+      } else if (!res.cancelled) {
+        setDriveFeedback(`✕ ${res.error || 'Klasöre kaydedilemedi.'}`);
+      }
     } finally {
       setBackupBusy(false);
     }
@@ -108,16 +141,41 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
-  const handleDownloadPatientZip = async (p: Patient) => {
+  const handleDownloadPatientZip = async (p: Patient, mode: 'download' | 'share' = 'download') => {
     setArchivingPatientId(p.id);
     setArchiveMsg('');
     try {
-      const count = await downloadPatientMediaZip(p);
-      setArchiveMsg(
-        count > 0
-          ? `✓ ${p.fullName} için ${count} dosya ZIP klasörü olarak indirildi.`
-          : `${p.fullName} için indirilecek dosya bulunamadı.`
+      const { count, result } = await downloadPatientMediaZip(p, mode);
+      if (result === 'empty') {
+        setArchiveMsg(`${p.fullName} için indirilecek dosya bulunamadı.`);
+      } else if (result === 'shared') {
+        setArchiveMsg(`✓ ${p.fullName} için ${count} dosya Google Drive / iCloud paylaşım menüsüne gönderildi.`);
+      } else if (result === 'downloaded') {
+        setArchiveMsg(`✓ ${p.fullName} için ${count} dosya ZIP klasörü olarak indirildi.`);
+      }
+    } finally {
+      setArchivingPatientId(null);
+    }
+  };
+
+  const handleSavePatientToFolder = async (p: Patient) => {
+    setArchivingPatientId(p.id);
+    setArchiveMsg('');
+    try {
+      const { folder, entries, files } = await buildPatientMediaEntries(p);
+      if (files.length === 0) {
+        setArchiveMsg(`${p.fullName} için kaydedilecek dosya bulunamadı.`);
+        return;
+      }
+      const res = await saveToLocalDriveFolder(
+        entries.map((e) => ({ name: e.path.split('/').pop() || 'dosya', data: e.data })),
+        folder
       );
+      if (res.ok) {
+        setArchiveMsg(`✓ ${p.fullName} için ${res.count} dosya "${res.folderName}" klasörüne kaydedildi.`);
+      } else if (!res.cancelled) {
+        setArchiveMsg(`✕ ${res.error || 'Klasöre kaydedilemedi.'}`);
+      }
     } finally {
       setArchivingPatientId(null);
     }
@@ -190,7 +248,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     .slice(0, 15);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 overflow-x-hidden">
       {/* Greeting Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -231,34 +289,43 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {hasDrive ? (
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => handleQuickBackup('share')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                <FolderUp className="w-3.5 h-3.5" />
+                {backupBusy ? 'Hazırlanıyor...' : 'Drive / iCloud’a Kaydet'}
+              </button>
+              {supportsFolderPicker() && (
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={handleSaveBackupToFolder}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C8A97E] bg-white hover:bg-[#FDF8F4] text-[#7C3E00] text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  <HardDrive className="w-3.5 h-3.5" /> Klasöre Kaydet
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => handleQuickBackup('download')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" /> Yedek İndir
+              </button>
+              {hasDrive && (
                 <button
                   type="button"
                   disabled={driveBackupBusy}
                   onClick={handleDriveBackupNow}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#3B665B] text-[#25423B] bg-white hover:bg-[#EBF2EF] text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
-                  <FolderUp className="w-3.5 h-3.5" />
-                  {driveBackupBusy ? 'Drive’a Yükleniyor...' : 'Google Drive’a Yedekle'}
+                  {driveBackupBusy ? 'Gönderiliyor...' : 'Webhook'}
                 </button>
-              ) : onOpenSettings ? (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C8A97E] bg-white hover:bg-[#FDF8F4] text-[#7C3E00] text-xs font-bold cursor-pointer"
-                >
-                  <FolderUp className="w-3.5 h-3.5" /> Otomatik Drive Kur
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={backupBusy}
-                onClick={handleQuickBackup}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {backupBusy ? 'Hazırlanıyor...' : 'Yedek İndir'}
-              </button>
+              )}
             </div>
           </div>
           {driveFeedback && (
@@ -379,19 +446,39 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => handleDownloadPatientZip(b.patient)}
+                          onClick={() => handleDownloadPatientZip(b.patient, 'share')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          <FolderUp className="w-3 h-3" /> Drive / iCloud’a Kaydet
+                        </button>
+                        {supportsFolderPicker() && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleSavePatientToFolder(b.patient)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            <HardDrive className="w-3 h-3" /> Klasöre Kaydet
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDownloadPatientZip(b.patient, 'download')}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
                         >
                           <Download className="w-3 h-3" /> ZIP İndir
                         </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleUploadPatientDrive(b.patient)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                        >
-                          <FolderUp className="w-3 h-3" /> Drive’a Kaydet
-                        </button>
+                        {hasDrive && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleUploadPatientDrive(b.patient)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#3B665B] text-[#25423B] bg-white hover:bg-[#EBF2EF] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            Webhook
+                          </button>
+                        )}
                         {onUpdatePatient && (
                           <button
                             type="button"

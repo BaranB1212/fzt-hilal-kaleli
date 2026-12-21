@@ -55,6 +55,7 @@ import {
   buildWhatsAppUrl,
   compressImageFile,
   daysSince,
+  findPatientByToken,
   formatDateTr,
   formatRelativeTr,
   generateId,
@@ -367,38 +368,45 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const publishDraftProgram = async () => {
     if (!draftProgram || programDiffs.length === 0) return;
     setProgramSaving(true);
-    const now = new Date().toISOString();
-    const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
-    const exists = patient.programs.some((p) => p.id === stamped.id);
-    const nextPrograms = exists
-      ? patient.programs.map((p) => (p.id === stamped.id ? stamped : p))
-      : [stamped, ...patient.programs];
+    try {
+      const now = new Date().toISOString();
+      const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
 
-    const notif: PatientNotification = {
-      id: generateId('ntf'),
-      createdAt: now,
-      type: 'program_update',
-      title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} egzersiz programınızda değişiklik yaptı`,
-      summary: `${programDiffs.length} güncelleme yapıldı ve programınız yenilendi.`,
-      changes: [...programDiffs],
-      read: false,
-    };
+      // Fetch latest patient row first so we don't clobber fresh patient messages/followUps/workoutLogs
+      const latest = (await findPatientByToken(patient.token)) || patient;
+      // Always place the newly published program at index 0 so portal & program pages always load it
+      const nextPrograms = [
+        stamped,
+        ...latest.programs.filter((p) => p.id !== stamped.id),
+      ];
 
-    const next = appendActivity(
-      {
-        ...patient,
-        programs: nextPrograms,
-        patientNotifications: [notif, ...(patient.patientNotifications || [])].slice(0, 30),
-      },
-      'fizyoterapist',
-      `Egzersiz programı kaydedildi & danışana yayınlandı (${programDiffs.length} değişiklik)`,
-      programDiffs.slice(0, 3).join(' • ')
-    );
+      const notif: PatientNotification = {
+        id: generateId('ntf'),
+        createdAt: now,
+        type: 'program_update',
+        title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} egzersiz programınızda değişiklik yaptı`,
+        summary: `${programDiffs.length} güncelleme yapıldı ve programınız yenilendi.`,
+        changes: [...programDiffs],
+        read: false,
+      };
 
-    await onUpdatePatient(next);
-    setDraftProgram(stamped);
-    setLastPublishedChanges([...programDiffs]);
-    setProgramSaving(false);
+      const next = appendActivity(
+        {
+          ...latest,
+          programs: nextPrograms,
+          patientNotifications: [notif, ...(latest.patientNotifications || [])].slice(0, 30),
+        },
+        'fizyoterapist',
+        `Egzersiz programı kaydedildi & danışana yayınlandı (${programDiffs.length} değişiklik)`,
+        programDiffs.slice(0, 3).join(' • ')
+      );
+
+      await onUpdatePatient(next);
+      setDraftProgram(stamped);
+      setLastPublishedChanges([...programDiffs]);
+    } finally {
+      setProgramSaving(false);
+    }
   };
 
   const discardDraftProgram = () => {
@@ -1338,15 +1346,19 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                               setMediaArchiveBusy(true);
                               setMediaArchiveMsg('');
                               try {
-                                const count = await downloadPatientMediaZip(patient);
-                                setMediaArchiveMsg(`✓ ${count} dosya ZIP klasörü olarak indirildi.`);
+                                const { count, result } = await downloadPatientMediaZip(patient, 'share');
+                                if (result === 'shared') {
+                                  setMediaArchiveMsg(`✓ ${count} dosya Google Drive / iCloud paylaşım menüsüne gönderildi.`);
+                                } else if (result === 'downloaded') {
+                                  setMediaArchiveMsg(`✓ ${count} dosya ZIP klasörü olarak indirildi.`);
+                                }
                               } finally {
                                 setMediaArchiveBusy(false);
                               }
                             }}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F3F7F5] hover:bg-[#DDE9E4] text-[#25423B] border border-[#CFE0D9] text-xs font-bold cursor-pointer disabled:opacity-60"
                           >
-                            <Download className="w-3.5 h-3.5" /> Dosyaları İndir (ZIP)
+                            <Download className="w-3.5 h-3.5" /> Drive / ZIP Kaydet
                           </button>
                           {settings.driveWebhookUrl?.trim() && (
                             <button

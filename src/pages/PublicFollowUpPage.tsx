@@ -143,7 +143,7 @@ export const PublicFollowUpPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-12">
+    <div className="min-h-screen bg-[#FAF8F5] pb-12 overflow-x-hidden">
       <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5">
         <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">

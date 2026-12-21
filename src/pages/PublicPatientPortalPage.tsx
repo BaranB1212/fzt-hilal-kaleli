@@ -15,6 +15,7 @@ import {
   KeyRound,
   LogOut,
   MessageCircle,
+  RefreshCw,
   Send,
   X,
 } from 'lucide-react';
@@ -29,8 +30,8 @@ import {
   loadPatients,
   loadSettings,
   normalizeUsername,
+  patchPatientFromPortal,
   recordPatientPresence,
-  savePatient,
 } from '../lib/storage';
 import { clearPatientSession, getRememberedPatient, setRememberedPatient } from '../lib/security';
 import { triggerFreePushNotification } from '../lib/notifications';
@@ -45,6 +46,7 @@ export const PublicPatientPortalPage: React.FC = () => {
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [msgText, setMsgText] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
 
@@ -114,25 +116,28 @@ export const PublicPatientPortalPage: React.FC = () => {
         setAccountErr('Bu kullanıcı adı başka bir danışan tarafından kullanılıyor. Lütfen farklı bir kullanıcı adı seçin.');
         return;
       }
-      const next = appendActivity(
-        {
-          ...patient,
-          fullName: cleanName,
-          phone: cleanPhone,
-          email: cleanEmail,
-          username: cleanUser,
-          password: cleanPass,
-          anamnesis: patient.anamnesis
-            ? { ...patient.anamnesis, contactPhone: cleanPhone }
-            : patient.anamnesis,
-        },
-        'danisan',
-        'Hesap ve iletişim bilgilerini güncelledi'
+      const updated = await patchPatientFromPortal(patient.token, (latest) =>
+        appendActivity(
+          {
+            ...latest,
+            fullName: cleanName,
+            phone: cleanPhone,
+            email: cleanEmail,
+            username: cleanUser,
+            password: cleanPass,
+            anamnesis: latest.anamnesis
+              ? { ...latest.anamnesis, contactPhone: cleanPhone }
+              : latest.anamnesis,
+          },
+          'danisan',
+          'Hesap ve iletişim bilgilerini güncelledi'
+        )
       );
-      await savePatient(next);
-      setPatient(next);
-      if (getRememberedPatient()?.token === next.token) {
-        setRememberedPatient({ token: next.token, fullName: cleanName, username: cleanUser });
+      if (updated) {
+        setPatient(updated);
+        if (getRememberedPatient()?.token === updated.token) {
+          setRememberedPatient({ token: updated.token, fullName: cleanName, username: cleanUser });
+        }
       }
       setAccountSaved('Hesap ve iletişim bilgileriniz güvenle güncellendi ✓');
     } finally {
@@ -143,6 +148,23 @@ export const PublicPatientPortalPage: React.FC = () => {
   const handleLogout = () => {
     clearPatientSession();
     navigate('/giris', { replace: true });
+  };
+
+  const refreshPortal = async () => {
+    if (!token) return;
+    setRefreshing(true);
+    try {
+      const [p, pkgs, setts] = await Promise.all([
+        findPatientByToken(token),
+        loadPackages(),
+        loadSettings(),
+      ]);
+      if (p) setPatient(p);
+      setPackages(pkgs);
+      setSettings(setts);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   useEffect(() => {
@@ -162,14 +184,33 @@ export const PublicPatientPortalPage: React.FC = () => {
     })();
   }, [token]);
 
+  // Auto-refresh when returning to Safari / PWA tab or window focus
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshPortal().catch(() => {});
+      }
+    };
+    const onFocus = () => {
+      refreshPortal().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [token]);
+
   const handleMarkNotificationsRead = async (notifId?: string) => {
     if (!patient || !patient.patientNotifications?.length) return;
-    const nextNotifs = patient.patientNotifications.map((n) =>
-      !notifId || n.id === notifId ? { ...n, read: true } : n
-    );
-    const next = { ...patient, patientNotifications: nextNotifs };
-    setPatient(next);
-    await savePatient(next);
+    const updated = await patchPatientFromPortal(patient.token, (latest) => ({
+      ...latest,
+      patientNotifications: (latest.patientNotifications || []).map((n) =>
+        !notifId || n.id === notifId ? { ...n, read: true } : n
+      ),
+    }));
+    if (updated) setPatient(updated);
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -183,18 +224,19 @@ export const PublicPatientPortalPage: React.FC = () => {
       timestamp: new Date().toISOString(),
       read: false,
     };
-    const next = appendActivity(
-      {
-        ...patient,
-        hasUnreadSubmission: true,
-        messages: [...(patient.messages || []), newMsg],
-      },
-      'danisan',
-      'Fzt. Hilal Kaleli’ye mesaj gönderdi',
-      msgText.trim().slice(0, 80)
+    const updated = await patchPatientFromPortal(patient.token, (latest) =>
+      appendActivity(
+        {
+          ...latest,
+          hasUnreadSubmission: true,
+          messages: [...(latest.messages || []), newMsg],
+        },
+        'danisan',
+        'Fzt. Hilal Kaleli’ye mesaj gönderdi',
+        newMsg.text.slice(0, 80)
+      )
     );
-    await savePatient(next);
-    setPatient(next);
+    if (updated) setPatient(updated);
     setMsgText('');
     setSendingMsg(false);
     triggerFreePushNotification(
@@ -238,25 +280,34 @@ export const PublicPatientPortalPage: React.FC = () => {
   const unreadNotifs = notifications.filter((n) => !n.read);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-14">
-      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-5 py-6 shadow-sm">
+    <div className="min-h-screen bg-[#FAF8F5] pb-14 overflow-x-hidden">
+      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-5 sm:py-6 shadow-sm">
         <div className="max-w-3xl mx-auto space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <BrandLogo size="md" light subtitle="Kişiye Özel Online Fizyoterapi Portalı" />
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => refreshPortal()}
+                disabled={refreshing}
+                title="Güncel programı ve bildirimleri yenile"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Yenile
+              </button>
               <button
                 type="button"
                 onClick={handleOpenAccount}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" /> Hesabım
               </button>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D14334]/90 hover:bg-[#B01E14] text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-[#D14334]/90 hover:bg-[#B01E14] text-white text-xs font-bold cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" /> Çıkış Yap
+                <LogOut className="w-3.5 h-3.5" /> Çıkış
               </button>
             </div>
           </div>
@@ -299,7 +350,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                   required
                   value={newFullName}
                   onChange={(e) => setNewFullName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -310,7 +361,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                   placeholder="05XX XXX XX XX"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -320,7 +371,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                   placeholder="ornek@mail.com"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -329,7 +380,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -340,7 +391,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                     type={showNewPass ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-base sm:text-sm"
                   />
                   <button
                     type="button"

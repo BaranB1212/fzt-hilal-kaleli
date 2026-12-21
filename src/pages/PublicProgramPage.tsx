@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Play,
+  RefreshCw,
   Sparkles,
   Square,
   Timer,
@@ -16,8 +17,8 @@ import {
   findPatientByToken,
   formatDateTr,
   generateId,
+  patchPatientFromPortal,
   recordPatientPresence,
-  savePatient,
 } from '../lib/storage';
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
@@ -35,6 +36,7 @@ export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Live Workout Session State
   const [guidedOpen, setGuidedOpen] = useState(false);
@@ -46,6 +48,17 @@ export const PublicProgramPage: React.FC = () => {
   >({});
   const [painAfter, setPainAfter] = useState(2);
   const [sessionSavedMsg, setSessionSavedMsg] = useState('');
+
+  const refreshProgram = async () => {
+    if (!token) return;
+    setRefreshing(true);
+    try {
+      const p = await findPatientByToken(token);
+      if (p) setPatient(p);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     (async () => {
@@ -73,6 +86,24 @@ export const PublicProgramPage: React.FC = () => {
     })();
   }, [token]);
 
+  // Auto-refresh program whenever Safari/PWA returns to foreground
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshProgram().catch(() => {});
+      }
+    };
+    const onFocus = () => {
+      refreshProgram().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [token]);
+
   useEffect(() => {
     if (!sessionActive) return;
     const t = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
@@ -94,9 +125,10 @@ export const PublicProgramPage: React.FC = () => {
     setSessionActive(true);
     setSessionSavedMsg('');
     if (patient) {
-      const updated = appendActivity(patient, 'danisan', 'Egzersiz seansını başlattı');
-      setPatient(updated);
-      await savePatient(updated);
+      const updated = await patchPatientFromPortal(patient.token, (latest) =>
+        appendActivity(latest, 'danisan', 'Egzersiz seansını başlattı')
+      );
+      if (updated) setPatient(updated);
     }
   };
 
@@ -142,18 +174,19 @@ export const PublicProgramPage: React.FC = () => {
       items,
     };
 
-    const next = appendActivity(
-      {
-        ...patient,
-        hasUnreadSubmission: true,
-        workoutLogs: [log, ...(patient.workoutLogs || [])].slice(0, 50),
-      },
-      'danisan',
-      `Egzersiz seansını tamamladı (${durationMinutes} dk)`,
-      `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Seans sonrası ağrı: ${painAfter}/10`
+    const updated = await patchPatientFromPortal(patient.token, (latest) =>
+      appendActivity(
+        {
+          ...latest,
+          hasUnreadSubmission: true,
+          workoutLogs: [log, ...(latest.workoutLogs || [])].slice(0, 50),
+        },
+        'danisan',
+        `Egzersiz seansını tamamladı (${durationMinutes} dk)`,
+        `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Seans sonrası ağrı: ${painAfter}/10`
+      )
     );
-    await savePatient(next);
-    setPatient(next);
+    if (updated) setPatient(updated);
     setSessionActive(false);
     setSessionSavedMsg(
       `Tebrikler! ${durationMinutes} dakikalık seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
@@ -187,18 +220,19 @@ export const PublicProgramPage: React.FC = () => {
       items: res.items,
     };
 
-    const next = appendActivity(
-      {
-        ...patient,
-        hasUnreadSubmission: true,
-        workoutLogs: [log, ...(patient.workoutLogs || [])].slice(0, 50),
-      },
-      'danisan',
-      `Canlı rehberli egzersiz seansını tamamladı (${res.durationMinutes} dk)`,
-      `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Ağrı: ${res.overallPainAfter}/10`
+    const updated = await patchPatientFromPortal(patient.token, (latest) =>
+      appendActivity(
+        {
+          ...latest,
+          hasUnreadSubmission: true,
+          workoutLogs: [log, ...(latest.workoutLogs || [])].slice(0, 50),
+        },
+        'danisan',
+        `Canlı rehberli egzersiz seansını tamamladı (${res.durationMinutes} dk)`,
+        `Yaptı: ${doneCount} • Zorlandı: ${hardCount} • Yapamadı: ${skippedCount} • Ağrı: ${res.overallPainAfter}/10`
+      )
     );
-    await savePatient(next);
-    setPatient(next);
+    if (updated) setPatient(updated);
     setGuidedOpen(false);
     setSessionSavedMsg(
       `Harika! ${res.durationMinutes} dakikalık canlı rehberli seansınız Fzt. Hilal Kaleli’ye kaydedildi.`
@@ -225,14 +259,13 @@ export const PublicProgramPage: React.FC = () => {
 
   const dismissProgramNotifs = async () => {
     if (!patient) return;
-    const next = {
-      ...patient,
-      patientNotifications: (patient.patientNotifications || []).map((n) =>
+    const updated = await patchPatientFromPortal(patient.token, (latest) => ({
+      ...latest,
+      patientNotifications: (latest.patientNotifications || []).map((n) =>
         n.type === 'program_update' ? { ...n, read: true } : n
       ),
-    };
-    setPatient(next);
-    await savePatient(next);
+    }));
+    if (updated) setPatient(updated);
   };
 
   if (!patient || !exerciseAccess.hasAccess) {
@@ -284,20 +317,30 @@ export const PublicProgramPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-16">
+    <div className="min-h-screen bg-[#FAF8F5] pb-16 overflow-x-hidden">
       <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-4 sm:py-5">
         <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
             <BrandLogo size="sm" light subtitle="Kişiye Özel Egzersiz Programı" />
           </Link>
-          <div className="flex items-center gap-2.5">
-            <div className="hidden sm:block text-right text-xs text-[#E4EEEB]">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="hidden sm:block text-right text-xs text-[#E4EEEB] mr-1">
               <div className="font-semibold text-white">{patient.fullName}</div>
               <div>Güncelleme: {formatDateTr(latestProgram.updatedAt)}</div>
             </div>
+            <button
+              type="button"
+              onClick={() => refreshProgram()}
+              disabled={refreshing}
+              title="Programı yenile"
+              className="inline-flex items-center justify-center gap-1 px-2.5 min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Yenile</span>
+            </button>
             <Link
               to={`/danisan/${patient.token}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Portalım
             </Link>

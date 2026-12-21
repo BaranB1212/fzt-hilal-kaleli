@@ -31,7 +31,12 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!url || !anonKey) return null;
   const sig = `${url}::${anonKey}`;
   if (cachedClient && cachedKey === sig) return cachedClient;
-  cachedClient = createClient(url, anonKey);
+  cachedClient = createClient(url, anonKey, {
+    global: {
+      // Never serve stale cached REST responses on iOS Safari / Android Chrome / PWA
+      fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
+    },
+  });
   cachedKey = sig;
   return cachedClient;
 }

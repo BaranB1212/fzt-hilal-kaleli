@@ -544,7 +544,7 @@ export const PublicAnamnesisPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-16">
+    <div className="min-h-screen bg-[#FAF8F5] pb-16 overflow-x-hidden">
       {/* Top Brand Header */}
       <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5 shadow-sm">
         <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">

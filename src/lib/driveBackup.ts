@@ -287,10 +287,77 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
   return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
 }
 
-export async function downloadPatientMediaZip(patient: Patient): Promise<number> {
-  const files = extractPatientMediaFiles(patient);
-  if (files.length === 0) return 0;
+export function supportsFolderPicker(): boolean {
+  return typeof window !== 'undefined' && typeof (window as any).showDirectoryPicker === 'function';
+}
 
+export function supportsNativeFileShare(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export async function shareOrDownloadFile(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  try {
+    const nav = navigator as any;
+    if (nav?.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
+      await nav.share({ files: [file], title: file.name });
+      return 'shared';
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return 'cancelled';
+    // Fall through to standard download on unsupported devices/browsers
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  URL.revokeObjectURL(url);
+  return 'downloaded';
+}
+
+export async function saveToLocalDriveFolder(
+  files: { name: string; data: Blob | Uint8Array | string }[],
+  subFolderName?: string
+): Promise<{ ok: boolean; count: number; folderName?: string; error?: string; cancelled?: boolean }> {
+  const picker = (window as any)?.showDirectoryPicker;
+  if (typeof picker !== 'function') {
+    return {
+      ok: false,
+      count: 0,
+      error: 'Bu tarayıcı doğrudan klasör seçimini desteklemiyor. ZIP / Paylaş butonunu kullanın.',
+    };
+  }
+  try {
+    const rootHandle = await picker({ mode: 'readwrite' });
+    let targetHandle = rootHandle;
+    if (subFolderName) {
+      targetHandle = await rootHandle.getDirectoryHandle(sanitizeDriveName(subFolderName), { create: true });
+    }
+    let count = 0;
+    for (const f of files) {
+      const fh = await targetHandle.getFileHandle(f.name, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(f.data);
+      await writable.close();
+      count += 1;
+    }
+    return {
+      ok: true,
+      count,
+      folderName: subFolderName ? `${rootHandle.name}/${sanitizeDriveName(subFolderName)}` : rootHandle.name,
+    };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return { ok: false, count: 0, cancelled: true };
+    return { ok: false, count: 0, error: err?.message || 'Klasöre yazılamadı.' };
+  }
+}
+
+export async function buildPatientMediaEntries(patient: Patient): Promise<{
+  folder: string;
+  files: ExtractedMediaFile[];
+  entries: ZipEntry[];
+}> {
+  const files = extractPatientMediaFiles(patient);
   const folder = sanitizeDriveName(patient.fullName);
   const enc = new TextEncoder();
   const entries: ZipEntry[] = [];
@@ -319,15 +386,32 @@ export async function downloadPatientMediaZip(patient: Patient): Promise<number>
   ].join('\n');
 
   entries.push({ path: `${folder}/Bilgi_Ozeti.txt`, data: enc.encode(summary) });
+  return { folder, files, entries };
+}
+
+export async function downloadPatientMediaZip(
+  patient: Patient,
+  mode: 'download' | 'share' = 'download'
+): Promise<{ count: number; result: 'shared' | 'downloaded' | 'cancelled' | 'empty' }> {
+  const { folder, files, entries } = await buildPatientMediaEntries(patient);
+  if (files.length === 0) return { count: 0, result: 'empty' };
 
   const zipBlob = buildZipBlob(entries);
+  const fileName = `${folder}_Dosyalar_${new Date().toISOString().slice(0, 10)}.zip`;
+  const zipFile = new File([zipBlob], fileName, { type: 'application/zip' });
+
+  if (mode === 'share') {
+    const res = await shareOrDownloadFile(zipFile);
+    return { count: files.length, result: res };
+  }
+
   const url = URL.createObjectURL(zipBlob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${folder}_Dosyalar_${new Date().toISOString().slice(0, 10)}.zip`;
+  a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
-  return files.length;
+  return { count: files.length, result: 'downloaded' };
 }
 
 export function stripPatientMediaAfterArchive(patient: Patient): Patient {

@@ -395,6 +395,34 @@ export async function findPatientByToken(token: string): Promise<Patient | null>
   return all.find((p) => p.token === token) || null;
 }
 
+/**
+ * Safely applies a patient-side update (notifications read, message, workout log, presence, account info)
+ * on top of the LATEST row fetched from Supabase, while preserving clinician-owned fields
+ * (programs, subscriptions, payments, reports, AI analyses) so stale browser tabs NEVER overwrite
+ * a newly published exercise program.
+ */
+export async function patchPatientFromPortal(
+  token: string,
+  mutator: (latest: Patient) => Patient
+): Promise<Patient | null> {
+  const latest = await findPatientByToken(token);
+  if (!latest) return null;
+  const mutated = mutator(latest);
+  const safeNext: Patient = {
+    ...mutated,
+    programs: latest.programs,
+    subscriptions: latest.subscriptions,
+    payments: latest.payments,
+    clinicianReport: latest.clinicianReport,
+    aiAnalyses: latest.aiAnalyses,
+    assignedPackageId: latest.assignedPackageId,
+    agreedFee: latest.agreedFee,
+    status: latest.status,
+  };
+  await savePatient(safeNext);
+  return safeNext;
+}
+
 export async function authenticatePatient(
   username: string,
   password: string
@@ -431,19 +459,20 @@ export async function recordPatientPresence(
   action: string,
   detail?: string
 ): Promise<Patient> {
-  // Throttle duplicate presence pings within 5 minutes
-  const lastAct = patient.activities?.[0];
-  if (
-    lastAct &&
-    lastAct.actor === 'danisan' &&
-    lastAct.action === action &&
-    Date.now() - new Date(lastAct.timestamp).getTime() < 5 * 60 * 1000
-  ) {
-    return patient;
-  }
-  const updated = appendActivity(patient, 'danisan', action, detail);
-  await savePatient(updated);
-  return updated;
+  // Always fetch latest first so presence ping NEVER overwrites a freshly published program
+  const updated = await patchPatientFromPortal(patient.token, (latest) => {
+    const lastAct = latest.activities?.[0];
+    if (
+      lastAct &&
+      lastAct.actor === 'danisan' &&
+      lastAct.action === action &&
+      Date.now() - new Date(lastAct.timestamp).getTime() < 5 * 60 * 1000
+    ) {
+      return latest;
+    }
+    return appendActivity(latest, 'danisan', action, detail);
+  });
+  return updated || patient;
 }
 
 export function appendActivity(
