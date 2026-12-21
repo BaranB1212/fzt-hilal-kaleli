@@ -1,5 +1,3 @@
-import webpush from 'web-push';
-
 // Vercel Serverless Function: Real Closed-App Web Push Sender (iOS 16.4+ PWA, Android, Chrome, Desktop)
 // Requires VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel Environment Variables (NEVER hardcoded in git).
 
@@ -20,11 +18,18 @@ export default async function handler(req: any, res: any) {
   }
 
   if (!publicKey || !privateKey) {
-    return res.status(200).json({ ok: false, reason: 'VAPID keys not configured', sent: 0, expiredEndpoints: [] });
+    return res.status(200).json({
+      ok: false,
+      reason: 'VAPID keys not configured',
+      sent: 0,
+      expiredEndpoints: [],
+    });
   }
 
   const body = req.body || {};
-  const subscriptions: any[] = Array.isArray(body.subscriptions) ? body.subscriptions.slice(0, 12) : [];
+  const subscriptions: any[] = Array.isArray(body.subscriptions)
+    ? body.subscriptions.slice(0, 12)
+    : [];
   const title = String(body.title || 'Fzt. Hilal Kaleli').slice(0, 120);
   const message = String(body.body || 'Yeni bir güncellemeniz var.').slice(0, 240);
   const url = String(body.url || '/').slice(0, 200);
@@ -34,7 +39,10 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({ ok: true, sent: 0, expiredEndpoints: [] });
   }
 
+  let webpush: any;
   try {
+    const mod: any = await import('web-push');
+    webpush = mod?.default || mod;
     webpush.setVapidDetails('mailto:info@fzt-hilal-kaleli.vercel.app', publicKey, privateKey);
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: e?.message || 'VAPID init failed' });
