@@ -411,6 +411,7 @@ export async function patchPatientFromPortal(
   const safeNext: Patient = {
     ...mutated,
     programs: latest.programs,
+    draftProgram: latest.draftProgram,
     subscriptions: latest.subscriptions,
     payments: latest.payments,
     clinicianReport: latest.clinicianReport,

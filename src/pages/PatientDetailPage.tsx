@@ -24,6 +24,7 @@ import {
   Printer,
   Save,
   Search,
+  Send,
   Sparkles,
   Trash2,
   Wallet,
@@ -108,10 +109,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [mediaArchiveBusy, setMediaArchiveBusy] = useState(false);
   const [mediaArchiveMsg, setMediaArchiveMsg] = useState('');
 
-  // Program editor state (Taslak / Draft Modu: Kaydet & Yayınla butonuna basılmadan danışana gitmez!)
+  // Program editor state (Taslak / Draft Modu: Kaydet = taslak olarak sakla, Gönder = danışana yayınla & bildirim gönder!)
   const liveProgram = patient.programs[0];
-  const [draftProgram, setDraftProgram] = useState<ExerciseProgram | undefined>(liveProgram);
+  const savedReferenceProgram = patient.draftProgram || liveProgram;
+  const [draftProgram, setDraftProgram] = useState<ExerciseProgram | undefined>(savedReferenceProgram);
   const [programSaving, setProgramSaving] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftSavedNotice, setDraftSavedNotice] = useState<string | null>(null);
   const [lastPublishedChanges, setLastPublishedChanges] = useState<string[] | null>(null);
   const [exSearch, setExSearch] = useState('');
   const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
@@ -160,7 +164,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   // Danışan değiştiğinde taslak programı ve lokal alanları senkronla
   useEffect(() => {
-    setDraftProgram(patient.programs[0]);
+    setDraftProgram(patient.draftProgram || patient.programs[0]);
+    setDraftSavedNotice(null);
     setLastPublishedChanges(null);
     setQuickNote(patient.quickClinicianNote || '');
     setReportDraft(patient.clinicianReport || '');
@@ -226,7 +231,17 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     return changes;
   }, [draftProgram, liveProgram]);
 
-  const isProgramDirty = programDiffs.length > 0;
+  const hasPersistedDraft = Boolean(patient.draftProgram);
+  const hasLocalUnsavedEdits = useMemo(() => {
+    if (!draftProgram && !savedReferenceProgram) return false;
+    if (!draftProgram || !savedReferenceProgram) return true;
+    try {
+      return JSON.stringify(draftProgram) !== JSON.stringify(savedReferenceProgram);
+    } catch {
+      return true;
+    }
+  }, [draftProgram, savedReferenceProgram]);
+  const isProgramDirty = programDiffs.length > 0 || hasLocalUnsavedEdits || hasPersistedDraft;
   const activeProgram = draftProgram;
 
   // Follow-up clinician add state
@@ -361,16 +376,45 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   // Taslak güncellemesi (Buluta / Danışana anında YAZMAZ!)
   const updateDraftProgram = (updatedPrg: ExerciseProgram) => {
     setDraftProgram(updatedPrg);
+    setDraftSavedNotice(null);
     setLastPublishedChanges(null);
+  };
+
+  // Sadece taslak olarak buluta kaydet (Danışanın ekranı DEĞİŞMEZ ve bildirim GİTMEZ)
+  const saveDraftProgram = async () => {
+    if (!draftProgram) return;
+    setDraftSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
+      const latest = (await findPatientByToken(patient.token)) || patient;
+      const next = appendActivity(
+        {
+          ...latest,
+          draftProgram: stamped,
+        },
+        'fizyoterapist',
+        'Egzersiz programı taslak olarak kaydedildi',
+        `${stamped.exercises.length} egzersiz — danışana henüz gönderilmedi`
+      );
+      await onUpdatePatient(next);
+      setDraftProgram(stamped);
+      setDraftSavedNotice('Program taslak olarak kaydedildi. Danışana henüz gönderilmedi.');
+      setLastPublishedChanges(null);
+    } finally {
+      setDraftSaving(false);
+    }
   };
 
   // Taslak değişikliklerini buluta kaydet ve danışana özel bildirim gönder
   const publishDraftProgram = async () => {
-    if (!draftProgram || programDiffs.length === 0) return;
+    if (!draftProgram || (programDiffs.length === 0 && !hasPersistedDraft)) return;
     setProgramSaving(true);
     try {
       const now = new Date().toISOString();
       const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
+      const effectiveChanges =
+        programDiffs.length > 0 ? [...programDiffs] : ['Egzersiz programınız güncellendi.'];
 
       // Fetch latest patient row first so we don't clobber fresh patient messages/followUps/workoutLogs
       const latest = (await findPatientByToken(patient.token)) || patient;
@@ -385,8 +429,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         createdAt: now,
         type: 'program_update',
         title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} egzersiz programınızda değişiklik yaptı`,
-        summary: `${programDiffs.length} güncelleme yapıldı ve programınız yenilendi.`,
-        changes: [...programDiffs],
+        summary: `${effectiveChanges.length} güncelleme yapıldı ve programınız yenilendi.`,
+        changes: effectiveChanges,
         read: false,
       };
 
@@ -394,24 +438,31 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         {
           ...latest,
           programs: nextPrograms,
+          draftProgram: undefined,
           patientNotifications: [notif, ...(latest.patientNotifications || [])].slice(0, 30),
         },
         'fizyoterapist',
-        `Egzersiz programı kaydedildi & danışana yayınlandı (${programDiffs.length} değişiklik)`,
-        programDiffs.slice(0, 3).join(' • ')
+        `Egzersiz programı danışana gönderildi (${effectiveChanges.length} değişiklik)`,
+        effectiveChanges.slice(0, 3).join(' • ')
       );
 
       await onUpdatePatient(next);
       setDraftProgram(stamped);
-      setLastPublishedChanges([...programDiffs]);
+      setDraftSavedNotice(null);
+      setLastPublishedChanges(effectiveChanges);
     } finally {
       setProgramSaving(false);
     }
   };
 
-  const discardDraftProgram = () => {
+  const discardDraftProgram = async () => {
     setDraftProgram(liveProgram);
+    setDraftSavedNotice(null);
     setLastPublishedChanges(null);
+    if (patient.draftProgram) {
+      const latest = (await findPatientByToken(patient.token)) || patient;
+      await onUpdatePatient({ ...latest, draftProgram: undefined });
+    }
   };
 
   const addExerciseToProgram = (ex: ExerciseItem, preset?: Partial<ProgramExercise>) => {
@@ -1568,48 +1619,76 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </div>
             );
           })()}
-          {/* Sticky Draft Banner — Kaydet & Yayınla butonuna basılmadan danışanda değişmez! */}
-          {isProgramDirty && (
+          {/* Sticky Draft Banner — Programı Kaydet = taslak sakla, Danışana Gönder = canlı yayınla & bildirim gönder */}
+          {isProgramDirty && draftProgram && (
             <div className="sticky top-3 z-30 rounded-3xl bg-[#FFF8EB] border-2 border-[#D9822B] p-4 shadow-lg space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2 text-sm font-extrabold text-[#7C3E00]">
                     <AlertTriangle className="w-4 h-4 text-[#D9822B]" />
-                    Kaydedilmemiş Program Değişiklikleri ({programDiffs.length})
+                    {hasLocalUnsavedEdits
+                      ? `Kaydedilmemiş Taslak Değişiklikleri (${programDiffs.length})`
+                      : 'Taslak Kaydedildi — Danışana Gönderilmeye Hazır'}
                   </div>
                   <p className="text-xs text-[#8A5A2B]">
-                    Şu an taslak üzerinde çalışıyorsunuz — <strong>“Programı Kaydet &amp; Danışana Yayınla”</strong> butonuna basana kadar danışanın ekranında hiçbir şey değişmez.
+                    {hasLocalUnsavedEdits ? (
+                      <>
+                        Önce <strong>“Programı Kaydet”</strong> ile taslak olarak saklayabilir, hazır olduğunuzda <strong>“Danışana Gönder”</strong> ile danışan portalına yayınlayabilirsiniz.
+                      </>
+                    ) : (
+                      <>
+                        Değişiklikleriniz güvenle taslakta duruyor. <strong>“Danışana Gönder”</strong> butonuna basana kadar danışanın ekranında eski program görünür.
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={draftSaving || programSaving}
                     onClick={discardDraftProgram}
-                    className="px-3.5 py-2 rounded-xl bg-white border border-[#E5C9A8] text-xs font-bold text-[#7C3E00] hover:bg-[#FFF2DF] cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-white border border-[#E5C9A8] text-xs font-bold text-[#7C3E00] hover:bg-[#FFF2DF] cursor-pointer disabled:opacity-60"
                   >
-                    Değişiklikleri İptal Et
+                    Taslağı İptal Et
                   </button>
                   <button
                     type="button"
-                    disabled={programSaving}
+                    disabled={draftSaving || programSaving || !hasLocalUnsavedEdits}
+                    onClick={saveDraftProgram}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FFF2DF] border-2 border-[#D9822B] text-[#7C3E00] text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    {draftSaving ? 'Kaydediliyor...' : 'Programı Kaydet'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={programSaving || draftSaving}
                     onClick={publishDraftProgram}
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-extrabold shadow-md cursor-pointer disabled:opacity-60"
                   >
-                    <Save className="w-4 h-4" />
-                    {programSaving ? 'Yayınlanıyor...' : 'Programı Kaydet & Danışana Yayınla'}
+                    <Send className="w-4 h-4" />
+                    {programSaving ? 'Gönderiliyor...' : 'Danışana Gönder'}
                   </button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F0D9BC]">
-                {programDiffs.slice(0, 6).map((d, i) => (
-                  <span key={i} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#EAD0B3] text-[#5C340C]">
-                    {d}
-                  </span>
-                ))}
-                {programDiffs.length > 6 && (
-                  <span className="text-[11px] font-bold text-[#8A5A2B]">+{programDiffs.length - 6} diğer değişiklik</span>
-                )}
-              </div>
+              {draftSavedNotice && !hasLocalUnsavedEdits && (
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#1C5C3A] bg-[#EBF7F0] border border-[#A6D8BC] px-3 py-1.5 rounded-xl">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {draftSavedNotice}
+                </div>
+              )}
+              {programDiffs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F0D9BC]">
+                  {programDiffs.slice(0, 6).map((d, i) => (
+                    <span key={i} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#EAD0B3] text-[#5C340C]">
+                      {d}
+                    </span>
+                  ))}
+                  {programDiffs.length > 6 && (
+                    <span className="text-[11px] font-bold text-[#8A5A2B]">+{programDiffs.length - 6} diğer değişiklik</span>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

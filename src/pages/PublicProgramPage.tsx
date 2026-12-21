@@ -24,6 +24,7 @@ import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
+import { PatientBottomNav } from '../components/PatientBottomNav';
 import { getExerciseAccessState } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 import {
@@ -315,7 +316,7 @@ export const PublicProgramPage: React.FC = () => {
 
   if (!patient || !exerciseAccess.hasAccess) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 pb-28 md:pb-6">
         <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-4 shadow-sm">
           <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">
             {exerciseAccess.reason === 'paused'
@@ -340,13 +341,14 @@ export const PublicProgramPage: React.FC = () => {
             </Link>
           )}
         </div>
+        {token && <PatientBottomNav token={token} patient={patient} activeTab="program" />}
       </div>
     );
   }
 
   if (!latestProgram) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 pb-28 md:pb-6">
         <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-3">
           <h1 className="font-editorial text-2xl font-bold">Henüz Aktif Program Yok</h1>
           <p className="text-sm text-[#5C6763]">
@@ -361,12 +363,13 @@ export const PublicProgramPage: React.FC = () => {
             </Link>
           )}
         </div>
+        {token && <PatientBottomNav token={token} patient={patient} activeTab="program" />}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-16 overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAF8F5] pb-28 md:pb-16 overflow-x-hidden">
       <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-4 sm:py-5">
         <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
@@ -693,6 +696,9 @@ export const PublicProgramPage: React.FC = () => {
           onClose={() => setGuidedOpen(false)}
           onComplete={handleGuidedComplete}
         />
+      )}
+      {!guidedOpen && token && (
+        <PatientBottomNav token={token} patient={patient} activeTab="program" />
       )}
     </div>
   );

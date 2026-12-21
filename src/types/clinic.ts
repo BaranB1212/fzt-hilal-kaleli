@@ -381,6 +381,7 @@ export interface Patient {
   anamnesis?: AnamnesisForm;
   followUps: FollowUpEntry[];
   programs: ExerciseProgram[];
+  draftProgram?: ExerciseProgram; // Danışana henüz gönderilmemiş kaydedilmiş taslak program
   workoutLogs?: WorkoutSessionLog[];
   scaleResults?: ClinicalScaleResult[];
   messages?: PatientMessage[];

@@ -33,6 +33,7 @@ import {
   savePatient,
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
+import { PatientBottomNav } from '../components/PatientBottomNav';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import { triggerFreePushNotification } from '../lib/notifications';
@@ -211,7 +212,7 @@ export const PublicAnamnesisPage: React.FC = () => {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 pb-28 md:pb-6">
         <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-[#DDE7E2] text-center space-y-4 shadow-sm">
           <div className="w-16 h-16 rounded-full bg-[#EBF2EF] text-[#3B665B] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-9 h-9" />
@@ -241,6 +242,7 @@ export const PublicAnamnesisPage: React.FC = () => {
             </button>
           </div>
         </div>
+        <PatientBottomNav token={patient.token} patient={patient} activeTab="anamnez" />
       </div>
     );
   }
@@ -544,7 +546,7 @@ export const PublicAnamnesisPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-16 overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAF8F5] pb-28 md:pb-16 overflow-x-hidden">
       {/* Top Brand Header */}
       <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5 shadow-sm">
         <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">
@@ -1826,6 +1828,7 @@ export const PublicAnamnesisPage: React.FC = () => {
           )}
         </div>
       </main>
+      <PatientBottomNav token={patient.token} patient={patient} activeTab="anamnez" />
     </div>
   );
 };

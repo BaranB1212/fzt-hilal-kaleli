@@ -10,6 +10,7 @@ import {
   savePatient,
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
+import { PatientBottomNav } from '../components/PatientBottomNav';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 export const PublicFollowUpPage: React.FC = () => {
@@ -110,7 +111,7 @@ export const PublicFollowUpPage: React.FC = () => {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 pb-28 md:pb-6">
         <div className="bg-white rounded-3xl p-8 border border-[#DDE7E2] text-center max-w-md w-full space-y-4 shadow-sm">
           <CheckCircle2 className="w-12 h-12 text-[#3B665B] mx-auto" />
           <h1 className="font-editorial text-2xl font-bold">Kontrolünüz Alındı!</h1>
@@ -138,12 +139,13 @@ export const PublicFollowUpPage: React.FC = () => {
             </button>
           </div>
         </div>
+        <PatientBottomNav token={patient.token} patient={patient} activeTab="takip" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-12 overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAF8F5] pb-28 md:pb-16 overflow-x-hidden">
       <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5">
         <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
@@ -299,6 +301,7 @@ export const PublicFollowUpPage: React.FC = () => {
           </button>
         </div>
       </form>
+      <PatientBottomNav token={patient.token} patient={patient} activeTab="takip" />
     </div>
   );
 };

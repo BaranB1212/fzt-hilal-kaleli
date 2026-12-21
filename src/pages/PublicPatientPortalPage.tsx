@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
@@ -38,11 +38,13 @@ import { clearPatientSession, getRememberedPatient, setRememberedPatient } from 
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
+import { PatientBottomNav } from '../components/PatientBottomNav';
 import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
@@ -173,6 +175,14 @@ export const PublicPatientPortalPage: React.FC = () => {
       setRefreshing(false);
     }
   };
+
+  useEffect(() => {
+    if (searchParams.get('bildirim') === '1') {
+      setConfirmClearNotifs(false);
+      setShowNotifModal(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     (async () => {
@@ -346,7 +356,7 @@ export const PublicPatientPortalPage: React.FC = () => {
   const unreadNotifs = notifications.filter((n) => !n.read);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-24 sm:pb-14 overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAF8F5] pb-24 md:pb-14 overflow-x-hidden">
       <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-5 sm:py-6 shadow-sm">
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -519,7 +529,7 @@ export const PublicPatientPortalPage: React.FC = () => {
       {/* Bildirim Geçmişi Modalı (Çan İkonundan Açılır) */}
       {showNotifModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-4"
           onClick={() => {
             setShowNotifModal(false);
             setConfirmClearNotifs(false);
@@ -1203,56 +1213,20 @@ export const PublicPatientPortalPage: React.FC = () => {
         </div>
       </main>
 
-      {/* Mobil Alt Hızlı Erişim Barı (iPhone / Android) */}
-      <nav
-        aria-label="Hızlı erişim"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
-      >
-        <Link
-          to={`/form/anamnez/${patient.token}`}
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#25423B] active:bg-[#EBF2EF]"
-        >
-          <ClipboardList className="w-5 h-5" />
-          <span className="text-[10px] font-bold">Anamnez</span>
-        </Link>
-        {exerciseAccess.hasAccess ? (
-          <Link
-            to={`/program/${patient.token}`}
-            className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#2B5046] active:bg-[#EBF2EF]"
-          >
-            <Dumbbell className="w-5 h-5" />
-            <span className="text-[10px] font-bold">Program</span>
-          </Link>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#9B958C]">
-            <Dumbbell className="w-5 h-5" />
-            <span className="text-[10px] font-semibold">Kilitli</span>
-          </div>
-        )}
-        <Link
-          to={`/form/takip/${patient.token}`}
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#8A4F2B] active:bg-[#FDF4EC]"
-        >
-          <Activity className="w-5 h-5" />
-          <span className="text-[10px] font-bold">Kontrol</span>
-        </Link>
-        <button
-          type="button"
-          onClick={() => {
-            setConfirmClearNotifs(false);
-            setShowNotifModal(true);
-          }}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#25423B] active:bg-[#EBF2EF] cursor-pointer"
-        >
-          <Bell className="w-5 h-5" />
-          {unreadNotifs.length > 0 && (
-            <span className="absolute top-0.5 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#D14334] text-white text-[9px] font-extrabold flex items-center justify-center">
-              {unreadNotifs.length}
-            </span>
-          )}
-          <span className="text-[10px] font-bold">Bildirim</span>
-        </button>
-      </nav>
+      {/* Mobil Alt Sabit Uygulama Barı (iPhone / Android) */}
+      <PatientBottomNav
+        token={patient.token}
+        patient={patient}
+        activeTab={showNotifModal ? 'bildirim' : 'portal'}
+        onOpenNotifications={() => {
+          setConfirmClearNotifs(false);
+          setShowNotifModal(true);
+        }}
+        onSelectTab={() => {
+          setShowNotifModal(false);
+          setConfirmClearNotifs(false);
+        }}
+      />
     </div>
   );
 };
