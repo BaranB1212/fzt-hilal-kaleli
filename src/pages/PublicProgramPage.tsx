@@ -285,12 +285,22 @@ export const PublicProgramPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-16">
-      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-5 py-5">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
-          <BrandLogo size="sm" light subtitle="Kişiye Özel Egzersiz Programı" />
-          <div className="text-right text-xs text-[#E4EEEB]">
-            <div className="font-semibold text-white">{patient.fullName}</div>
-            <div>Güncelleme: {formatDateTr(latestProgram.updatedAt)}</div>
+      <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-4 sm:py-5">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
+            <BrandLogo size="sm" light subtitle="Kişiye Özel Egzersiz Programı" />
+          </Link>
+          <div className="flex items-center gap-2.5">
+            <div className="hidden sm:block text-right text-xs text-[#E4EEEB]">
+              <div className="font-semibold text-white">{patient.fullName}</div>
+              <div>Güncelleme: {formatDateTr(latestProgram.updatedAt)}</div>
+            </div>
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Portalım
+            </Link>
           </div>
         </div>
       </header>
@@ -408,8 +418,14 @@ export const PublicProgramPage: React.FC = () => {
           )}
 
           {sessionSavedMsg && (
-            <div className="bg-[#EBF2EF] border border-[#3B665B]/30 text-[#1C352E] rounded-2xl p-3.5 text-xs font-bold">
-              ✓ {sessionSavedMsg}
+            <div className="bg-[#EBF2EF] border border-[#3B665B]/30 text-[#1C352E] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs font-bold">
+              <span>✓ {sessionSavedMsg}</span>
+              <Link
+                to={`/danisan/${patient.token}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Danışan Portalına Dön
+              </Link>
             </div>
           )}
 

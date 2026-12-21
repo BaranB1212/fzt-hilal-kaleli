@@ -20,9 +20,12 @@ import {
 } from './types/clinic';
 import {
   appendActivity,
+  daysSince,
   deleteCustomExercise,
   deletePatientById,
+  exportFullBackup,
   generateId,
+  getLastBackupAt,
   loadCustomExercises,
   loadPackages,
   loadPatients,
@@ -32,6 +35,7 @@ import {
   savePatient,
   saveSettings,
 } from './lib/storage';
+import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
 import { BrandLogo } from './components/BrandLogo';
@@ -145,6 +149,34 @@ const ClinicianApp: React.FC = () => {
     }, 30000);
     return () => window.clearInterval(poll);
   }, [isAdminAuth]);
+
+  // Automatic weekly Google Drive backup (once per session when Admin logs in and backup is overdue)
+  useEffect(() => {
+    if (!isAdminAuth) return;
+    if (!settings.driveAutoBackupEnabled || !settings.driveWebhookUrl?.trim()) return;
+    const lastIso = settings.lastDriveBackupAt || getLastBackupAt();
+    if (lastIso && daysSince(lastIso) < 7) return;
+    const guardKey = 'fzt_auto_drive_backup_attempted';
+    try {
+      if (sessionStorage.getItem(guardKey)) return;
+      sessionStorage.setItem(guardKey, '1');
+    } catch {
+      return;
+    }
+    (async () => {
+      try {
+        const json = await exportFullBackup();
+        const res = await uploadFullBackupToDrive(settings, json);
+        if (res.ok) {
+          const updated = { ...settings, lastDriveBackupAt: new Date().toISOString() };
+          await saveSettings(updated);
+          setSettings(updated);
+        }
+      } catch {
+        // silent fail; manual button remains available on Dashboard/Settings
+      }
+    })();
+  }, [isAdminAuth, settings.driveAutoBackupEnabled, settings.driveWebhookUrl, settings.lastDriveBackupAt]);
 
   const allExercises = useMemo(() => {
     // Deduplicate by id so editing any built-in or custom exercise overrides it cleanly everywhere
@@ -454,7 +486,13 @@ const ClinicianApp: React.FC = () => {
             {nav === 'dashboard' && (
               <DashboardPage
                 patients={patients}
+                settings={settings}
                 onSelectPatient={(id) => openPatientAndClearUnread(id)}
+                onUpdatePatient={handleUpdatePatient}
+                onOpenSettings={() => {
+                  setSelectedPatientId(null);
+                  setNav('settings');
+                }}
                 onActivateLead={async (lead) => {
                   const activated = appendActivity(
                     { ...lead, status: 'aktif', hasUnreadSubmission: false },

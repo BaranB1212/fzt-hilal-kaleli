@@ -48,8 +48,11 @@ export const PublicPatientPortalPage: React.FC = () => {
   const [msgText, setMsgText] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
 
-  // Hesap bilgileri / şifre düzenleme modalı
+  // Hesap bilgileri / iletişim / şifre düzenleme modalı
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [newFullName, setNewFullName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPass, setShowNewPass] = useState(false);
@@ -59,6 +62,9 @@ export const PublicPatientPortalPage: React.FC = () => {
 
   const handleOpenAccount = () => {
     if (!patient) return;
+    setNewFullName(patient.fullName || '');
+    setNewPhone(patient.phone || patient.anamnesis?.contactPhone || '');
+    setNewEmail(patient.email || '');
     setNewUsername(patient.username || '');
     setNewPassword(patient.password || '');
     setAccountErr('');
@@ -71,8 +77,24 @@ export const PublicPatientPortalPage: React.FC = () => {
     if (!patient) return;
     setAccountErr('');
     setAccountSaved('');
+    const cleanName = newFullName.trim();
+    const cleanPhone = newPhone.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+    const cleanEmail = newEmail.trim();
     const cleanUser = newUsername.trim();
     const cleanPass = newPassword.trim();
+    if (cleanName.length < 2) {
+      setAccountErr('Ad Soyad en az 2 karakter olmalıdır.');
+      return;
+    }
+    if (phoneDigits.length < 10) {
+      setAccountErr('Lütfen geçerli bir telefon numarası giriniz (en az 10 rakam).');
+      return;
+    }
+    if (cleanEmail && !cleanEmail.startsWith('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAccountErr('Lütfen geçerli bir e-posta adresi giriniz (veya boş bırakabilirsiniz).');
+      return;
+    }
     if (cleanUser.length < 3) {
       setAccountErr('Kullanıcı adı en az 3 karakter olmalıdır.');
       return;
@@ -93,16 +115,26 @@ export const PublicPatientPortalPage: React.FC = () => {
         return;
       }
       const next = appendActivity(
-        { ...patient, username: cleanUser, password: cleanPass },
+        {
+          ...patient,
+          fullName: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail,
+          username: cleanUser,
+          password: cleanPass,
+          anamnesis: patient.anamnesis
+            ? { ...patient.anamnesis, contactPhone: cleanPhone }
+            : patient.anamnesis,
+        },
         'danisan',
-        'Hesap kullanıcı adı / şifresini güncelledi'
+        'Hesap ve iletişim bilgilerini güncelledi'
       );
       await savePatient(next);
       setPatient(next);
       if (getRememberedPatient()?.token === next.token) {
-        setRememberedPatient({ token: next.token, fullName: next.fullName, username: cleanUser });
+        setRememberedPatient({ token: next.token, fullName: cleanName, username: cleanUser });
       }
-      setAccountSaved('Hesap bilgileriniz güvenle güncellendi ✓');
+      setAccountSaved('Hesap ve iletişim bilgileriniz güvenle güncellendi ✓');
     } finally {
       setSavingAccount(false);
     }
@@ -240,12 +272,12 @@ export const PublicPatientPortalPage: React.FC = () => {
         </div>
       </header>
 
-      {/* Hesabım / Şifre Düzenleme Modalı */}
+      {/* Hesabım / İletişim & Şifre Düzenleme Modalı */}
       {showAccountModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveAccount}
-            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">Hesap Bilgilerim</h2>
@@ -258,11 +290,41 @@ export const PublicPatientPortalPage: React.FC = () => {
               </button>
             </div>
             <p className="text-xs text-[#5C6763]">
-              Kullanıcı adınızı ve şifrenizi buradan güncelleyebilirsiniz. Aynı kullanıcı adı başka bir danışanda varsa sistem sizi uyarır.
+              Ad soyad, telefon numarası, e-posta, kullanıcı adı ve şifrenizi buradan güncelleyebilirsiniz. Aynı kullanıcı adı başka bir danışanda varsa sistem sizi uyarır.
             </p>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Kullanıcı Adı</label>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Ad Soyad *</label>
+                <input
+                  required
+                  value={newFullName}
+                  onChange={(e) => setNewFullName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Telefon Numarası (WhatsApp) *</label>
+                <input
+                  required
+                  type="tel"
+                  placeholder="05XX XXX XX XX"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">E-Posta Adresi</label>
+                <input
+                  type="text"
+                  placeholder="ornek@mail.com"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Kullanıcı Adı *</label>
                 <input
                   required
                   value={newUsername}
@@ -271,7 +333,7 @@ export const PublicPatientPortalPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Yeni Şifre</label>
+                <label className="block text-xs font-semibold text-[#4A5551] mb-1">Yeni Şifre *</label>
                 <div className="relative">
                   <input
                     required

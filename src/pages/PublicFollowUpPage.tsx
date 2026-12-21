@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { CheckCircle2, Trash2, Upload } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Trash2, Upload } from 'lucide-react';
 import { FollowUpEntry, Patient, UploadedImage } from '../types/clinic';
 import {
   appendActivity,
@@ -84,6 +84,7 @@ export const PublicFollowUpPage: React.FC = () => {
       `Güncel Ağrı: ${vasPain}/10 • Uyum: %${adherence}${patientFeedback ? ' • Not: ' + patientFeedback.slice(0, 80) : ''}`
     );
     setSubmitted(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (loading) {
@@ -93,9 +94,15 @@ export const PublicFollowUpPage: React.FC = () => {
   if (!patient) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md">
+        <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-4">
           <h1 className="font-editorial text-2xl font-bold">Takip Linki Bulunamadı</h1>
-          <p className="text-sm text-[#5C6763] mt-2">Lütfen Fzt. Hilal Kaleli’den güncel link talep ediniz.</p>
+          <p className="text-sm text-[#5C6763]">Lütfen Fzt. Hilal Kaleli’den güncel link talep ediniz.</p>
+          <Link
+            to="/giris"
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Giriş Sayfasına Dön
+          </Link>
         </div>
       </div>
     );
@@ -104,12 +111,32 @@ export const PublicFollowUpPage: React.FC = () => {
   if (submitted) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <div className="bg-white rounded-3xl p-8 border border-[#DDE7E2] text-center max-w-md space-y-3">
+        <div className="bg-white rounded-3xl p-8 border border-[#DDE7E2] text-center max-w-md w-full space-y-4 shadow-sm">
           <CheckCircle2 className="w-12 h-12 text-[#3B665B] mx-auto" />
           <h1 className="font-editorial text-2xl font-bold">Kontrolünüz Alındı!</h1>
           <p className="text-sm text-[#4A5551]">
             Geri bildiriminiz Fzt. Hilal Kaleli’ye iletildi. Programınız gerekirse bu yanıtlara göre güncellenecektir.
           </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-bold shadow-sm"
+            >
+              <ArrowLeft className="w-4 h-4" /> Danışan Portalına Dön
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(false);
+                setDifficultExercises('');
+                setPatientFeedback('');
+                setPhotos([]);
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] hover:bg-[#F3F0EA] text-[#4A5551] text-xs font-bold cursor-pointer"
+            >
+              Yeni Kontrol Gönder
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -117,10 +144,20 @@ export const PublicFollowUpPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-12">
-      <header className="bg-[#3B665B] text-white px-5 py-5">
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          <BrandLogo size="sm" light subtitle="Danışan Gelişim & Kontrol Formu" />
-          <span className="text-xs font-semibold text-[#E8DFD1]">{patient.fullName}</span>
+      <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5">
+        <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
+            <BrandLogo size="sm" light subtitle="Danışan Gelişim & Kontrol Formu" />
+          </Link>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline text-xs font-semibold text-[#E8DFD1]">{patient.fullName}</span>
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Portalıma Dön
+            </Link>
+          </div>
         </div>
       </header>
 

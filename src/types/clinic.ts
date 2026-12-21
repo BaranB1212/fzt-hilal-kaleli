@@ -407,4 +407,8 @@ export interface ClinicSettings {
   adminPasscode: string;
   showPackagesInAnamnesis: boolean;
   ntfyTopic?: string; // Ücretsiz iPad/iPhone anlık bildirim kanalı (ntfy.sh)
+  driveWebhookUrl?: string; // Ücretsiz Google Apps Script Web App URL (Google Drive yedekleme)
+  driveWebhookSecret?: string; // İsteğe bağlı güvenlik anahtarı
+  driveAutoBackupEnabled?: boolean; // Haftalık otomatik Google Drive yedekleme
+  lastDriveBackupAt?: string; // Son başarılı Google Drive yedekleme zamanı (ISO)
 }

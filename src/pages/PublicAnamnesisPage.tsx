@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -197,6 +198,12 @@ export const PublicAnamnesisPage: React.FC = () => {
           <p className="text-sm text-[#5C6763]">
             Bu anamnez linki geçersiz olabilir veya cihazınız henüz bulut senkronizasyonuna bağlı değil. Lütfen Fzt. Hilal Kaleli ile iletişime geçiniz.
           </p>
+          <Link
+            to="/giris"
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Giriş Sayfasına Dön
+          </Link>
         </div>
       </div>
     );
@@ -215,6 +222,24 @@ export const PublicAnamnesisPage: React.FC = () => {
           <p className="text-sm text-[#4A5551] leading-relaxed">
             Fizyoterapi anamnez formunuz ve yüklediğiniz görüntüler <strong>{settings?.clinicianName || 'Fzt. Hilal Kaleli'}</strong> paneline güvenle ulaştı. En kısa sürede inceleyip sizinle iletişime geçeceğim.
           </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-bold shadow-sm"
+            >
+              <ArrowLeft className="w-4 h-4" /> Danışan Portalına Dön
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(false);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] hover:bg-[#F3F0EA] text-[#4A5551] text-xs font-bold cursor-pointer"
+            >
+              Formu Tekrar İncele
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -507,6 +532,7 @@ export const PublicAnamnesisPage: React.FC = () => {
     );
     setSaving(false);
     setSubmitted(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const STEPS = [
@@ -520,12 +546,22 @@ export const PublicAnamnesisPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-16">
       {/* Top Brand Header */}
-      <header className="bg-[#3B665B] text-white px-5 py-5 shadow-sm">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
-          <BrandLogo size="sm" light subtitle="Kişiye Özel Fizyoterapi Anamnez Formu" />
-          <div className="text-right text-xs text-[#E4EEEB]">
-            <div className="font-semibold text-white">{patient.fullName}</div>
-            <div>Adım {step} / 5</div>
+      <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5 shadow-sm">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
+            <BrandLogo size="sm" light subtitle="Kişiye Özel Fizyoterapi Anamnez Formu" />
+          </Link>
+          <div className="flex items-center gap-2.5">
+            <div className="hidden sm:block text-right text-xs text-[#E4EEEB]">
+              <div className="font-semibold text-white">{patient.fullName}</div>
+              <div>Adım {step} / 5</div>
+            </div>
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Portalıma Dön
+            </Link>
           </div>
         </div>
       </header>

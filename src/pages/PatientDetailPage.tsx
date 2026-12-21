@@ -11,9 +11,11 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  Download,
   Dumbbell,
   ExternalLink,
   FileText,
+  FolderUp,
   ImagePlus,
   Layers,
   MessageCircle,
@@ -67,6 +69,7 @@ import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
+import { downloadPatientMediaZip, uploadPatientFilesToDrive } from '../lib/driveBackup';
 import {
   CLINICAL_TEMPLATES,
   ClinicalTemplate,
@@ -101,6 +104,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [copiedKey, setCopiedKey] = useState('');
   const [quickNote, setQuickNote] = useState(patient.quickClinicianNote || '');
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
+  const [mediaArchiveBusy, setMediaArchiveBusy] = useState(false);
+  const [mediaArchiveMsg, setMediaArchiveMsg] = useState('');
 
   // Program editor state (Taslak / Draft Modu: Kaydet & Yayınla butonuna basılmadan danışana gitmez!)
   const liveProgram = patient.programs[0];
@@ -1325,17 +1330,74 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         />
                       </label>
                       {patient.anamnesis.imaging.images.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleClearAllMedicalImages}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-xs font-bold cursor-pointer"
-                          title="Analiz bittikten sonra veritabanında yer açmak için dosyaları temizler; klinik raporunuz silinmez."
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Tüm Dosyaları Temizle
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={mediaArchiveBusy}
+                            onClick={async () => {
+                              setMediaArchiveBusy(true);
+                              setMediaArchiveMsg('');
+                              try {
+                                const count = await downloadPatientMediaZip(patient);
+                                setMediaArchiveMsg(`✓ ${count} dosya ZIP klasörü olarak indirildi.`);
+                              } finally {
+                                setMediaArchiveBusy(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F3F7F5] hover:bg-[#DDE9E4] text-[#25423B] border border-[#CFE0D9] text-xs font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Dosyaları İndir (ZIP)
+                          </button>
+                          {settings.driveWebhookUrl?.trim() && (
+                            <button
+                              type="button"
+                              disabled={mediaArchiveBusy}
+                              onClick={async () => {
+                                setMediaArchiveBusy(true);
+                                setMediaArchiveMsg('Google Drive’a yükleniyor...');
+                                try {
+                                  const res = await uploadPatientFilesToDrive(settings, patient, (cur, tot, name) => {
+                                    setMediaArchiveMsg(`${cur}/${tot} yükleniyor (${name})...`);
+                                  });
+                                  setMediaArchiveMsg(
+                                    res.ok
+                                      ? `✓ ${res.uploadedCount} dosya Drive klasörüne kaydedildi.`
+                                      : `✕ ${res.error || 'Drive yüklemesi başarısız.'}`
+                                  );
+                                } finally {
+                                  setMediaArchiveBusy(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              <FolderUp className="w-3.5 h-3.5" /> Drive’a Kaydet
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleClearAllMedicalImages}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-xs font-bold cursor-pointer"
+                            title="Analiz bittikten sonra veritabanında yer açmak için dosyaları temizler; klinik raporunuz silinmez."
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Tüm Dosyaları Temizle
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
+                  {mediaArchiveMsg && (
+                    <div
+                      className={`text-xs font-semibold rounded-xl px-3 py-2 border ${
+                        mediaArchiveMsg.startsWith('✓')
+                          ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
+                          : mediaArchiveMsg.startsWith('✕')
+                            ? 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
+                            : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
+                      }`}
+                    >
+                      {mediaArchiveMsg}
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div className="bg-[#F3F7F5] p-4 rounded-2xl border border-[#DDE7E2]">
                       <div className="font-bold text-[#25423B]">MR: {patient.anamnesis.imaging.hasMR ? 'MEVCUT' : 'YOK'}</div>

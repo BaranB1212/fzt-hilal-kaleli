@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -7,14 +7,17 @@ import {
   Clock,
   Download,
   FileText,
+  FolderUp,
+  HardDrive,
   Instagram,
   MessageCircle,
   Plus,
   Sparkles,
+  Trash2,
   Users,
   Wallet,
 } from 'lucide-react';
-import { Patient } from '../types/clinic';
+import { ClinicSettings, Patient } from '../types/clinic';
 import {
   buildWhatsAppUrl,
   daysSince,
@@ -22,10 +25,21 @@ import {
   formatRelativeTr,
   getLastBackupAt,
 } from '../lib/storage';
+import {
+  computeClinicStorageStats,
+  downloadPatientMediaZip,
+  formatBytesTr,
+  stripPatientMediaAfterArchive,
+  uploadFullBackupToDrive,
+  uploadPatientFilesToDrive,
+} from '../lib/driveBackup';
 
 interface DashboardPageProps {
   patients: Patient[];
+  settings?: ClinicSettings;
   onSelectPatient: (id: string) => void;
+  onUpdatePatient?: (next: Patient) => Promise<void>;
+  onOpenSettings?: () => void;
   onActivateLead?: (patient: Patient) => Promise<void>;
   onNewPatient: () => void;
   onPrintBlankAnamnesis: () => void;
@@ -33,7 +47,10 @@ interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   patients,
+  settings,
   onSelectPatient,
+  onUpdatePatient,
+  onOpenSettings,
   onActivateLead,
   onNewPatient,
   onPrintBlankAnamnesis,
@@ -41,8 +58,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [activityFilter, setActivityFilter] = useState<'danisan' | 'tumu'>('danisan');
   const [copiedLeadId, setCopiedLeadId] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
+  const [driveBackupBusy, setDriveBackupBusy] = useState(false);
+  const [driveFeedback, setDriveFeedback] = useState('');
+  const [showStoragePanel, setShowStoragePanel] = useState(false);
+  const [archivingPatientId, setArchivingPatientId] = useState<string | null>(null);
+  const [archiveMsg, setArchiveMsg] = useState('');
   const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupAt());
   const backupOverdue = !lastBackupIso || daysSince(lastBackupIso) >= 7;
+
+  const storageStats = useMemo(() => computeClinicStorageStats(patients), [patients]);
+  const hasDrive = Boolean(settings?.driveWebhookUrl?.trim());
+  const isStorageExpanded = showStoragePanel || storageStats.isWarning;
 
   const handleQuickBackup = async () => {
     setBackupBusy(true);
@@ -58,6 +84,83 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       setLastBackupIso(new Date().toISOString());
     } finally {
       setBackupBusy(false);
+    }
+  };
+
+  const handleDriveBackupNow = async () => {
+    if (!settings?.driveWebhookUrl?.trim()) {
+      onOpenSettings?.();
+      return;
+    }
+    setDriveBackupBusy(true);
+    setDriveFeedback('');
+    try {
+      const json = await exportFullBackup();
+      const res = await uploadFullBackupToDrive(settings, json);
+      if (res.ok) {
+        setLastBackupIso(new Date().toISOString());
+        setDriveFeedback(`✓ Google Drive’a yedeklendi (${res.fileName || 'yedek.json'}).`);
+      } else {
+        setDriveFeedback(`✕ ${res.error || 'Yedeklenemedi.'}`);
+      }
+    } finally {
+      setDriveBackupBusy(false);
+    }
+  };
+
+  const handleDownloadPatientZip = async (p: Patient) => {
+    setArchivingPatientId(p.id);
+    setArchiveMsg('');
+    try {
+      const count = await downloadPatientMediaZip(p);
+      setArchiveMsg(
+        count > 0
+          ? `✓ ${p.fullName} için ${count} dosya ZIP klasörü olarak indirildi.`
+          : `${p.fullName} için indirilecek dosya bulunamadı.`
+      );
+    } finally {
+      setArchivingPatientId(null);
+    }
+  };
+
+  const handleUploadPatientDrive = async (p: Patient) => {
+    if (!settings?.driveWebhookUrl?.trim()) {
+      setArchiveMsg('Önce Ayarlar sayfasından Google Drive bağlantısını kurun.');
+      onOpenSettings?.();
+      return;
+    }
+    setArchivingPatientId(p.id);
+    setArchiveMsg(`${p.fullName} dosyaları Google Drive’a yükleniyor...`);
+    try {
+      const res = await uploadPatientFilesToDrive(settings, p, (cur, tot, name) => {
+        setArchiveMsg(`${p.fullName}: ${cur}/${tot} yükleniyor (${name})...`);
+      });
+      if (res.ok) {
+        setArchiveMsg(`✓ ${p.fullName} için ${res.uploadedCount} dosya Drive klasörüne kaydedildi.`);
+      } else {
+        setArchiveMsg(`✕ ${res.error || 'Drive yüklemesi başarısız.'}`);
+      }
+    } finally {
+      setArchivingPatientId(null);
+    }
+  };
+
+  const handleStripPatientMedia = async (p: Patient, mediaCount: number) => {
+    if (!onUpdatePatient) return;
+    if (
+      !window.confirm(
+        `${p.fullName} adlı danışanın ${mediaCount} adet MR / PDF / fotoğraf dosyası veritabanından silinerek yer açılacaktır.\n\nÖnce ZIP veya Google Drive’a kaydettiğinizden emin misiniz?\n(Yazılı analizler, program ve ödemeler korunur.)`
+      )
+    ) {
+      return;
+    }
+    setArchivingPatientId(p.id);
+    try {
+      const next = stripPatientMediaAfterArchive(p);
+      await onUpdatePatient(next);
+      setArchiveMsg(`✓ ${p.fullName} dosyaları temizlendi ve veritabanında alan açıldı.`);
+    } finally {
+      setArchivingPatientId(null);
     }
   };
   const pendingLeads = patients.filter((p) => p.status === 'beklemede');
@@ -117,26 +220,196 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Haftalık Veri Yedeği Hatırlatıcısı */}
       {backupOverdue && (
-        <div className="bg-[#FFF9EE] border border-[#E5C9A8] rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-          <div className="space-y-0.5">
-            <div className="text-xs font-extrabold text-[#7C3E00]">
-              Haftalık Veri Yedeği {lastBackupIso ? `(${formatRelativeTr(lastBackupIso)})` : '(Henüz alınmadı)'}
+        <div className="bg-[#FFF9EE] border border-[#E5C9A8] rounded-3xl p-4 sm:p-5 space-y-2.5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-extrabold text-[#7C3E00]">
+                Haftalık Veri Yedeği {lastBackupIso ? `(${formatRelativeTr(lastBackupIso)})` : '(Henüz alınmadı)'}
+              </div>
+              <p className="text-xs text-[#6E4429]">
+                Danışan kayıtlarınızı güvenle saklamak için tek tıkla JSON yedeği indirip Google Drive veya iCloud klasörünüze kaydedebilirsiniz.
+              </p>
             </div>
-            <p className="text-xs text-[#6E4429]">
-              Danışan kayıtlarınızı güvenle saklamak için tek tıkla JSON yedeği indirip Google Drive veya iCloud klasörünüze kaydedebilirsiniz.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasDrive ? (
+                <button
+                  type="button"
+                  disabled={driveBackupBusy}
+                  onClick={handleDriveBackupNow}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  <FolderUp className="w-3.5 h-3.5" />
+                  {driveBackupBusy ? 'Drive’a Yükleniyor...' : 'Google Drive’a Yedekle'}
+                </button>
+              ) : onOpenSettings ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C8A97E] bg-white hover:bg-[#FDF8F4] text-[#7C3E00] text-xs font-bold cursor-pointer"
+                >
+                  <FolderUp className="w-3.5 h-3.5" /> Otomatik Drive Kur
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={handleQuickBackup}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {backupBusy ? 'Hazırlanıyor...' : 'Yedek İndir'}
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            disabled={backupBusy}
-            onClick={handleQuickBackup}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {backupBusy ? 'Hazırlanıyor...' : 'Yedek İndir'}
-          </button>
+          {driveFeedback && (
+            <div className={`text-xs font-semibold ${driveFeedback.startsWith('✓') ? 'text-[#1C5C3A]' : 'text-[#9E3223]'}`}>
+              {driveFeedback}
+            </div>
+          )}
         </div>
       )}
+
+      {/* Veritabanı Kapasite & Medya Arşivleme (70% Uyarısı) */}
+      <div
+        className={`rounded-3xl border p-4 sm:p-5 space-y-3 shadow-xs ${
+          storageStats.isCritical
+            ? 'bg-[#FDF4F2] border-2 border-[#C94A38]'
+            : storageStats.isWarning
+              ? 'bg-[#FFF9EE] border-2 border-[#D9822B]'
+              : 'bg-white border-[#E5E0D8]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
+                storageStats.isCritical
+                  ? 'bg-[#C94A38] text-white'
+                  : storageStats.isWarning
+                    ? 'bg-[#D9822B] text-white'
+                    : 'bg-[#EBF2EF] text-[#3B665B]'
+              }`}
+            >
+              <HardDrive className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#1E2422] flex flex-wrap items-center gap-2">
+                <span>
+                  Veritabanı Kapasitesi: {formatBytesTr(storageStats.estimatedDbBytes)} / 500 MB (%{storageStats.percentUsed.toFixed(1)})
+                </span>
+                {storageStats.isCritical && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#C94A38] text-white text-[10px]">
+                    KRİTİK DOLULUK
+                  </span>
+                )}
+                {!storageStats.isCritical && storageStats.isWarning && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#D9822B] text-white text-[10px]">
+                    %70 SINIRI AŞILDI
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#5C6763] mt-0.5">
+                {storageStats.isWarning
+                  ? 'Ücretsiz limit dolmak üzere! Büyük MR, PDF ve fotoğraf dosyalarını kişiye özel klasör olarak indirip veya Drive’a kaydedip temizleyin.'
+                  : `${storageStats.totalMediaFiles} adet kayıtlı MR/PDF/fotoğraf dosyası • %70’i geçtiğinde otomatik uyarı verilir.`}
+              </p>
+            </div>
+          </div>
+          {!storageStats.isWarning && (
+            <button
+              type="button"
+              onClick={() => setShowStoragePanel((v) => !v)}
+              className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] hover:border-[#3B665B] text-xs font-bold text-[#3B665B] cursor-pointer shrink-0"
+            >
+              {showStoragePanel ? 'Arşivi Gizle' : 'Dosya & Drive Arşivini Yönet'}
+            </button>
+          )}
+        </div>
+
+        <div className="w-full h-2.5 rounded-full bg-[#EAE4DA] overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${
+              storageStats.isCritical
+                ? 'bg-[#C94A38]'
+                : storageStats.isWarning
+                  ? 'bg-[#D9822B]'
+                  : 'bg-[#3B665B]'
+            }`}
+            style={{ width: `${Math.max(storageStats.percentUsed > 0 ? 1.5 : 0, storageStats.percentUsed)}%` }}
+          />
+        </div>
+
+        {archiveMsg && (
+          <div
+            className={`text-xs font-semibold rounded-xl px-3 py-2 border ${
+              archiveMsg.startsWith('✓')
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
+                : archiveMsg.startsWith('✕')
+                  ? 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
+                  : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
+            }`}
+          >
+            {archiveMsg}
+          </div>
+        )}
+
+        {isStorageExpanded && (
+          <div className="space-y-2 pt-1">
+            {storageStats.patientBreakdown.filter((b) => b.mediaCount > 0).length === 0 ? (
+              <div className="text-xs text-[#6C7773] bg-[#FAF8F5] rounded-2xl p-3">
+                Şu anda veritabanında yer kaplayan MR / PDF / fotoğraf dosyası bulunmuyor.
+              </div>
+            ) : (
+              storageStats.patientBreakdown
+                .filter((b) => b.mediaCount > 0)
+                .map((b) => {
+                  const busy = archivingPatientId === b.patientId;
+                  return (
+                    <div
+                      key={b.patientId}
+                      className="bg-white border border-[#E5E0D8] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#1E2422]">{b.fullName}</div>
+                        <div className="text-[11px] text-[#5C6763]">
+                          {b.mediaCount} dosya • Medya: <strong>{formatBytesTr(b.mediaBytes)}</strong> • Drive klasörü: <code>Danisanlar/{b.folderName}</code>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDownloadPatientZip(b.patient)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          <Download className="w-3 h-3" /> ZIP İndir
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleUploadPatientDrive(b.patient)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          <FolderUp className="w-3 h-3" /> Drive’a Kaydet
+                        </button>
+                        {onUpdatePatient && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleStripPatientMedia(b.patient, b.mediaCount)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            <Trash2 className="w-3 h-3" /> Temizle
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+            )}
+          </div>
+        )}
+      </div>
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

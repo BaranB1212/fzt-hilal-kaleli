@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Cloud, CloudOff, Download, Eye, EyeOff, Home, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { Bell, Cloud, CloudOff, Copy, Download, Eye, EyeOff, FolderUp, Home, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { ClinicSettings, ServicePackage } from '../types/clinic';
 import { exportFullBackup, generateId, importFullBackup } from '../lib/storage';
+import { GOOGLE_DRIVE_APPS_SCRIPT, pingDriveWebhook, uploadFullBackupToDrive } from '../lib/driveBackup';
 import { isCloudEnabled } from '../lib/supabase';
 import { triggerFreePushNotification } from '../lib/notifications';
 import { inferPackageMetrics } from '../components/PatientPackagesSection';
@@ -29,7 +30,48 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [editingPkg, setEditingPkg] = useState<ServicePackage | null>(null);
   const [isNewPkg, setIsNewPkg] = useState(false);
   const [serverAi, setServerAi] = useState<{ hasServerKey: boolean; keyHint: string; primaryModel: string } | null>(null);
+  const [driveStatus, setDriveStatus] = useState('');
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [showDriveCode, setShowDriveCode] = useState(false);
+  const [scriptCopied, setScriptCopied] = useState(false);
   const cloudActive = isCloudEnabled();
+
+  const handleTestAndBackupDrive = async () => {
+    setDriveBusy(true);
+    setDriveStatus('Google Drive bağlantısı test ediliyor...');
+    try {
+      const ping = await pingDriveWebhook(form);
+      if (!ping.ok) {
+        setDriveStatus(`✕ ${ping.error || 'Bağlantı başarısız.'}`);
+        return;
+      }
+      const json = await exportFullBackup();
+      const up = await uploadFullBackupToDrive(form, json);
+      if (!up.ok) {
+        setDriveStatus(`✕ ${up.error || 'Yedek yüklenemedi.'}`);
+        return;
+      }
+      const now = new Date().toISOString();
+      const nextSettings = { ...form, lastDriveBackupAt: now };
+      setForm(nextSettings);
+      await onSaveSettings(nextSettings);
+      setDriveStatus(`✓ Bağlantı başarılı ve ilk yedek Drive'a yüklendi (${up.fileName || 'yedek.json'}).`);
+    } catch (err: any) {
+      setDriveStatus(`✕ Hata: ${err?.message || 'Bilinmeyen hata'}`);
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleCopyAppsScript = async () => {
+    try {
+      await navigator.clipboard.writeText(GOOGLE_DRIVE_APPS_SCRIPT);
+      setScriptCopied(true);
+      setTimeout(() => setScriptCopied(false), 2500);
+    } catch {
+      setDriveStatus('Kod kopyalanamadı; aşağıdaki kutudan seçip kopyalayabilirsiniz.');
+    }
+  };
 
   useEffect(() => {
     fetch('/api/ai-analyze', { method: 'GET' })
@@ -357,6 +399,132 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
           />
         </div>
+      </div>
+
+      {/* Google Drive Otomatik Yedekleme */}
+      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#3B665B]">
+            <FolderUp className="w-5 h-5" />
+            <h2 className="font-editorial text-xl font-bold">Google Drive Otomatik Yedekleme (Ücretsiz)</h2>
+          </div>
+          {form.driveWebhookUrl?.trim() ? (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]">
+              ✓ Drive Bağlı
+            </span>
+          ) : (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FDF4F2] text-[#9E3223] border border-[#F2CFC9]">
+              Kurulum Bekliyor
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-[#5C6763] leading-relaxed">
+          Kendi Google Drive hesabınıza ücretsiz Apps Script bağlantısı kurarak haftalık tam JSON yedeklerini ve danışanların MR / PDF / fotoğraf klasörlerini tek tıkla (veya otomatik) Drive’a aktarabilirsiniz.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+              Google Apps Script Web App URL
+            </label>
+            <input
+              placeholder="https://script.google.com/macros/s/.../exec"
+              value={form.driveWebhookUrl || ''}
+              onChange={(e) => setForm({ ...form, driveWebhookUrl: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#4A5551] mb-1">
+              Güvenlik Anahtarı (İsteğe Bağlı)
+            </label>
+            <input
+              type="password"
+              placeholder="Script içindeki SECRET ile aynı"
+              value={form.driveWebhookSecret || ''}
+              onChange={(e) => setForm({ ...form, driveWebhookSecret: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+          </div>
+          <div className="flex items-end">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B] pb-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.driveAutoBackupEnabled)}
+                onChange={(e) => setForm({ ...form, driveAutoBackupEnabled: e.target.checked })}
+                className="accent-[#3B665B]"
+              />
+              Haftalık otomatik Drive yedeklemesini aç
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={driveBusy}
+            onClick={handleTestAndBackupDrive}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            <FolderUp className="w-3.5 h-3.5" />
+            {driveBusy ? 'Drive’a Yükleniyor...' : 'Drive’a Şimdi Yedekle / Test Et'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDriveCode((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] hover:border-[#3B665B] text-xs font-bold text-[#3B665B] cursor-pointer"
+          >
+            {showDriveCode ? 'Kurulum Kodunu Gizle' : 'Ücretsiz Kurulum Kodu (2 Dakika)'}
+          </button>
+          {form.lastDriveBackupAt && (
+            <span className="text-[11px] text-[#6C7773]">
+              Son Drive yedeği: {new Date(form.lastDriveBackupAt).toLocaleString('tr-TR')}
+            </span>
+          )}
+        </div>
+
+        {driveStatus && (
+          <div
+            className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+              driveStatus.startsWith('✓')
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
+                : driveStatus.startsWith('✕')
+                  ? 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
+                  : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
+            }`}
+          >
+            {driveStatus}
+          </div>
+        )}
+
+        {showDriveCode && (
+          <div className="bg-[#FAF8F5] border border-[#DDD6CC] rounded-2xl p-4 space-y-3">
+            <ol className="text-xs text-[#4A5551] space-y-1 list-decimal list-inside">
+              <li>
+                <strong>script.google.com</strong> adresine girip <em>Yeni Proje</em> açın.
+              </li>
+              <li>Aşağıdaki kodu yapıştırın (isterseniz <code>SECRET</code> alanına şifre yazın).</li>
+              <li>
+                <em>Dağıt → Yeni Dağıtım → Tür: Web Uygulaması → Erişimi olan: Herkes</em> seçip dağıtın.
+              </li>
+              <li>
+                Verilen <code>https://script.google.com/macros/s/.../exec</code> URL’sini yukarıya yapıştırıp <strong>Ayarları Kaydet</strong>’e basın.
+              </li>
+            </ol>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleCopyAppsScript}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2B5046] text-white text-xs font-bold cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" /> {scriptCopied ? 'Kopyalandı ✓' : 'Kodu Kopyala'}
+              </button>
+            </div>
+            <pre className="text-[11px] leading-relaxed bg-[#1E2422] text-[#E4EEEB] rounded-xl p-3 overflow-x-auto max-h-60">
+              {GOOGLE_DRIVE_APPS_SCRIPT}
+            </pre>
+          </div>
+        )}
       </div>
 
       {/* Save + Backup */}
