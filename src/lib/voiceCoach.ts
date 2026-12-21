@@ -157,7 +157,8 @@ async function drainPrefetchQueue() {
       const next = prefetchQueue.shift();
       if (!next || blobUrlCache.has(next)) continue;
       await fetchCueUrl(next, 1);
-      await new Promise((r) => setTimeout(r, 120));
+      // Gentle spacing so background prefetching never hits free-tier RPM limits
+      await new Promise((r) => setTimeout(r, 800));
     }
   } finally {
     prefetchQueueRunning = false;
@@ -327,13 +328,6 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise
   const chunks = splitIntoSpeechChunks(clean);
   if (chunks.length === 0) return;
 
-  // Start fetching remaining chunks in the background immediately while chunk 0 plays
-  if (chunks.length > 1) {
-    chunks.slice(1).forEach((c) => {
-      void fetchCueUrl(c, 1);
-    });
-  }
-
   for (let i = 0; i < chunks.length; i++) {
     if (mySeq !== speakSeq) return;
     const chunk = chunks[i];
@@ -343,6 +337,10 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise
       // Soft chime instead of ever switching to a robotic/different voice
       playStudioChime('tick', mode);
       return;
+    }
+    // Prefetch ONLY the single next chunk while this one plays (prevents RPM 429 bursts!)
+    if (i + 1 < chunks.length) {
+      void fetchCueUrl(chunks[i + 1], 1);
     }
     const ok = await playBlobUrlOnSharedAudio(url, chunk, mySeq);
     if (!ok || mySeq !== speakSeq) return;

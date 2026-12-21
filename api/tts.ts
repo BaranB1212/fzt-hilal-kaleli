@@ -10,6 +10,7 @@ const GEMINI_TTS_ATTEMPTS: { model: string; delayMs: number }[] = [
   { model: 'gemini-3.8-flash-tts', delayMs: 0 },
   { model: 'gemini-3.1-flash-tts-preview', delayMs: 0 },
   { model: 'gemini-3.8-flash-lite-tts', delayMs: 0 },
+  { model: 'gemini-2.5-flash-preview-tts', delayMs: 0 },
 ];
 
 function pcmToWav(pcm: Buffer, rate = 24000): Buffer {
@@ -34,7 +35,11 @@ async function sleep(ms: number) {
   if (ms > 0) await new Promise((r) => setTimeout(r, ms));
 }
 
-async function geminiKoreTts(text: string, apiKey: string): Promise<{ buf: Buffer; type: string; model: string } | null> {
+async function geminiKoreTts(
+  text: string,
+  apiKey: string
+): Promise<{ audio: { buf: Buffer; type: string; model: string } | null; statuses: string[] }> {
+  const statuses: string[] = [];
   for (const { model, delayMs } of GEMINI_TTS_ATTEMPTS) {
     if (delayMs > 0) await sleep(delayMs);
     const controller = new AbortController();
@@ -61,22 +66,30 @@ async function geminiKoreTts(text: string, apiKey: string): Promise<{ buf: Buffe
         }
       );
       clearTimeout(timer);
-      if (!r.ok) continue;
+      statuses.push(`${model}:${r.status}`);
+      if (!r.ok) {
+        if (r.status === 429) await sleep(1200);
+        continue;
+      }
       const j: any = await r.json();
       const part = (j?.candidates?.[0]?.content?.parts || []).find((p: any) => p?.inlineData?.data);
-      if (!part) continue;
+      if (!part) {
+        statuses.push(`${model}:noaudio`);
+        continue;
+      }
       const mime: string = String(part.inlineData.mimeType || '');
       const raw = Buffer.from(part.inlineData.data, 'base64');
       if (raw.length < 100) continue;
-      if (mime.includes('wav')) return { buf: raw, type: 'audio/wav', model };
-      if (mime.includes('mpeg') || mime.includes('mp3')) return { buf: raw, type: 'audio/mpeg', model };
+      if (mime.includes('wav')) return { audio: { buf: raw, type: 'audio/wav', model }, statuses };
+      if (mime.includes('mpeg') || mime.includes('mp3')) return { audio: { buf: raw, type: 'audio/mpeg', model }, statuses };
       const rateMatch = /rate=(\d+)/.exec(mime);
-      return { buf: pcmToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), type: 'audio/wav', model };
+      return { audio: { buf: pcmToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), type: 'audio/wav', model }, statuses };
     } catch {
       clearTimeout(timer);
+      statuses.push(`${model}:err`);
     }
   }
-  return null;
+  return { audio: null, statuses };
 }
 
 export default async function handler(req: any, res: any) {
@@ -115,24 +128,29 @@ export default async function handler(req: any, res: any) {
   rateMap.set(ip, cur);
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  let lastStatuses: string[] = [];
   if (apiKey && cur.count <= 160) {
-    const audio = await geminiKoreTts(rawText, apiKey);
-    if (audio) {
+    const result = await geminiKoreTts(rawText, apiKey);
+    lastStatuses = result.statuses;
+    if (result.audio) {
       if (ttsCache.size > 200) {
         const firstKey = ttsCache.keys().next().value;
         if (firstKey) ttsCache.delete(firstKey);
       }
-      ttsCache.set(cacheKey, audio);
-      res.setHeader('Content-Type', audio.type);
+      ttsCache.set(cacheKey, result.audio);
+      res.setHeader('Content-Type', result.audio.type);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-TTS-Engine', 'gemini-kore');
-      res.setHeader('X-TTS-Model', audio.model);
-      return res.status(200).send(audio.buf);
+      res.setHeader('X-TTS-Model', result.audio.model);
+      return res.status(200).send(result.audio.buf);
     }
   }
 
   // NEVER fall back to a different or robotic voice!
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-TTS-Engine', 'gemini-kore-unavailable');
+  if (lastStatuses.length > 0) {
+    res.setHeader('X-TTS-Statuses', lastStatuses.join(',').slice(0, 200));
+  }
   return res.status(503).json({ error: 'Kore voice temporarily unavailable' });
 }
