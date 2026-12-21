@@ -5,6 +5,9 @@
     },
     "api/drive-backup.ts": {
       "maxDuration": 60
+    },
+    "api/tts.ts": {
+      "maxDuration": 30
     }
   },
   "headers": [

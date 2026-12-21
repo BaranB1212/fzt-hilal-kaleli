@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Camera,
   CameraOff,
   CheckCircle2,
   ChevronRight,
   Grid,
+  MessageSquareOff,
   Pause,
   Play,
   Plus,
@@ -21,6 +23,7 @@ import {
 import { ExerciseProgram, WorkoutExerciseLog } from '../types/clinic';
 import { ExerciseVisual } from './ExerciseVisual';
 import {
+  buildExerciseIntroCue,
   buildNextExerciseCue,
   CoachAudioMode,
   playStudioChime,
@@ -79,8 +82,32 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const audioModeRef = useRef<CoachAudioMode>('voice');
   useEffect(() => {
     audioModeRef.current = audioMode;
-    if (audioMode !== 'voice') stopCoachAudio();
+    if (audioMode !== 'voice') {
+      stopCoachAudio();
+      setIsExplaining(false);
+    }
   }, [audioMode]);
+
+  // Exercise how-to narration toggle (Set 1 only — persisted per device)
+  const [narrationOn, setNarrationOn] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('fzt_workout_narration_v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const narrationOnRef = useRef(narrationOn);
+  const [isExplaining, setIsExplaining] = useState(false);
+  const introRunIdRef = useRef(0);
+  useEffect(() => {
+    narrationOnRef.current = narrationOn;
+    try {
+      localStorage.setItem('fzt_workout_narration_v1', narrationOn ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [narrationOn]);
 
   // Live Mirror Camera (100% local, never uploaded)
   const [mirrorOn, setMirrorOn] = useState(false);
@@ -107,13 +134,19 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     speakCoachCue(text, audioModeRef.current);
   };
 
-  // Doğal sesli koç: genel ifadeler + ilk iki hareket arka planda önceden hazırlanır
+  // Doğal sesli koç (sabit Kore sesi): ilk hareketin anlatımı + temel komutlar + sonraki hareket sıralı önbelleklenir
   useEffect(() => {
+    const first = exercises[0];
+    const second = exercises[1];
     prefetchCoachCues(
       [
-        ...(exercises[0] ? [nextCue(exercises[0].exerciseName)] : []),
+        ...(first
+          ? [narrationOnRef.current ? buildExerciseIntroCue(first) : nextCue(first.exerciseName)]
+          : []),
         ...Object.values(CUE),
-        ...(exercises[1] ? [nextCue(exercises[1].exerciseName)] : []),
+        ...(second
+          ? [narrationOnRef.current ? buildExerciseIntroCue(second) : nextCue(second.exerciseName)]
+          : []),
       ],
       audioModeRef.current
     );
@@ -121,7 +154,12 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   }, []);
   useEffect(() => {
     const upcoming = exercises[exIndex + 1];
-    if (upcoming) prefetchCoachCues([nextCue(upcoming.exerciseName)], audioModeRef.current);
+    if (upcoming) {
+      prefetchCoachCues(
+        [narrationOnRef.current ? buildExerciseIntroCue(upcoming) : nextCue(upcoming.exerciseName)],
+        audioModeRef.current
+      );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exIndex]);
 
@@ -183,13 +221,32 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     }
   }, [mirrorOn, phase]);
 
-  // Announce exercise on countdown start
+  // Announce exercise on countdown start (Set 1 reads full how-to narration if enabled; waits before ticking 5-4-3-2-1!)
   useEffect(() => {
-    if (phase === 'countdown' && currentEx) {
-      setPhaseSec(COUNTDOWN_SEC);
-      speak(nextCue(currentEx.exerciseName));
+    if (phase !== 'countdown' || !currentEx) return;
+    const myRun = ++introRunIdRef.current;
+    setPhaseSec(COUNTDOWN_SEC);
+
+    if (currentSet === 1 && audioModeRef.current === 'voice' && narrationOnRef.current) {
+      setIsExplaining(true);
+      const introText = buildExerciseIntroCue(currentEx);
+      void speakCoachCue(introText, 'voice').then(() => {
+        if (introRunIdRef.current !== myRun) return;
+        setIsExplaining(false);
+        playStudioChime('tick', audioModeRef.current);
+      });
+    } else {
+      setIsExplaining(false);
+      void speakCoachCue(nextCue(currentEx.exerciseName), audioModeRef.current);
       playStudioChime('tick', audioModeRef.current);
     }
+
+    return () => {
+      if (introRunIdRef.current === myRun) {
+        introRunIdRef.current += 1;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exIndex, phase]);
 
   // Total elapsed timer
@@ -212,9 +269,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     return () => window.clearInterval(t);
   }, [phase, paused]);
 
-  // Pure 1-second countdown tick (NEVER mutates other states inside updater — fixes 3-2-1 stuck bug!)
+  // Pure 1-second countdown tick (paused while physiotherapist voice explains Set 1!)
   useEffect(() => {
-    if (paused) return;
+    if (paused || isExplaining) return;
     const timed =
       phase === 'countdown' ||
       phase === 'rest' ||
@@ -230,11 +287,11 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [paused, phase, phaseSec, holdSeconds]);
+  }, [paused, isExplaining, phase, phaseSec, holdSeconds]);
 
   // Clean phase transitions when timer reaches 0
   useEffect(() => {
-    if (paused || phaseSec !== 0) return;
+    if (paused || isExplaining || phaseSec !== 0) return;
 
     if (phase === 'countdown') {
       playStudioChime('start', audioModeRef.current);
@@ -275,6 +332,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   }, [phaseSec, phase, paused, holdSeconds, currentSet, totalSets, restSeconds, currentEx]);
 
   const handleSkipCountdown = () => {
+    unlockCoachAudio();
+    introRunIdRef.current += 1;
+    setIsExplaining(false);
     playStudioChime('start', audioModeRef.current);
     setPhase('active');
     setPhaseSec(holdSeconds);
@@ -403,6 +463,38 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             <button
               type="button"
               onClick={() => {
+                unlockCoachAudio();
+                setNarrationOn((prev) => {
+                  const next = !prev;
+                  if (!next && isExplaining) {
+                    introRunIdRef.current += 1;
+                    stopCoachAudio();
+                    setIsExplaining(false);
+                  }
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                narrationOn
+                  ? 'bg-[#2B5046] border-[#6FA898] text-[#E7D3B0]'
+                  : 'bg-white/5 border-white/15 text-white/60'
+              }`}
+              title="Her hareketin ilk setinde sesli yapılış anlatımını aç veya kapat"
+            >
+              {narrationOn ? (
+                <BookOpen className="w-3.5 h-3.5" />
+              ) : (
+                <MessageSquareOff className="w-3.5 h-3.5" />
+              )}
+              <span className="text-[11px] sm:text-xs">
+                {narrationOn ? 'Anlatım Açık' : 'Anlatım Kapalı'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                unlockCoachAudio();
                 setAudioMode((m) => (m === 'voice' ? 'chimes' : m === 'chimes' ? 'mute' : 'voice'));
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
@@ -420,7 +512,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
             <button
               type="button"
-              onClick={() => setPaused((p) => !p)}
+              onClick={() => {
+                unlockCoachAudio();
+                setPaused((p) => !p);
+              }}
               className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
               title={paused ? 'Devam Et' : 'Duraklat'}
             >
@@ -562,22 +657,35 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                   className="w-full h-[32vh] sm:h-[40vh] min-h-[210px] max-h-[390px]"
                 />
 
-                {/* Semi-transparent 3-2-1 Countdown so live video/animation plays visibly behind! */}
+                {/* Semi-transparent Countdown / Set-1 Physiotherapist Explanation */}
                 {phase === 'countdown' && (
                   <div className="absolute inset-0 bg-[#0F1B18]/45 flex flex-col items-center justify-center text-center p-3">
-                    <div className="bg-[#0F1B18]/85 backdrop-blur-md border border-white/20 rounded-3xl px-6 py-4 shadow-2xl space-y-1.5">
+                    <div className="bg-[#0F1B18]/85 backdrop-blur-md border border-white/20 rounded-3xl px-6 py-4 shadow-2xl space-y-2 max-w-xs">
                       <div className="text-[11px] uppercase tracking-widest text-[#E7D3B0] font-bold">
-                        HAZIRLANIN
+                        {isExplaining ? 'HAREKET ANLATILIYOR' : 'HAZIRLANIN'}
                       </div>
-                      <div className="text-6xl sm:text-7xl font-editorial font-bold text-white leading-none">
-                        {phaseSec}
-                      </div>
+                      {isExplaining ? (
+                        <div className="py-1 space-y-1.5">
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2B5046] text-[#E7D3B0] text-xs font-semibold">
+                            <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                            Fizyoterapist anlatıyor...
+                          </div>
+                          <p className="text-[11px] text-[#C6D5D0] leading-snug">
+                            Anlatım bitince geri sayım otomatik başlayacak.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="text-6xl sm:text-7xl font-editorial font-bold text-white leading-none">
+                          {phaseSec}
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={handleSkipCountdown}
                         className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#3B665B] hover:bg-[#497B6E] text-white text-xs font-bold cursor-pointer"
                       >
-                        <SkipForward className="w-3.5 h-3.5" /> Hemen Başla
+                        <SkipForward className="w-3.5 h-3.5" />
+                        {isExplaining ? 'Anlatımı Geç & Başla' : 'Hemen Başla'}
                       </button>
                     </div>
                   </div>

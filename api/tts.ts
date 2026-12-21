@@ -1,9 +1,16 @@
-// Vercel Serverless Function: Natural Human-Like Turkish Voice Coach (/api/tts)
-// Primary: Google Gemini native TTS (warm, natural female physiotherapist voice) using server-side GEMINI_API_KEY.
-// Fallback: Google Translate TTS. Self-contained (zero relative imports). In-memory LRU cache + per-IP rate limit.
+// Vercel Serverless Function: Fixed Single-Voice Turkish Neural TTS (/api/tts)
+// Locked exclusively to ONE warm, calm female physiotherapist voice: Google Gemini TTS ("Kore").
+// Fallback: Google Translate TTS (NEVER cached for 7 days so fallback never poisons the voice cache).
 
 const ttsCache = new Map<string, { buf: Buffer; type: string }>();
 const rateMap = new Map<string, { count: number; windowStart: number }>();
+
+const FIXED_VOICE = 'Kore';
+const GEMINI_TTS_MODELS = [
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts',
+  'gemini-3.1-flash-tts-preview',
+];
 
 function pcmToWav(pcm: Buffer, rate = 24000): Buffer {
   const h = Buffer.alloc(44);
@@ -24,14 +31,9 @@ function pcmToWav(pcm: Buffer, rate = 24000): Buffer {
 }
 
 async function geminiTts(text: string, apiKey: string): Promise<{ buf: Buffer; type: string } | null> {
-  const models: { model: string; voice: string }[] = [
-    { model: 'gemini-3.8-flash-lite-tts', voice: 'Kore' },
-    { model: 'gemini-3.8-flash-tts', voice: 'Kore' },
-    { model: 'gemini-2.5-flash-preview-tts', voice: 'Aoede' },
-  ];
-  for (const { model, voice } of models) {
+  for (const model of GEMINI_TTS_MODELS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12_000);
+    const timer = setTimeout(() => controller.abort(), 14_000);
     try {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -40,11 +42,15 @@ async function geminiTts(text: string, apiKey: string): Promise<{ buf: Buffer; t
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
-            // Send ONLY the exact phrase to speak — Gemini TTS reads everything inside contents verbatim!
+            // ONLY the exact phrase to speak — Gemini TTS reads everything in contents verbatim!
             contents: [{ parts: [{ text }] }],
             generationConfig: {
               responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: FIXED_VOICE },
+                },
+              },
             },
           }),
         }
@@ -56,6 +62,7 @@ async function geminiTts(text: string, apiKey: string): Promise<{ buf: Buffer; t
       if (!part) continue;
       const mime: string = String(part.inlineData.mimeType || '');
       const raw = Buffer.from(part.inlineData.data, 'base64');
+      if (raw.length < 100) continue;
       if (mime.includes('wav')) return { buf: raw, type: 'audio/wav' };
       if (mime.includes('mpeg') || mime.includes('mp3')) return { buf: raw, type: 'audio/mpeg' };
       const rateMatch = /rate=(\d+)/.exec(mime);
@@ -69,7 +76,8 @@ async function geminiTts(text: string, apiKey: string): Promise<{ buf: Buffer; t
 
 async function translateTts(text: string): Promise<{ buf: Buffer; type: string } | null> {
   try {
-    const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=tr&q=${encodeURIComponent(text)}`;
+    const shortText = text.slice(0, 180);
+    const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=tr&q=${encodeURIComponent(shortText)}`;
     const upstream = await fetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -77,7 +85,9 @@ async function translateTts(text: string): Promise<{ buf: Buffer; type: string }
       },
     });
     if (!upstream.ok) return null;
-    return { buf: Buffer.from(await upstream.arrayBuffer()), type: 'audio/mpeg' };
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length < 100) return null;
+    return { buf, type: 'audio/mpeg' };
   } catch {
     return null;
   }
@@ -90,18 +100,20 @@ export default async function handler(req: any, res: any) {
 
   const rawText = String(req.method === 'POST' ? req.body?.text || '' : req.query?.text || '')
     .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 180);
+    .slice(0, 420);
 
   if (!rawText) {
     return res.status(400).json({ error: 'Text required' });
   }
 
-  const cacheKey = `v2:${rawText}`;
+  const cacheKey = `v3:${FIXED_VOICE}:${rawText}`;
   const cached = ttsCache.get(cacheKey);
   if (cached) {
     res.setHeader('Content-Type', cached.type);
     res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('X-TTS-Engine', 'gemini-kore');
     return res.status(200).send(cached.buf);
   }
 
@@ -117,19 +129,27 @@ export default async function handler(req: any, res: any) {
   rateMap.set(ip, cur);
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  let audio: { buf: Buffer; type: string } | null = null;
   if (apiKey && cur.count <= 120) {
-    audio = await geminiTts(rawText, apiKey);
+    const audio = await geminiTts(rawText, apiKey);
+    if (audio) {
+      if (ttsCache.size > 150) {
+        const firstKey = ttsCache.keys().next().value;
+        if (firstKey) ttsCache.delete(firstKey);
+      }
+      ttsCache.set(cacheKey, audio);
+      res.setHeader('Content-Type', audio.type);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.setHeader('X-TTS-Engine', 'gemini-kore');
+      return res.status(200).send(audio.buf);
+    }
   }
-  if (!audio) audio = await translateTts(rawText);
-  if (!audio) return res.status(502).json({ error: 'TTS failed' });
 
-  if (ttsCache.size > 150) {
-    const firstKey = ttsCache.keys().next().value;
-    if (firstKey) ttsCache.delete(firstKey);
-  }
-  ttsCache.set(cacheKey, audio);
-  res.setHeader('Content-Type', audio.type);
-  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
-  return res.status(200).send(audio.buf);
+  // Fallback ONLY when Gemini is temporarily unavailable — NEVER cache for 7 days!
+  const fallback = await translateTts(rawText);
+  if (!fallback) return res.status(502).json({ error: 'TTS failed' });
+
+  res.setHeader('Content-Type', fallback.type);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-TTS-Engine', 'translate-fallback');
+  return res.status(200).send(fallback.buf);
 }
