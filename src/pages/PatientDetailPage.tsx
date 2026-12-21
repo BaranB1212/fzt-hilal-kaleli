@@ -1740,6 +1740,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                       className="bg-white border border-[#DDE7E2] hover:border-[#3B665B] rounded-2xl p-3 flex flex-col justify-between gap-2.5"
                     >
                       <ExerciseVisual
+                        exerciseId={ex.id}
                         videoUrl={ex.videoUrl}
                         gifUrl={ex.gifUrl}
                         thumbUrl={ex.thumbUrl}
@@ -1778,6 +1779,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 className="bg-white rounded-3xl border border-[#E5E0D8] p-5 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-start"
               >
                 <ExerciseVisual
+                  exerciseId={row.exerciseId}
                   videoUrl={row.videoUrl}
                   gifUrl={row.gifUrl}
                   photoFrames={row.photoFrames}
@@ -2536,6 +2538,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                           className="border border-[#E5E0D8] rounded-2xl p-3.5 flex gap-3 bg-[#FAF8F5] items-center"
                         >
                           <ExerciseVisual
+                            exerciseId={ex.id}
+                            videoUrl={ex.videoUrl}
                             gifUrl={ex.gifUrl}
                             photoFrames={ex.photoFrames}
                             name={ex.name}

@@ -6,7 +6,61 @@ import {
   ServicePackage,
 } from '../types/clinic';
 import { DEFAULT_CLINIC_SETTINGS, DEFAULT_PACKAGES, DEMO_PATIENTS } from '../data/demoData';
+import { PHYSIO_EXERCISES } from '../data/physioExercises';
 import { getSupabaseClient } from './supabase';
+
+// Auto-heal legacy/CSP-blocked exercise media URLs (e.g. old cdn.jsdelivr.net Dead Bug or 2-photo slideshows)
+function healPatientMedia(patient: Patient): Patient {
+  if (!Array.isArray(patient.programs) || patient.programs.length === 0) return patient;
+  let changed = false;
+  const programs = patient.programs.map((prg) => {
+    if (!Array.isArray(prg.exercises) || prg.exercises.length === 0) return prg;
+    let pChanged = false;
+    const exercises = prg.exercises.map((ex) => {
+      const blocked = (u?: string) => Boolean(u && /cdn\.jsdelivr\.net/i.test(u));
+      const needsHeal = (!ex.videoUrl && !ex.gifUrl) || blocked(ex.gifUrl) || blocked(ex.videoUrl);
+      if (!needsHeal) return ex;
+      const lower = (ex.exerciseName || '').toLocaleLowerCase('tr-TR');
+      let core = ex.exerciseId ? PHYSIO_EXERCISES.find((e) => e.id === ex.exerciseId) : undefined;
+      if (!core) {
+        core = PHYSIO_EXERCISES.find(
+          (e) =>
+            e.name.toLocaleLowerCase('tr-TR') === lower ||
+            lower.includes(e.name.toLocaleLowerCase('tr-TR').split('(')[0].trim()) ||
+            (e.englishName && lower.includes(e.englishName.toLocaleLowerCase('tr-TR')))
+        );
+      }
+      if (!core) {
+        const aliasId = lower.includes('dead bug')
+          ? 'physio_dead_bug'
+          : lower.includes('clamshell') || lower.includes('istiridye')
+            ? 'physio_clamshell'
+            : lower.includes('köprü') || lower.includes('glute bridge')
+              ? 'physio_glute_bridge'
+              : lower.includes('kedi') || lower.includes('cat-cow')
+                ? 'physio_cat_cow'
+                : lower.includes('pelvik tilt') || lower.includes('pelvic tilt')
+                  ? 'physio_pelvic_tilt'
+                  : lower.includes('kuadriseps') || lower.includes('slr')
+                    ? 'physio_slr'
+                    : undefined;
+        if (aliasId) core = PHYSIO_EXERCISES.find((e) => e.id === aliasId);
+      }
+      if (!core || (!core.videoUrl && !core.gifUrl)) return ex;
+      pChanged = true;
+      return {
+        ...ex,
+        videoUrl: core.videoUrl,
+        gifUrl: core.gifUrl,
+        photoFrames: undefined,
+      };
+    });
+    if (!pChanged) return prg;
+    changed = true;
+    return { ...prg, exercises };
+  });
+  return changed ? { ...patient, programs } : patient;
+}
 
 const KEYS = {
   PATIENTS: 'fzt_hilal_patients_v1',
@@ -267,14 +321,14 @@ export async function loadPatients(): Promise<Patient[]> {
     writeLocal(KEYS.PATIENTS, local);
   }
   const sb = getSupabaseClient();
-  if (!sb) return local;
+  if (!sb) return local.map(healPatientMedia);
   try {
     const { data } = await sb
       .from('patients')
       .select('data')
       .order('updated_at', { ascending: false });
     if (data && data.length > 0) {
-      const remoteList = data.map((r) => r.data as Patient);
+      const remoteList = data.map((r) => healPatientMedia(r.data as Patient));
       const remoteIds = new Set(remoteList.map((p) => p.id));
       // Merge any locally created non-demo patients that weren't synced yet
       const unsyncedLocal = (local || []).filter(
@@ -332,7 +386,7 @@ export async function findPatientByToken(token: string): Promise<Patient | null>
   if (sb) {
     try {
       const { data } = await sb.from('patients').select('data').eq('token', token).maybeSingle();
-      if (data?.data) return data.data as Patient;
+      if (data?.data) return healPatientMedia(data.data as Patient);
     } catch {
       // fallback
     }

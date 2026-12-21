@@ -271,6 +271,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-4 space-y-3 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col"
           >
             <ExerciseVisual
+              exerciseId={ex.id}
               videoUrl={ex.videoUrl}
               gifUrl={ex.gifUrl}
               thumbUrl={ex.thumbUrl}
@@ -357,6 +358,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             </div>
 
             <ExerciseVisual
+              exerciseId={selectedEx.id}
               videoUrl={selectedEx.videoUrl}
               gifUrl={selectedEx.gifUrl}
               thumbUrl={selectedEx.thumbUrl}

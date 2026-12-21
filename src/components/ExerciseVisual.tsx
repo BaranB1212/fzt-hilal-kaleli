@@ -106,23 +106,43 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
     return undefined;
   }, [exerciseId, photoFrames, name, svgAnimationType]);
 
-  // Auto-upgrade legacy/saved patient program exercises to latest physiotherapist videos & smooth GIFs
+  // Auto-upgrade legacy/saved patient program exercises to latest verified silent animations & HD videos
   const matchedCore = useMemo(() => {
     if (exerciseId) {
       const byId = PHYSIO_EXERCISES.find((e) => e.id === exerciseId);
       if (byId) return byId;
     }
     const lower = name.toLocaleLowerCase('tr-TR');
-    return PHYSIO_EXERCISES.find(
+    const byName = PHYSIO_EXERCISES.find(
       (e) =>
         e.name.toLocaleLowerCase('tr-TR') === lower ||
         lower.includes(e.name.toLocaleLowerCase('tr-TR').split('(')[0].trim()) ||
         (e.englishName && lower.includes(e.englishName.toLocaleLowerCase('tr-TR')))
     );
+    if (byName) return byName;
+    const aliasId = lower.includes('dead bug')
+      ? 'physio_dead_bug'
+      : lower.includes('clamshell') || lower.includes('istiridye')
+        ? 'physio_clamshell'
+        : lower.includes('köprü') || lower.includes('glute bridge')
+          ? 'physio_glute_bridge'
+          : lower.includes('kedi') || lower.includes('cat-cow')
+            ? 'physio_cat_cow'
+            : lower.includes('pelvik tilt') || lower.includes('pelvic tilt')
+              ? 'physio_pelvic_tilt'
+              : lower.includes('kuadriseps') || lower.includes('slr')
+                ? 'physio_slr'
+                : undefined;
+    return aliasId ? PHYSIO_EXERCISES.find((e) => e.id === aliasId) : undefined;
   }, [exerciseId, name]);
 
-  const effectiveVideoUrl = videoUrl || matchedCore?.videoUrl;
-  const effectiveGifUrl = gifUrl || matchedCore?.gifUrl;
+  const isStaleBlockedUrl = (u?: string) => Boolean(u && /cdn\.jsdelivr\.net/i.test(u));
+  const effectiveVideoUrl =
+    videoUrl && !isStaleBlockedUrl(videoUrl) ? videoUrl : matchedCore?.videoUrl;
+  const effectiveGifUrl =
+    gifUrl && !isStaleBlockedUrl(gifUrl)
+      ? gifUrl
+      : matchedCore?.gifUrl || (gifUrl && !matchedCore?.videoUrl ? gifUrl : undefined);
 
   const ytEmbed = getYouTubeEmbedUrl(effectiveVideoUrl, autoPlayVideo);
   const ytId = getYouTubeId(effectiveVideoUrl);
