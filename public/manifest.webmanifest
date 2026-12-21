@@ -1,5 +1,5 @@
 {
-  "name": "Fzt. Hilal Kaleli — Fizyoterapi & Danışmanlık",
+  "name": "Fzt. Hilal Kaleli",
   "short_name": "Fzt. Hilal",
   "description": "Fizyoterapist Hilal Kaleli online danışmanlık, anamnez, egzersiz reçetesi ve takip uygulaması",
   "start_url": "/",
@@ -9,10 +9,28 @@
   "orientation": "any",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "/logo.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

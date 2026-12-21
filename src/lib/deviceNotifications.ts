@@ -100,8 +100,8 @@ export async function showLocalDeviceNotification(
     const reg = (await registerNotificationSW()) || (await navigator.serviceWorker?.getRegistration?.());
     const options: NotificationOptions = {
       body,
-      icon: '/logo.svg',
-      badge: '/logo.svg',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: dedupeKey || `fzt-${Date.now()}`,
       data: { url: url || '/' },
     };
