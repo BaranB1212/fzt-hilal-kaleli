@@ -402,14 +402,14 @@ export async function runGeminiAnalysis(
       };
       return score(b) - score(a);
     })
-    .slice(0, 95);
+    .slice(0, 40);
 
   const physioCatalogSummary = scoredCatalog
     .map(
       (e) =>
-        `${e.id} | ${e.name} | BÃ¶lge:${e.region} | Kas:${e.muscle} | Alan:${e.domain} | Ekipman:${e.equipment} | Medya:${
-          e.videoUrl ? 'HD-Video' : 'GIF'
-        } | HamilelikGÃ¼venli:${e.pregnancySafe ? 'Evet' : 'HayÄ±r'} | KlinikUygun:${(e.safeFor || []).join(',') || '-'}`
+        `${e.id}|${e.name}|${e.region}|${e.muscle}|${e.domain}|${e.equipment}|${
+          e.videoUrl ? 'HD' : 'GIF'
+        }|H:${e.pregnancySafe ? 'E' : 'H'}|${(e.safeFor || []).join(',') || '-'}`
     )
     .join('\n');
 
@@ -589,20 +589,88 @@ ${physioCatalogSummary}`;
     };
   };
 
+  const downscaleImageBase64 = (
+    dataUrl: string,
+    maxDim = 1024,
+    quality = 0.78
+  ): Promise<{ mimeType: string; data: string } | null> =>
+    new Promise((resolve) => {
+      try {
+        const imgEl = new Image();
+        imgEl.onload = () => {
+          try {
+            let { width, height } = imgEl;
+            if (!width || !height) return resolve(null);
+            if (width > maxDim || height > maxDim) {
+              const ratio = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            ctx.drawImage(imgEl, 0, 0, width, height);
+            const jpegUrl = canvas.toDataURL('image/jpeg', quality);
+            const m = /^data:(image\/jpeg);base64,(.+)$/.exec(jpegUrl);
+            resolve(m ? { mimeType: m[1], data: m[2] } : null);
+          } catch {
+            resolve(null);
+          }
+        };
+        imgEl.onerror = () => resolve(null);
+        imgEl.src = dataUrl;
+      } catch {
+        resolve(null);
+      }
+    });
+
   // Extract up to 16 uploaded MR / X-ray / DICOM contact-sheets & PDF reports (staying under Vercel 4MB JSON budget)
   const visionImages: { name: string; label?: string; mimeType: string; data: string }[] = [];
+  const unsupportedFiles: FileVerificationItem[] = [];
   let totalBytes = 0;
   for (const img of (anm.imaging.images || []).slice(0, 16)) {
     const m = /^data:((?:image\/[a-zA-Z0-9.+-]+)|application\/pdf);base64,(.+)$/.exec(img.dataUrl || '');
-    if (!m) continue;
-    if (totalBytes + m[2].length > 3_500_000) continue; // keep payload safely below 4.5MB Vercel limit
-    totalBytes += m[2].length;
-    visionImages.push({ name: img.name, label: img.note || img.type, mimeType: m[1], data: m[2] });
+    if (!m) {
+      unsupportedFiles.push({
+        fileName: img.name || 'yuklenen_dosya',
+        verdict: 'okunamiyor',
+        detectedContent: 'Desteklenmeyen dosya formatı (ör. HEIC veya binary dosya).',
+        clinicalNote: 'Desteklenmeyen format — lütfen JPG, PNG veya PDF olarak yükleyin.',
+      });
+      continue;
+    }
+    let mimeType = m[1];
+    let b64 = m[2];
+    if (mimeType.startsWith('image/') && typeof document !== 'undefined') {
+      const scaled = await downscaleImageBase64(img.dataUrl);
+      if (scaled && scaled.data.length < b64.length) {
+        mimeType = scaled.mimeType;
+        b64 = scaled.data;
+      }
+    }
+    if (totalBytes + b64.length > 3_500_000) continue; // keep payload safely below 4.5MB Vercel limit
+    totalBytes += b64.length;
+    visionImages.push({ name: img.name, label: img.note || img.type, mimeType, data: b64 });
   }
+
+  const withUnsupportedFiles = (result: ClinicalAnalysisResult): ClinicalAnalysisResult => {
+    if (!unsupportedFiles.length) return result;
+    const mergedVerifications = [...(result.fileVerifications || []), ...unsupportedFiles];
+    const warnLines = unsupportedFiles.map(
+      (f) => `DOSYA FORMAT UYARISI: '${f.fileName}' okunamıyor (desteklenmeyen format — lütfen JPG, PNG veya PDF olarak yükleyin).`
+    );
+    return {
+      ...result,
+      fileVerifications: mergedVerifications,
+      riskAlerts: [...warnLines, ...(result.riskAlerts || [])],
+    };
+  };
 
   let fallbackReason = '';
 
-  // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) â€” API key NEVER exposed to browser!
+  // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
   try {
     const token = getSessionToken();
     const proxyRes = await fetch('/api/ai-analyze', {
@@ -616,9 +684,9 @@ ${physioCatalogSummary}`;
     if (proxyRes.ok) {
       const proxyData = await proxyRes.json();
       if (proxyData?.ok && proxyData?.result) {
-        return mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0);
+        return withUnsupportedFiles(mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0));
       }
-      fallbackReason = proxyData?.error || 'Sunucu boÅŸ yanÄ±t dÃ¶ndÃ¼rdÃ¼.';
+      fallbackReason = proxyData?.error || 'Sunucu boş yanıt döndürdü.';
     } else {
       let errMsg = `HTTP ${proxyRes.status}`;
       try {
@@ -629,33 +697,38 @@ ${physioCatalogSummary}`;
       }
       fallbackReason =
         proxyRes.status === 404
-          ? 'Yerel geliÅŸtirme sunucusunda /api/ai-analyze aktif deÄŸil (canlÄ± Vercel sitesinde Ã§alÄ±ÅŸÄ±r).'
+          ? 'Yerel geliştirme sunucusunda /api/ai-analyze aktif değil (canlı Vercel sitesinde çalışır).'
           : proxyRes.status === 401
-            ? 'Fzt. Hilal oturum doÄŸrulamasÄ± yenilenmeli â€” Ã§Ä±kÄ±ÅŸ yapÄ±p tekrar giriÅŸ yapÄ±n.'
+            ? 'Fzt. Hilal oturum doğrulaması yenilenmeli — çıkış yapıp tekrar giriş yapın.'
             : proxyRes.status === 413
-              ? 'YÃ¼klenen dosyalarÄ±n toplam boyutu sunucu limitini (4.5 MB) aÅŸtÄ±.'
+              ? 'Yüklenen dosyaların toplam boyutu sunucu limitini (4.5 MB) aştı.'
               : errMsg;
     }
   } catch (err: any) {
-    fallbackReason = err?.message || 'Sunucu baÄŸlantÄ± hatasÄ±.';
+    fallbackReason = err?.message || 'Sunucu bağlantı hatası.';
   }
 
   // 2. Fallback (Local Dev only if user manually provided a key in local settings)
   if (!apiKey.trim()) {
-    return { ...baseline, fallbackReason };
+    return withUnsupportedFiles({ ...baseline, fallbackReason });
   }
 
   const localParts: any[] = [{ text: prompt }];
   visionImages.forEach((img, idx) => {
     localParts.push({
-      text: `\n--- EKLÄ° DOSYA #${idx + 1}: "${img.name}" (${img.mimeType === 'application/pdf' ? 'PDF Belge' : 'GÃ¶rsel'}) ---`,
+      text: `\n--- EKLİ DOSYA #${idx + 1}: "${img.name}" (${img.mimeType === 'application/pdf' ? 'PDF Belge' : 'Görsel'}) ---`,
     });
     localParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  const candidateModels = ['gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+  const candidateModels: { model: string; thinkingLevel?: 'minimal' }[] = [
+    { model: 'gemini-3-flash-preview', thinkingLevel: 'minimal' },
+    { model: 'gemini-3.5-flash', thinkingLevel: 'minimal' },
+    { model: 'gemini-3.5-flash-lite' },
+    { model: 'gemini-flash-lite-latest' },
+  ];
   let localKeyErr = '';
-  for (const model of candidateModels) {
+  for (const { model, thinkingLevel } of candidateModels) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -666,13 +739,18 @@ ${physioCatalogSummary}`;
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: localParts }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.15, maxOutputTokens: 16384 },
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.15,
+              maxOutputTokens: 8192,
+              ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
+            },
           }),
         }
       );
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
-        localKeyErr = `${model}: HTTP ${res.status}${errBody.includes('API_KEY_INVALID') ? ' (GeÃ§ersiz API Key)' : ''}`;
+        localKeyErr = `${model}: HTTP ${res.status}${errBody.includes('API_KEY_INVALID') ? ' (Geçersiz API Key)' : ''}`;
         continue;
       }
       const data = await res.json();
@@ -681,11 +759,11 @@ ${physioCatalogSummary}`;
         .join('');
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
-      return mapParsedResult(parsed, model, visionImages.length);
+      return withUnsupportedFiles(mapParsedResult(parsed, model, visionImages.length));
     } catch (err: any) {
       localKeyErr = `${model}: ${err?.message || 'Hata'}`;
       // try next model
     }
   }
-  return { ...baseline, fallbackReason: localKeyErr || fallbackReason || 'Gemini AI yanÄ±t vermedi.' };
+  return withUnsupportedFiles({ ...baseline, fallbackReason: localKeyErr || fallbackReason || 'Gemini AI yanıt vermedi.' });
 }

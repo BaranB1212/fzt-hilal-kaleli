@@ -233,6 +233,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   // AI state (persisted in patient.aiAnalyses so analyses NEVER vanish on navigation/refresh!)
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string | null>(
     patient.aiAnalyses?.[0]?.id || null
   );
@@ -241,6 +242,18 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   );
   const [reportDraft, setReportDraft] = useState(patient.clinicianReport || '');
   const [reportSavedToast, setReportSavedToast] = useState('');
+
+  useEffect(() => {
+    if (!aiLoading) {
+      setAiElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setAiElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [aiLoading]);
 
   useEffect(() => {
     const list = patient.aiAnalyses || [];
@@ -676,12 +689,15 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   const handleRunAi = async () => {
     setAiLoading(true);
-    const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
-    if (res.patientFacingReport) {
-      setReportDraft(res.patientFacingReport);
+    try {
+      const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
+      if (res.patientFacingReport) {
+        setReportDraft(res.patientFacingReport);
+      }
+      await persistAnalysis(res);
+    } finally {
+      setAiLoading(false);
     }
-    await persistAnalysis(res);
-    setAiLoading(false);
   };
 
   const handleDeleteSavedAnalysis = async (analysisId: string) => {
@@ -1560,26 +1576,28 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                       disabled={aiLoading}
                       onClick={async () => {
                         setAiLoading(true);
-                        const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey || '');
-                        setAiResult(res);
-                        if (res.patientFacingReport) setReportDraft(res.patientFacingReport);
-                        if (res.source !== 'gemini') {
+                        try {
+                          const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey || '');
+                          setAiResult(res);
+                          if (res.patientFacingReport) setReportDraft(res.patientFacingReport);
+                          if (res.source !== 'gemini') {
+                            alert(
+                              `Canlı Google Gemini AI bağlantısı kurulamadı (${res.fallbackReason || 'sunucu hatası'}). Yüklenen MR/raporlar okunamadığı için otomatik şablon uygulanmadı. Lütfen canlı site (fzt-hilal-kaleli.vercel.app) üzerinden tekrar deneyin.`
+                            );
+                            return;
+                          }
+                          if (res.suggestedPrescription?.length) {
+                            applyAiPrescription(res.suggestedPrescription);
+                          }
+                          setShowTemplates(false);
+                        } finally {
                           setAiLoading(false);
-                          alert(
-                            `Canlı Google Gemini AI bağlantısı kurulamadı (${res.fallbackReason || 'sunucu hatası'}). Yüklenen MR/raporlar okunamadığı için otomatik şablon uygulanmadı. Lütfen canlı site (fzt-hilal-kaleli.vercel.app) üzerinden tekrar deneyin.`
-                          );
-                          return;
                         }
-                        if (res.suggestedPrescription?.length) {
-                          applyAiPrescription(res.suggestedPrescription);
-                        }
-                        setAiLoading(false);
-                        setShowTemplates(false);
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#2B5046] to-[#3B665B] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      {aiLoading ? 'AI Şablon Hazırlıyor...' : 'Yapay Zeka ile Bu Danışana Özel Şablon Üret'}
+                      {aiLoading ? `AI Şablon Hazırlıyor... ${aiElapsedSec} sn` : 'Yapay Zeka ile Bu Danışana Özel Şablon Üret'}
                     </button>
                   )}
                 </div>
@@ -2206,7 +2224,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             >
               <Brain className="w-4 h-4" />
               {aiLoading
-                ? 'Google Gemini Analiz Ediyor...'
+                ? `AI Analiz Ediyor... ${aiElapsedSec} sn`
                 : (patient.aiAnalyses?.length || 0) > 0
                   ? 'Güncel Verilerle Yeniden Analiz Et'
                   : 'Anamnezi Analiz Et & Fazlı Reçete Üret'}

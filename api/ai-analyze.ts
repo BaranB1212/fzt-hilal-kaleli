@@ -115,20 +115,31 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  // Root cause fix: gemini-2.5-flash / 2.0-flash return 404 for this key; gemini-3.5-flash can hit
-  // temporary 503 high-demand spikes. Prioritize healthy fast gemini-3-flash-preview, then fall back
-  // across 3.5-flash / 3.5-flash-lite / flash-lite-latest safely under Vercel Hobby 60s maxDuration.
+  // Root cause fix: gemini-3-flash-preview without thinkingConfig used default high thinking (>28s timeout).
+  // With thinkingLevel: 'minimal' it responds accurately in ~15-22s with real multimodal images.
+  // Keep total budget safely under Vercel Hobby 60s maxDuration.
   const startedAt = Date.now();
-  const TOTAL_BUDGET_MS = 56_000;
-  const candidateModels: { model: string; timeoutMs: number; useLowThinking?: boolean }[] = [
-    { model: 'gemini-3-flash-preview', timeoutMs: 28_000 },
-    { model: 'gemini-3.5-flash', timeoutMs: 25_000, useLowThinking: true },
-    { model: 'gemini-3.5-flash-lite', timeoutMs: 18_000 },
+  const TOTAL_BUDGET_MS = 57_000;
+  const candidateModels: {
+    model: string;
+    timeoutMs: number;
+    thinkingLevel?: 'minimal' | 'low';
+    retryOn503Only?: boolean;
+  }[] = [
+    { model: 'gemini-3-flash-preview', timeoutMs: 36_000, thinkingLevel: 'minimal' },
+    { model: 'gemini-3-flash-preview', timeoutMs: 24_000, thinkingLevel: 'minimal', retryOn503Only: true },
+    { model: 'gemini-3.5-flash', timeoutMs: 22_000, thinkingLevel: 'minimal' },
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 14_000 },
     { model: 'gemini-flash-lite-latest', timeoutMs: 12_000 },
   ];
   let lastError = '';
+  let lastStatus = 0;
   const errors: string[] = [];
-  for (const { model, timeoutMs, useLowThinking } of candidateModels) {
+  for (const { model, timeoutMs, thinkingLevel, retryOn503Only } of candidateModels) {
+    if (retryOn503Only && lastStatus !== 503) continue;
+    if (retryOn503Only) {
+      await new Promise((r) => setTimeout(r, 800));
+    }
     const remaining = TOTAL_BUDGET_MS - (Date.now() - startedAt);
     if (remaining < 5_000) break;
     const controller = new AbortController();
@@ -147,8 +158,8 @@ export default async function handler(req: any, res: any) {
             generationConfig: {
               responseMimeType: 'application/json',
               temperature: 0.15,
-              maxOutputTokens: 16384,
-              ...(useLowThinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+              maxOutputTokens: 8192,
+              ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             },
           }),
         }
@@ -156,6 +167,7 @@ export default async function handler(req: any, res: any) {
       clearTimeout(timer);
 
       if (!upstream.ok) {
+        lastStatus = upstream.status;
         let detail = '';
         try {
           const errJson: any = await upstream.json();
@@ -181,6 +193,7 @@ export default async function handler(req: any, res: any) {
       });
     } catch (err: any) {
       clearTimeout(timer);
+      lastStatus = 0;
       lastError = `${model}: ${err?.name === 'AbortError' ? `Zaman aşımı (${Math.round(timeoutMs / 1000)} sn)` : err?.message || 'Hata'}`;
       errors.push(lastError);
       // try next model
