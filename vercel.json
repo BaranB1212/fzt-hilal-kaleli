@@ -28,7 +28,13 @@
       ]
     },
     {
-      "source": "/((?!assets/|data/|api/|sw\\.js).*)",
+      "source": "/audio/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/((?!assets/|data/|audio/|api/|sw\\.js).*)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]

@@ -1,0 +1,313 @@
+{
+  "voice": "tr-TR-EmelNeural",
+  "rate": "-4%",
+  "count": 117,
+  "byText": {
+    "Birinci adım. Telefonunuzdaki mavi pusulalı Safari simgesine dokunarak açın.": "/audio/guide_00.mp3",
+    "İkinci adım. Safari adres çubuğuna site adresimizi yazın ve Git tuşuna dokunun.": "/audio/guide_01.mp3",
+    "Üçüncü adım. Ekranın alt ortasındaki kare ve yukarı oklu Paylaş simgesine dokunun.": "/audio/guide_02.mp3",
+    "Dördüncü adım. Açılan menüyü kaydırarak Ana Ekrana Ekle seçeneğine dokunun.": "/audio/guide_03.mp3",
+    "Beşinci adım. Sağ üst köşedeki Ekle butonuna dokunun. Uygulama simgesi ana ekranınıza eklenecektir.": "/audio/guide_04.mp3",
+    "Altıncı adım. Ana ekranınızdaki uygulamayı açın ve bildirimlere izin verin. Böylece güncellemeler anında telefonunuza gelir.": "/audio/guide_05.mp3",
+    "Birinci adım. Android telefonunuzda Google Chrome tarayıcısına dokunarak açın.": "/audio/guide_06.mp3",
+    "İkinci adım. Chrome adres çubuğuna site adresimizi yazıp sitemize giriş yapın.": "/audio/guide_07.mp3",
+    "Üçüncü adım. Sağ üst köşedeki üç nokta menüsüne dokunun.": "/audio/guide_08.mp3",
+    "Dördüncü adım. Menüden Uygulamayı yükle veya Ana ekrana ekle seçeneğine dokunun.": "/audio/guide_09.mp3",
+    "Beşinci adım. Yükle butonuna basarak onaylayın. Uygulamayı açtığınızda bildirimlere izin verebilirsiniz.": "/audio/guide_10.mp3",
+    "Birinci adım. Bilgisayarınızda Google Chrome tarayıcısını açıp sitemize giriş yapın.": "/audio/guide_11.mp3",
+    "İkinci adım. Adres çubuğunun sağ köşesindeki Yükle simgesine veya üç nokta menüsüne tıklayın.": "/audio/guide_12.mp3",
+    "Üçüncü adım. Açılan kutucukta Yükle butonuna tıklayın.": "/audio/guide_13.mp3",
+    "Dördüncü adım. Artık tek tıkla masaüstü uygulaması olarak açabilir ve anlık bildirim alabilirsiniz.": "/audio/guide_14.mp3",
+    "Başlayın. Kontrollü ve nefesle uyumlu şekilde.": "/audio/cue_start.mp3",
+    "Başlayın. Pozisyonu kontrollü şekilde tutun, nefesinizi tutmayın.": "/audio/cue_startHold.mp3",
+    "Harika! Şimdi kısa bir dinlenme.": "/audio/cue_rest.mp3",
+    "Tüm setler tamamlandı. Hareketi nasıl hissettiğinizi seçin.": "/audio/cue_allSetsDone.mp3",
+    "Yeni set başlıyor. Hazırsanız devam edelim.": "/audio/cue_newSet.mp3",
+    "Dinlenme bitti, yeni sete başlayabilirsiniz.": "/audio/cue_restOver.mp3",
+    "Hareket bitti. Zorluk durumunu seçin.": "/audio/cue_exerciseDone.mp3",
+    "Tebrikler! Tüm egzersiz seansını başarıyla tamamladınız.": "/audio/cue_session_done.mp3",
+    "Sıradaki hareket: Kedi - Deve Omurga Mobilizasyonu. Hazırlanın.": "/audio/ex_a8ac9f22a2_next.mp3",
+    "Sıradaki hareket: Kedi - Deve Omurga Mobilizasyonu. Dört ayak pozisyonuna gelin. Nefes verirken sırtınızı tavana doğru yumuşakça kamburlaştırın, başınızı serbest bırakın.": "/audio/ex_a8ac9f22a2_intro.mp3",
+    "Sıradaki hareket: Yüzüstü Omurga & Bel Aktivasyonu. Hazırlanın.": "/audio/ex_f2c34ff9c9_next.mp3",
+    "Sıradaki hareket: Yüzüstü Omurga & Bel Aktivasyonu. Yüzüstü uzanın, kalça ve bel kaslarınızı başlangıçta tamamen gevşetin. Nefes verirken göğsünüzü yerden nazikçe ve ağrısız aralıkta yukarı kaldırın.": "/audio/ex_f2c34ff9c9_intro.mp3",
+    "Sıradaki hareket: Pelvik Tilt & Köprüye Geçiş. Hazırlanın.": "/audio/ex_8390e56a5b_next.mp3",
+    "Sıradaki hareket: Pelvik Tilt & Köprüye Geçiş. Dizler bükülü, ayaklar yere basılı şekilde sırtüstü pozisyon alın. Nefes verirken alt karnınızı nazikçe içeri çekerek bel boşluğunu yere doğru yaklaştırın.": "/audio/ex_8390e56a5b_intro.mp3",
+    "Sıradaki hareket: Ayakta / Duvarda Pelvik Tilt. Hazırlanın.": "/audio/ex_b02a49b01c_next.mp3",
+    "Sıradaki hareket: Ayakta / Duvarda Pelvik Tilt. Sırtınızı duvara yaslayarak veya ayakta dizler hafif yumuşak durun. Nefes verirken kuyruk sokumunuzu nazikçe öne doğru çevirip bel boşluğunu düzleştirin.": "/audio/ex_b02a49b01c_intro.mp3",
+    "Sıradaki hareket: Diz Bükülü Kontrollü Kalça-Core Aktivasyonu. Hazırlanın.": "/audio/ex_f7286af015_next.mp3",
+    "Sıradaki hareket: Diz Bükülü Kontrollü Kalça-Core Aktivasyonu. Sırtüstü uzanın, dizlerinizi bükülü tutarak belinizi mata kontrollü yaklaştırın. Nefes verirken alt karnınızı toplayarak dizlerinizi kontrollü şekilde göğse doğru yaklaştırın.": "/audio/ex_f7286af015_intro.mp3",
+    "Sıradaki hareket: Çocuk Pozu Bel & Sırt Rahatlatma. Hazırlanın.": "/audio/ex_606d83e494_next.mp3",
+    "Sıradaki hareket: Çocuk Pozu Bel & Sırt Rahatlatma. Dizlerinizin üzerine çökün . Kalçanızı topuklarınıza doğru yaklaştırırken kollarınızı öne uzatıp alnınızı mata yaklaştırın.": "/audio/ex_606d83e494_intro.mp3",
+    "Sıradaki hareket: Siyatik / Hamstring 90-90 Sinir Kaydırma. Hazırlanın.": "/audio/ex_6e87fd1413_next.mp3",
+    "Sıradaki hareket: Siyatik / Hamstring 90-90 Sinir Kaydırma. Sırtüstü uzanın, çalışan bacağınızın uyluk arkasından ellerinizle 90° açıda destekleyin. Dizinizi tavana doğru nazikçe düzleştirip hafif gerginlik noktasında 2 saniye tutun ve bükün.": "/audio/ex_6e87fd1413_intro.mp3",
+    "Sıradaki hareket: Düz Bacak Kaldırma — Kuadriseps Aktivasyonu. Hazırlanın.": "/audio/ex_a3f634a204_next.mp3",
+    "Sıradaki hareket: Düz Bacak Kaldırma — Kuadriseps Aktivasyonu. Sırtüstü uzanın; çalışan bacağın dizini tam düz kilitleyin ve ayak parmaklarını kendinize çekin. Diz bükülmeden bacağı 45° yüksekliğe kadar kontrollü kaldırın.": "/audio/ex_a3f634a204_intro.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Kalça Stabilizasyonu. Hazırlanın.": "/audio/ex_0a0f35b029_next.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Kalça Stabilizasyonu. Dik durun, gerekirse duvar veya sandalyeden hafif destek alın. Direnç bandı ayak bileğinizdeyken diz kapağını zorlamadan bacağı kontrollü hareket ettirin.": "/audio/ex_0a0f35b029_intro.mp3",
+    "Sıradaki hareket: Kalça & Piriformis Açma — Ayak Bileği Diz Üstünde. Hazırlanın.": "/audio/ex_6982c3e34e_next.mp3",
+    "Sıradaki hareket: Kalça & Piriformis Açma — Ayak Bileği Diz Üstünde. Sırtüstü uzanın, dizler bükülü olsun; bir ayak bileğinizi diğer dizinizin üzerine yerleştirin. Üstteki dizinizi nazikçe dışa doğru açarak kalça dış kısmında rahatlatıcı gerilme hissedin.": "/audio/ex_6982c3e34e_intro.mp3",
+    "Sıradaki hareket: Köprü Egzersizi. Hazırlanın.": "/audio/ex_4949654dc2_next.mp3",
+    "Sıradaki hareket: Köprü Egzersizi. Sırtüstü uzanın, dizler bükülü ve ayaklar kalça genişliğinde açık olsun. Nefes verirken kalça kaslarınızı sıkarak leğen kemiğinizi omuz-diz düz bir çizgi olana dek kaldırın.": "/audio/ex_4949654dc2_intro.mp3",
+    "Sıradaki hareket: Ön Bacak & Kalça Fleksörü Esnetme. Hazırlanın.": "/audio/ex_b5ffda8330_next.mp3",
+    "Sıradaki hareket: Ön Bacak & Kalça Fleksörü Esnetme. Ön diz 90° bükülü, arka diz matın üzerinde pozisyon alın. Kalçanızı nazikçe öne doğru kaydırarak arka bacağın ön kısmında rahat bir esneme hissedin.": "/audio/ex_b5ffda8330_intro.mp3",
+    "Sıradaki hareket: Piriformis & Kalça Gevşetme. Hazırlanın.": "/audio/ex_b2abd504be_next.mp3",
+    "Sıradaki hareket: Piriformis & Kalça Gevşetme. Foam roller üzerine oturun, bir ayak bileğinizi diğer dizinizin üzerine koyun. Ağırlığınızı hafifçe o kalça tarafına verip yavaş ve kontrollü ileri-geri masaj uygulayın.": "/audio/ex_b2abd504be_intro.mp3",
+    "Sıradaki hareket: Topuk Yükseltme. Hazırlanın.": "/audio/ex_9030d3f8d7_next.mp3",
+    "Sıradaki hareket: Topuk Yükseltme. Dik durun, gerekirse duvar veya sandalyeden hafif destek alın. Ayak parmak uçlarınıza doğru yavaşça yükselin, tepede 2 saniye bekleyin.": "/audio/ex_9030d3f8d7_intro.mp3",
+    "Sıradaki hareket: Duvarda Baldır & Aşil Tendonu Esnetme. Hazırlanın.": "/audio/ex_cfb3c0f0eb_next.mp3",
+    "Sıradaki hareket: Duvarda Baldır & Aşil Tendonu Esnetme. Ellerinizi omuz hizasında duvara yaslayın; bir ayağınızı geriye alın. Arka topuğunuzu yerden kaldırmadan ön dizinizi duvara doğru yaklaştırın.": "/audio/ex_cfb3c0f0eb_intro.mp3",
+    "Sıradaki hareket: Omuz Dış Rotasyon. Hazırlanın.": "/audio/ex_18e96890fa_next.mp3",
+    "Sıradaki hareket: Omuz Dış Rotasyon. Dik durun, dirseğinizi 90° büküp gövdenize yakın sabitleyin . Direnç bandını tutarak önkolunuzu gövdeden dışa doğru yavaşça açın.": "/audio/ex_f32d3df91e_intro.mp3",
+    "Sıradaki hareket: Omuz Dış Rotasyon. Gövde dik, kürek kemikleri hafif geride durun. Dirsek 90° sabitken kolu dışa doğru kontrollü döndürün.": "/audio/ex_18e96890fa_intro.mp3",
+    "Sıradaki hareket: İzometrik Boyun Kuvvetlendirme. Hazırlanın.": "/audio/ex_cb43aaf0ff_next.mp3",
+    "Sıradaki hareket: İzometrik Boyun Kuvvetlendirme. Dik oturun, bakışlarınız tam karşıda ve omuzlarınız gevşek olsun. Elinizi alnınıza yerleştirip başınızı hareket ettirmeden %30 güçle elinize doğru itin.": "/audio/ex_cb43aaf0ff_intro.mp3",
+    "Sıradaki hareket: İzometrik Boyun Yan Stabilizasyon. Hazırlanın.": "/audio/ex_b175f8c2b6_next.mp3",
+    "Sıradaki hareket: İzometrik Boyun Yan Stabilizasyon. Dik oturun, omuzlarınızı aşağıda ve rahat tutun. Elinizi şakağınızın yanına koyup başınızı hareket ettirmeden hafifçe elinize doğru bastırın.": "/audio/ex_b175f8c2b6_intro.mp3",
+    "Sıradaki hareket: Skapular Retraksiyon. Hazırlanın.": "/audio/ex_8c6bf53e69_next.mp3",
+    "Sıradaki hareket: Skapular Retraksiyon. Dik durun, direnç bandını omuz hizasında önünüzde tutun. Omuzlarınızı aşağıda tutarak kürek kemiklerinizi birbirine yaklaştırıp bandı iki yana açın.": "/audio/ex_8c6bf53e69_intro.mp3",
+    "Sıradaki hareket: Oturarak Omurga & Torasik Rotasyon. Hazırlanın.": "/audio/ex_9523edee5d_next.mp3",
+    "Sıradaki hareket: Oturarak Omurga & Torasik Rotasyon. Matta dik oturun ve omurganızı tavana doğru uzatın. Nefes verirken üst gövdenizi kontrollü ve ağrısız şekilde yana doğru çevirin.": "/audio/ex_9523edee5d_intro.mp3",
+    "Sıradaki hareket: Pilates Topunda Göğüs & Postür Açma. Hazırlanın.": "/audio/ex_e9e906c19d_next.mp3",
+    "Sıradaki hareket: Pilates Topunda Göğüs & Postür Açma. Pilates topunun yanında dizleriniz yumuşak pozisyon alın ve kolunuzu topun üzerine yerleştirin. Göğsünüzü nazikçe yere doğru yaklaştırarak göğüs ön kaslarında rahatlatıcı bir açılma hissedin.": "/audio/ex_e9e906c19d_intro.mp3",
+    "Sıradaki hareket: Yan Kalça Abdüksiyonu. Hazırlanın.": "/audio/ex_c77822b7a4_next.mp3",
+    "Sıradaki hareket: Yan Kalça Abdüksiyonu. Yan yatın; alttaki diz hafif bükülü, üstteki bacak düz ve gövdeyle aynı hizada olsun. Ayak parmakları karşıya bakarken üstteki bacağı kontrollü şekilde 30–40° yukarı kaldırın.": "/audio/ex_c77822b7a4_intro.mp3",
+    "Sıradaki hareket: Yan Yatarak İç Bacak Aktivasyonu. Hazırlanın.": "/audio/ex_65a34fdccc_next.mp3",
+    "Sıradaki hareket: Yan Yatarak İç Bacak Aktivasyonu. Yan yatın; üstteki bacağı bükülü şekilde öne yerleştirip ayağınızla destek alın. Alttaki bacağı düz kilitleyerek yerden 15–20 cm kontrollü kaldırın.": "/audio/ex_65a34fdccc_intro.mp3",
+    "Sıradaki hareket: Eğimli Yan Plank. Hazırlanın.": "/audio/ex_ea93c3fa7d_next.mp3",
+    "Sıradaki hareket: Eğimli Yan Plank. Önkolunuzu veya elinizi sağlam bir yükseltiye yerleştirin, gövdenizi yan düz çizgide tutun. Nefesinizi tutmadan kalçanızı sarkıtmadan 15–30 saniye pozisyonu koruyun.": "/audio/ex_ea93c3fa7d_intro.mp3",
+    "Sıradaki hareket: Duvarda Şınav. Hazırlanın.": "/audio/ex_5f85d5a162_next.mp3",
+    "Sıradaki hareket: Duvarda Şınav. Duvara dönük durun, ellerinizi omuz genişliğinde ve göğüs hizasında duvara koyun. Omurga nötr pozisyonda göğsünüzü duvara yaklaştırıp kontrollü itin.": "/audio/ex_5f85d5a162_intro.mp3",
+    "Sıradaki hareket: Duvarda İzometrik Oturma & Adım. Hazırlanın.": "/audio/ex_5c0132383a_next.mp3",
+    "Sıradaki hareket: Duvarda İzometrik Oturma & Adım. Sırtınızı duvara yaslayın ve ağrısız yarım çömelme açısına inin. Gövde sabitken topukları sırayla yerden kontrollü kaldırıp indirin.": "/audio/ex_5c0132383a_intro.mp3",
+    "Sıradaki hareket: Arka Bacak Esnetme. Hazırlanın.": "/audio/ex_5a2e682980_next.mp3",
+    "Sıradaki hareket: Arka Bacak Esnetme. Bacaklarınızı uzatarak veya destekli pozisyonda sırtınızı dik tutun. Belinizi kamburlaştırmadan kalçadan hafifçe öne yaklaşarak uyluk arkasında gerilme hissedin.": "/audio/ex_5a2e682980_intro.mp3",
+    "Sıradaki hareket: Pilates Topunda Oturarak Hamstring Esnetme. Hazırlanın.": "/audio/ex_aa1c6b4363_next.mp3",
+    "Sıradaki hareket: Pilates Topunda Oturarak Hamstring Esnetme. Pilates topunun üzerine dengeli şekilde oturun, bir bacağınızı öne düz uzatın. Sırtınız dik pozisyonda kalçadan hafifçe öne doğru eğilin.": "/audio/ex_aa1c6b4363_intro.mp3",
+    "Sıradaki hareket: Yan Yatarak Ön Bacak Esnetme. Hazırlanın.": "/audio/ex_167c5cd235_next.mp3",
+    "Sıradaki hareket: Yan Yatarak Ön Bacak Esnetme. Yan yatın, alttaki dizinizi denge için bükülü tutun. Üstteki ayak bileğinizi elinizle kavrayıp topuğunuzu kalçanıza doğru nazikçe çekin.": "/audio/ex_167c5cd235_intro.mp3",
+    "Sıradaki hareket: Oturarak Piriformis & Kalça Esnetme. Hazırlanın.": "/audio/ex_4e0e73d420_next.mp3",
+    "Sıradaki hareket: Oturarak Piriformis & Kalça Esnetme. Sandalyede dik oturun, bir ayak bileğinizi diğer dizinizin üzerine yerleştirin. Sırtınız düz şekilde gövdenizi hafifçe öne eğin.": "/audio/ex_4e0e73d420_intro.mp3",
+    "Sıradaki hareket: Temel Pelvik Tilt. Hazırlanın.": "/audio/ex_a47051d635_next.mp3",
+    "Sıradaki hareket: Temel Pelvik Tilt. Dizler bükülü, ayaklar yere basılı şekilde sırtüstü uzanın. Nefes verirken alt karnınızı içeri çekerek bel boşluğunu yumuşakça mata yaklaştırın.": "/audio/ex_a47051d635_intro.mp3",
+    "Sıradaki hareket: Alçak Köprü. Hazırlanın.": "/audio/ex_8cf1eba8e6_next.mp3",
+    "Sıradaki hareket: Alçak Köprü. Dizler bükülü, topuklar yere sağlam basılı şekilde sırtüstü pozisyon alın. Kalçanızı sıkarak belinizi aşırı çukurlaştırmadan alçak köprü seviyesine kaldırın.": "/audio/ex_8cf1eba8e6_intro.mp3",
+    "Sıradaki hareket: Oturarak Omuz İç Rotasyonu. Hazırlanın.": "/audio/ex_e6173a9794_next.mp3",
+    "Sıradaki hareket: Oturarak Omuz İç Rotasyonu. Dik oturun; dirseğinizi 90° büküp gövdenizin yanına sabitleyin. Kolu gövdeden ayırmadan önkolunuzu karnınıza doğru içe döndürün.": "/audio/ex_e6173a9794_intro.mp3",
+    "Sıradaki hareket: Yan Yatarak Dambıl Omuz Dış Rotasyonu. Hazırlanın.": "/audio/ex_63fb72cf5f_next.mp3",
+    "Sıradaki hareket: Yan Yatarak Dambıl Omuz Dış Rotasyonu. Yan yatın; üstteki dirseğinizi 90° bükülü halde gövdenize yakın sabitleyin. Hafif ağırlığı dışa-yukarıya doğru kontrollü kaldırın.": "/audio/ex_63fb72cf5f_intro.mp3",
+    "Sıradaki hareket: Ayak Bileği Dairesel Mobilizasyon. Hazırlanın.": "/audio/ex_4d601cb032_next.mp3",
+    "Sıradaki hareket: Ayak Bileği Dairesel Mobilizasyon. Oturur veya destekli pozisyonda ayağınızı hafifçe yerden kaldırın. Ayak bileğinizle yavaş ve geniş daireler çizin.": "/audio/ex_4d601cb032_intro.mp3",
+    "Sıradaki hareket: Oturarak Baldır Yükseltme. Hazırlanın.": "/audio/ex_db8c68f677_next.mp3",
+    "Sıradaki hareket: Oturarak Baldır Yükseltme. Dik oturun, ayaklarınız yere tam bassın. Topuklarınızı parmak uçlarınızın üzerinde yavaşça yukarı kaldırın.": "/audio/ex_db8c68f677_intro.mp3",
+    "Sıradaki hareket: Dinamik Göğüs & Postür Açma. Hazırlanın.": "/audio/ex_799de2dce2_next.mp3",
+    "Sıradaki hareket: Dinamik Göğüs & Postür Açma. Dik durun, kollarınızı göğüs hizasında iki yana yumuşakça açın. Nefes alırken kürek kemiklerinizi yaklaştırıp göğsünüzü açın.": "/audio/ex_799de2dce2_intro.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Oturarak Dik Sırt Kürek Çekiş. Hazırlanın.": "/audio/ex_661aed03a2_next.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Oturarak Dik Sırt Kürek Çekiş. Sırtınız dik pozisyonda oturun; direnç bandını ayaklarınızdan veya ön sabit noktadan geçirin. Dirseklerinizi gövdenize yakın geriye çekip kürek kemiklerinizi sıkıştırın.": "/audio/ex_661aed03a2_intro.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Kontrollü Squat. Hazırlanın.": "/audio/ex_84357313bf_next.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Kontrollü Squat. Bandın üzerine ayaklar omuz genişliğinde basın, uçlarını omuz hizasında tutun. Kalçanızı sandalyeye oturur gibi geriye gönderip kontrollü çömelin.": "/audio/ex_84357313bf_intro.mp3",
+    "Sıradaki hareket: Dizüstü Sırt & Omurga Uzatma. Hazırlanın.": "/audio/ex_c25c6cf3fc_next.mp3",
+    "Sıradaki hareket: Dizüstü Sırt & Omurga Uzatma. Dizlerinizin üzerinde durun, ellerinizi öne veya alçak bir desteğe uzatın. Kalçanızı geriye iterken göğsünüzü yumuşakça aşağı indirip sırt yanlarınızı uzatın.": "/audio/ex_c25c6cf3fc_intro.mp3",
+    "Sıradaki hareket: Ayakta Yan Omurga Esnetme. Hazırlanın.": "/audio/ex_22d488049d_next.mp3",
+    "Sıradaki hareket: Ayakta Yan Omurga Esnetme. Ayakta dik durun, bir kolunuzu başınızın üzerine uzatın. Gövdenizi öne bükmeden yumuşakça karşı yana doğru eğin ve yan kaburgalarınızı açın.": "/audio/ex_22d488049d_intro.mp3",
+    "Sıradaki hareket: Skapula Şınavı. Hazırlanın.": "/audio/ex_e4a360aabc_next.mp3",
+    "Sıradaki hareket: Skapula Şınavı. Dirsekler düz olacak şekilde yüksek şınav pozisyonu alın. Dirsekleri bükmeden yalnızca kürek kemiklerinizi birbirine yaklaştırıp ardından dışa itin.": "/audio/ex_e4a360aabc_intro.mp3",
+    "Sıradaki hareket: Yan Yatarak İç Bacak Esnetme. Hazırlanın.": "/audio/ex_259b972acf_next.mp3",
+    "Sıradaki hareket: Yan Yatarak İç Bacak Esnetme. Yan yatın ve üstteki bacağı nazikçe yukarı doğru açarak iç uylukta hafif gerilme hissedin. Nefesinizi tutmadan 20–30 saniye bekleyin.": "/audio/ex_259b972acf_intro.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Oturarak Kalça İç Rotasyonu. Hazırlanın.": "/audio/ex_4dd667df99_next.mp3",
+    "Sıradaki hareket: Direnç Bandı ile Oturarak Kalça İç Rotasyonu. Sandalyede dik oturun, direnç bandını ayak bileğinize bağlayın. Diz sabitken alt bacağınızı dışa doğru açarak kalçaya kontrollü iç rotasyon verin.": "/audio/ex_4dd667df99_intro.mp3",
+    "Sıradaki hareket: Oturarak Kablo Kürek Çekiş. Hazırlanın.": "/audio/ex_8f48597a48_next.mp3",
+    "Sıradaki hareket: Oturarak Kablo Kürek Çekiş. Dik oturun, göğsünüz açık ve omurganız nötr pozisyonda olsun. Dirsekleri gövdeye yakın geriye çekerek kürek kemiklerinizi birleştirin.": "/audio/ex_8f48597a48_intro.mp3",
+    "Sıradaki hareket: Arka Kol & Omuz Mobilite Esnetme. Hazırlanın.": "/audio/ex_b64e8a147a_next.mp3",
+    "Sıradaki hareket: Arka Kol & Omuz Mobilite Esnetme. Bir kolunuzu başınızın üzerine kaldırıp dirseğinizi bükün. Diğer elinizle dirseğinizi yumuşakça geriye doğru destekleyin.": "/audio/ex_b64e8a147a_intro.mp3"
+  },
+  "byExerciseId": {
+    "physio_cat_cow": {
+      "next": "/audio/ex_a8ac9f22a2_next.mp3",
+      "intro": "/audio/ex_a8ac9f22a2_intro.mp3"
+    },
+    "physio_mckenzie": {
+      "next": "/audio/ex_f2c34ff9c9_next.mp3",
+      "intro": "/audio/ex_f2c34ff9c9_intro.mp3"
+    },
+    "physio_pelvic_tilt": {
+      "next": "/audio/ex_8390e56a5b_next.mp3",
+      "intro": "/audio/ex_8390e56a5b_intro.mp3"
+    },
+    "physio_standing_pelvic_tilt": {
+      "next": "/audio/ex_b02a49b01c_next.mp3",
+      "intro": "/audio/ex_b02a49b01c_intro.mp3"
+    },
+    "physio_dead_bug": {
+      "next": "/audio/ex_f7286af015_next.mp3",
+      "intro": "/audio/ex_f7286af015_intro.mp3"
+    },
+    "physio_childs_pose": {
+      "next": "/audio/ex_606d83e494_next.mp3",
+      "intro": "/audio/ex_606d83e494_intro.mp3"
+    },
+    "physio_nerve_glide": {
+      "next": "/audio/ex_6e87fd1413_next.mp3",
+      "intro": "/audio/ex_6e87fd1413_intro.mp3"
+    },
+    "physio_slr": {
+      "next": "/audio/ex_a3f634a204_next.mp3",
+      "intro": "/audio/ex_a3f634a204_intro.mp3"
+    },
+    "physio_band_hip_abduction": {
+      "next": "/audio/ex_0a0f35b029_next.mp3",
+      "intro": "/audio/ex_0a0f35b029_intro.mp3"
+    },
+    "physio_clamshell": {
+      "next": "/audio/ex_6982c3e34e_next.mp3",
+      "intro": "/audio/ex_6982c3e34e_intro.mp3"
+    },
+    "physio_glute_bridge": {
+      "next": "/audio/ex_4949654dc2_next.mp3",
+      "intro": "/audio/ex_4949654dc2_intro.mp3"
+    },
+    "physio_quad_stretch": {
+      "next": "/audio/ex_b5ffda8330_next.mp3",
+      "intro": "/audio/ex_b5ffda8330_intro.mp3"
+    },
+    "physio_piriformis_stretch": {
+      "next": "/audio/ex_b2abd504be_next.mp3",
+      "intro": "/audio/ex_b2abd504be_intro.mp3"
+    },
+    "physio_calf_raise": {
+      "next": "/audio/ex_9030d3f8d7_next.mp3",
+      "intro": "/audio/ex_9030d3f8d7_intro.mp3"
+    },
+    "physio_wall_calf_stretch": {
+      "next": "/audio/ex_cfb3c0f0eb_next.mp3",
+      "intro": "/audio/ex_cfb3c0f0eb_intro.mp3"
+    },
+    "physio_rotator_er": {
+      "next": "/audio/ex_f32d3df91e_next.mp3",
+      "intro": "/audio/ex_f32d3df91e_intro.mp3"
+    },
+    "physio_rotator_er_cable": {
+      "next": "/audio/ex_18e96890fa_next.mp3",
+      "intro": "/audio/ex_18e96890fa_intro.mp3"
+    },
+    "physio_neck_isometric": {
+      "next": "/audio/ex_cb43aaf0ff_next.mp3",
+      "intro": "/audio/ex_cb43aaf0ff_intro.mp3"
+    },
+    "physio_neck_side_stretch": {
+      "next": "/audio/ex_b175f8c2b6_next.mp3",
+      "intro": "/audio/ex_b175f8c2b6_intro.mp3"
+    },
+    "physio_scapular_retraction": {
+      "next": "/audio/ex_8c6bf53e69_next.mp3",
+      "intro": "/audio/ex_8c6bf53e69_intro.mp3"
+    },
+    "physio_spine_twist": {
+      "next": "/audio/ex_9523edee5d_next.mp3",
+      "intro": "/audio/ex_9523edee5d_intro.mp3"
+    },
+    "physio_chest_ball_stretch": {
+      "next": "/audio/ex_e9e906c19d_next.mp3",
+      "intro": "/audio/ex_e9e906c19d_intro.mp3"
+    },
+    "pv_side_hip_abd": {
+      "next": "/audio/ex_c77822b7a4_next.mp3",
+      "intro": "/audio/ex_c77822b7a4_intro.mp3"
+    },
+    "pv_side_hip_add": {
+      "next": "/audio/ex_65a34fdccc_next.mp3",
+      "intro": "/audio/ex_65a34fdccc_intro.mp3"
+    },
+    "pv_incline_side_plank": {
+      "next": "/audio/ex_ea93c3fa7d_next.mp3",
+      "intro": "/audio/ex_ea93c3fa7d_intro.mp3"
+    },
+    "pv_wall_pushup": {
+      "next": "/audio/ex_5f85d5a162_next.mp3",
+      "intro": "/audio/ex_5f85d5a162_intro.mp3"
+    },
+    "pv_wall_sit_march": {
+      "next": "/audio/ex_5c0132383a_next.mp3",
+      "intro": "/audio/ex_5c0132383a_intro.mp3"
+    },
+    "pv_hamstring_stretch": {
+      "next": "/audio/ex_5a2e682980_next.mp3",
+      "intro": "/audio/ex_5a2e682980_intro.mp3"
+    },
+    "pv_ball_hamstring": {
+      "next": "/audio/ex_aa1c6b4363_next.mp3",
+      "intro": "/audio/ex_aa1c6b4363_intro.mp3"
+    },
+    "pv_side_quad_stretch": {
+      "next": "/audio/ex_167c5cd235_next.mp3",
+      "intro": "/audio/ex_167c5cd235_intro.mp3"
+    },
+    "pv_seated_piriformis": {
+      "next": "/audio/ex_4e0e73d420_next.mp3",
+      "intro": "/audio/ex_4e0e73d420_intro.mp3"
+    },
+    "pv_pelvic_tilt_pure": {
+      "next": "/audio/ex_a47051d635_next.mp3",
+      "intro": "/audio/ex_a47051d635_intro.mp3"
+    },
+    "pv_low_glute_bridge": {
+      "next": "/audio/ex_8cf1eba8e6_next.mp3",
+      "intro": "/audio/ex_8cf1eba8e6_intro.mp3"
+    },
+    "pv_shoulder_ir_cable": {
+      "next": "/audio/ex_e6173a9794_next.mp3",
+      "intro": "/audio/ex_e6173a9794_intro.mp3"
+    },
+    "pv_shoulder_er_lying": {
+      "next": "/audio/ex_63fb72cf5f_next.mp3",
+      "intro": "/audio/ex_63fb72cf5f_intro.mp3"
+    },
+    "pv_ankle_circles": {
+      "next": "/audio/ex_4d601cb032_next.mp3",
+      "intro": "/audio/ex_4d601cb032_intro.mp3"
+    },
+    "pv_seated_calf_hd": {
+      "next": "/audio/ex_db8c68f677_next.mp3",
+      "intro": "/audio/ex_db8c68f677_intro.mp3"
+    },
+    "pv_dynamic_chest_stretch": {
+      "next": "/audio/ex_799de2dce2_next.mp3",
+      "intro": "/audio/ex_799de2dce2_intro.mp3"
+    },
+    "pv_band_seated_row": {
+      "next": "/audio/ex_661aed03a2_next.mp3",
+      "intro": "/audio/ex_661aed03a2_intro.mp3"
+    },
+    "pv_band_squat": {
+      "next": "/audio/ex_84357313bf_next.mp3",
+      "intro": "/audio/ex_84357313bf_intro.mp3"
+    },
+    "pv_kneeling_lat_stretch": {
+      "next": "/audio/ex_c25c6cf3fc_next.mp3",
+      "intro": "/audio/ex_c25c6cf3fc_intro.mp3"
+    },
+    "pv_standing_lateral_stretch": {
+      "next": "/audio/ex_22d488049d_next.mp3",
+      "intro": "/audio/ex_22d488049d_intro.mp3"
+    },
+    "pv_scapula_pushup": {
+      "next": "/audio/ex_e4a360aabc_next.mp3",
+      "intro": "/audio/ex_e4a360aabc_intro.mp3"
+    },
+    "pv_adductor_stretch": {
+      "next": "/audio/ex_259b972acf_next.mp3",
+      "intro": "/audio/ex_259b972acf_intro.mp3"
+    },
+    "pv_hip_ir_band": {
+      "next": "/audio/ex_4dd667df99_next.mp3",
+      "intro": "/audio/ex_4dd667df99_intro.mp3"
+    },
+    "pv_seated_cable_row_hd": {
+      "next": "/audio/ex_8f48597a48_next.mp3",
+      "intro": "/audio/ex_8f48597a48_intro.mp3"
+    },
+    "pv_triceps_stretch": {
+      "next": "/audio/ex_b64e8a147a_next.mp3",
+      "intro": "/audio/ex_b64e8a147a_intro.mp3"
+    }
+  }
+}

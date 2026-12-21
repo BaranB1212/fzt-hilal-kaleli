@@ -29,6 +29,8 @@ import {
   playStudioChime,
   prefetchCoachCues,
   speakCoachCue,
+  speakExerciseIntro,
+  speakExerciseNext,
   stopCoachAudio,
   unlockCoachAudio,
   WORKOUT_CORE_CUES,
@@ -231,15 +233,14 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
     if (currentSet === 1 && audioModeRef.current === 'voice' && narrationOnRef.current) {
       setIsExplaining(true);
-      const introText = buildExerciseIntroCue(currentEx);
-      void speakCoachCue(introText, 'voice').then(() => {
+      void speakExerciseIntro(currentEx, 'voice').then(() => {
         if (introRunIdRef.current !== myRun) return;
         setIsExplaining(false);
         playStudioChime('tick', audioModeRef.current);
       });
     } else {
       setIsExplaining(false);
-      void speakCoachCue(nextCue(currentEx.exerciseName), audioModeRef.current);
+      void speakExerciseNext(currentEx, audioModeRef.current);
       playStudioChime('tick', audioModeRef.current);
     }
 
@@ -392,7 +393,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     } else {
       playStudioChime('complete', audioModeRef.current);
       setPhase('summary');
-      speak(`Tebrikler ${patientName}! Tüm egzersiz seansını başarıyla tamamladınız.`);
+      speak('Tebrikler! Tüm egzersiz seansını başarıyla tamamladınız.');
     }
   };
 

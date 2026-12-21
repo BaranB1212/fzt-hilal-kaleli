@@ -1,10 +1,11 @@
-// Studio-Quality 100% Fixed Turkish Female Voice Coach ("Kore" via /api/tts?v=4)
-// ZERO robotic browser speechSynthesis fallback & ZERO voice switching ever!
-// Splits long explanations into short sentences so chunk 1 starts speaking rapidly (~1.5–2.5s).
+// Studio-Quality 100% Consistent Turkish Female Neural Voice Coach
+// Priority 1: Pre-recorded static MP3 pack (/audio/*.mp3, tr-TR-EmelNeural) -> 0 ms, ZERO 429 limits, unlimited concurrent users!
+// Priority 2: Dynamic /api/tts?v=4 (Gemini "Kore") only for custom/unlisted exercise text.
+// ZERO robotic browser speechSynthesis fallback ever!
 
 export type CoachAudioMode = 'voice' | 'chimes' | 'mute';
 
-// Shared canonical Turkish cues so PublicProgramPage & GuidedWorkoutPlayer always hit the exact same cache
+// Shared canonical Turkish cues so PublicProgramPage & GuidedWorkoutPlayer always hit the exact same static MP3
 export const WORKOUT_CORE_CUES = {
   start: 'Başlayın. Kontrollü ve nefesle uyumlu şekilde.',
   startHold: 'Başlayın. Pozisyonu kontrollü şekilde tutun, nefesinizi tutmayın.',
@@ -38,32 +39,6 @@ function truncateAtSentence(text: string, maxLen: number): string {
   return (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim() + '.';
 }
 
-/** Splits longer narration into short sentence chunks (~80-125 chars) so audio starts rapidly with zero gaps. */
-export function splitIntoSpeechChunks(text: string): string[] {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
-  if (clean.length <= 110) return [clean];
-
-  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
-  const chunks: string[] = [];
-  let current = '';
-
-  for (const rawS of sentences) {
-    const s = rawS.trim();
-    if (!s) continue;
-    if (!current) {
-      current = s;
-    } else if (current.length + 1 + s.length <= 125) {
-      current = `${current} ${s}`;
-    } else {
-      chunks.push(current);
-      current = s;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
-}
-
 /** Builds a natural, concise Set-1 spoken explanation of how to perform the exercise. */
 export function buildExerciseIntroCue(ex: {
   exerciseName: string;
@@ -93,6 +68,69 @@ export function buildExerciseIntroCue(ex: {
   return truncateAtSentence(parts.join(' '), 380);
 }
 
+/** Splits longer dynamic narration into short sentence chunks (~80-125 chars). */
+export function splitIntoSpeechChunks(text: string): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= 110) return [clean];
+
+  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const rawS of sentences) {
+    const s = rawS.trim();
+    if (!s) continue;
+    if (!current) {
+      current = s;
+    } else if (current.length + 1 + s.length <= 125) {
+      current = `${current} ${s}`;
+    } else {
+      chunks.push(current);
+      current = s;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+interface StaticAudioManifest {
+  voice: string;
+  rate: string;
+  count: number;
+  byText: Record<string, string>;
+  byExerciseId: Record<string, { next?: string; intro?: string }>;
+}
+
+let manifestPromise: Promise<StaticAudioManifest | null> | null = null;
+let manifestCache: StaticAudioManifest | null = null;
+
+function loadStaticManifest(): Promise<StaticAudioManifest | null> {
+  if (manifestCache) return Promise.resolve(manifestCache);
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      try {
+        const res = await fetch('/audio/manifest.json', { cache: 'force-cache' });
+        if (!res.ok) return null;
+        const data = (await res.json()) as StaticAudioManifest;
+        if (data && data.byText) {
+          manifestCache = data;
+          return data;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return manifestPromise;
+}
+
+// Kick off manifest preload silently in browsers
+if (typeof window !== 'undefined') {
+  void loadStaticManifest();
+}
+
 // Tiny valid silent WAV to unlock a single persistent HTMLAudioElement on iOS Safari / Android Chrome
 const SILENT_WAV_DATA_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
@@ -119,6 +157,14 @@ function getSharedAudio(): HTMLAudioElement | null {
 async function fetchCueUrl(clean: string, retries = 1): Promise<string | null> {
   const hit = blobUrlCache.get(clean);
   if (hit) return hit;
+
+  const manifest = await loadStaticManifest();
+  const staticPath = manifest?.byText?.[clean];
+  if (staticPath) {
+    blobUrlCache.set(clean, staticPath);
+    return staticPath;
+  }
+
   const pending = inflight.get(clean);
   if (pending) return pending;
 
@@ -157,27 +203,30 @@ async function drainPrefetchQueue() {
       const next = prefetchQueue.shift();
       if (!next || blobUrlCache.has(next)) continue;
       await fetchCueUrl(next, 1);
-      // Gentle spacing so background prefetching never hits free-tier RPM limits
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 600));
     }
   } finally {
     prefetchQueueRunning = false;
   }
 }
 
-/** Pre-generates short sentence chunks sequentially using the fixed "Kore" voice. */
+/** Pre-generates only dynamic cues NOT already embedded in /audio/manifest.json. */
 export function prefetchCoachCues(texts: string[], mode: CoachAudioMode) {
   if (mode !== 'voice') return;
-  for (const raw of texts) {
-    const trimmed = raw.trim().slice(0, MAX_TEXT_LEN);
-    if (!trimmed) continue;
-    for (const chunk of splitIntoSpeechChunks(trimmed)) {
-      if (chunk && !blobUrlCache.has(chunk) && !prefetchQueue.includes(chunk)) {
-        prefetchQueue.push(chunk);
+  void loadStaticManifest().then((manifest) => {
+    for (const raw of texts) {
+      const trimmed = raw.trim().slice(0, MAX_TEXT_LEN);
+      if (!trimmed) continue;
+      if (manifest?.byText?.[trimmed]) continue; // already embedded statically!
+      for (const chunk of splitIntoSpeechChunks(trimmed)) {
+        if (manifest?.byText?.[chunk]) continue;
+        if (chunk && !blobUrlCache.has(chunk) && !prefetchQueue.includes(chunk)) {
+          prefetchQueue.push(chunk);
+        }
       }
     }
-  }
-  void drainPrefetchQueue();
+    void drainPrefetchQueue();
+  });
 }
 
 export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mode: CoachAudioMode) {
@@ -227,6 +276,7 @@ export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mo
 
 export function unlockCoachAudio() {
   try {
+    void loadStaticManifest();
     const audio = getSharedAudio();
     if (audio && audio.paused) {
       audio.src = SILENT_WAV_DATA_URI;
@@ -276,7 +326,7 @@ export function stopCoachAudio() {
   }
 }
 
-function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Promise<boolean> {
+function playUrlOnSharedAudio(url: string, approxTextLen: number, mySeq: number): Promise<boolean> {
   return new Promise((resolve) => {
     const audio = getSharedAudio();
     if (!audio || mySeq !== speakSeq) {
@@ -294,7 +344,7 @@ function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Pro
       resolve(ok);
     };
     const cancel = () => finish(true);
-    const safety = window.setTimeout(() => finish(true), Math.max(6000, text.length * 125));
+    const safety = window.setTimeout(() => finish(true), Math.max(6000, approxTextLen * 130));
     activeResolve = cancel;
 
     try {
@@ -314,10 +364,7 @@ function playBlobUrlOnSharedAudio(url: string, text: string, mySeq: number): Pro
   });
 }
 
-/**
- * Plays natural Turkish narration using ONLY the fixed "Kore" neural voice.
- * Splits longer sentences into chunks so speech starts rapidly with zero robotic fallback.
- */
+/** Plays an exact static MP3 if embedded in /audio/manifest.json, otherwise falls back to /api/tts?v=4. */
 export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise<void> {
   if (mode !== 'voice') return;
   const clean = text.trim().slice(0, MAX_TEXT_LEN);
@@ -325,6 +372,17 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise
 
   stopCoachAudio();
   const mySeq = ++speakSeq;
+
+  // Fast path: 0 ms static embedded MP3 (exact match)
+  const manifest = await loadStaticManifest();
+  if (mySeq !== speakSeq) return;
+  const staticPath = manifest?.byText?.[clean];
+  if (staticPath) {
+    const ok = await playUrlOnSharedAudio(staticPath, clean.length, mySeq);
+    if (ok || mySeq !== speakSeq) return;
+  }
+
+  // Dynamic fallback: sentence-split /api/tts?v=4
   const chunks = splitIntoSpeechChunks(clean);
   if (chunks.length === 0) return;
 
@@ -334,15 +392,47 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode): Promise
     const url = await fetchCueUrl(chunk, 1);
     if (mySeq !== speakSeq) return;
     if (!url) {
-      // Soft chime instead of ever switching to a robotic/different voice
       playStudioChime('tick', mode);
       return;
     }
-    // Prefetch ONLY the single next chunk while this one plays (prevents RPM 429 bursts!)
     if (i + 1 < chunks.length) {
       void fetchCueUrl(chunks[i + 1], 1);
     }
-    const ok = await playBlobUrlOnSharedAudio(url, chunk, mySeq);
+    const ok = await playUrlOnSharedAudio(url, chunk.length, mySeq);
     if (!ok || mySeq !== speakSeq) return;
   }
+}
+
+/** Plays the pre-recorded Set-1 explanation for a curated exercise instantly by ID (zero API quota!). */
+export async function speakExerciseIntro(
+  ex: { exerciseId: string; exerciseName: string; instructions?: string[]; customNote?: string },
+  mode: CoachAudioMode
+): Promise<void> {
+  if (mode !== 'voice') return;
+  const manifest = await loadStaticManifest();
+  const staticIntro = manifest?.byExerciseId?.[ex.exerciseId]?.intro;
+  if (staticIntro) {
+    stopCoachAudio();
+    const mySeq = ++speakSeq;
+    const ok = await playUrlOnSharedAudio(staticIntro, 240, mySeq);
+    if (ok || mySeq !== speakSeq) return;
+  }
+  await speakCoachCue(buildExerciseIntroCue(ex), mode);
+}
+
+/** Plays the pre-recorded short exercise announcement instantly by ID (zero API quota!). */
+export async function speakExerciseNext(
+  ex: { exerciseId: string; exerciseName: string },
+  mode: CoachAudioMode
+): Promise<void> {
+  if (mode !== 'voice') return;
+  const manifest = await loadStaticManifest();
+  const staticNext = manifest?.byExerciseId?.[ex.exerciseId]?.next;
+  if (staticNext) {
+    stopCoachAudio();
+    const mySeq = ++speakSeq;
+    const ok = await playUrlOnSharedAudio(staticNext, 80, mySeq);
+    if (ok || mySeq !== speakSeq) return;
+  }
+  await speakCoachCue(buildNextExerciseCue(ex.exerciseName), mode);
 }
