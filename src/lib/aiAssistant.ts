@@ -424,7 +424,8 @@ GÃ¶revin: DanÄ±ÅŸanÄ±n anamnezini ve EKLÄ° TÃœM GÃ–RSEL / PDF / D
    - Ä°lgisiz/sahte bir dosya mÄ± (fatura, CV, ders notu, sÃ¶zleÅŸme, rastgele metin PDF'i, manzara/oda/nesne/selfie/bilgisayar ekranÄ±/alakasÄ±z fotoÄŸraf)? -> verdict: "gecersiz_sahte_belge"
    - AÅŸÄ±rÄ± bulanÄ±k veya tamamen okunaksÄ±z mÄ±? -> verdict: "okunamiyor"
 2. SAHTE VEYA Ä°LGÄ°SÄ°Z DOSYA YAKALARSAN:
-   - ASLA anamnezdeki ÅŸikayetlere bakÄ±p sanki o dosyada MR/rÃ¶ntgen bulgusu gÃ¶rmÃ¼ÅŸsÃ¼n gibi UYDURMA!
+   - ASLA anamnezdeki yazılı "mrSummary" / "rontgen" alanlarını kopyalayıp sanki ekli dosyada görmüşsün gibi "imagingVisionFindings" veya "summary" içine MR bulgusu olarak YAZMA!
+   - Doğrulanmış hiçbir tıbbi dosya ("gecerli_tibbi_goruntu" veya "gecerli_tibbi_rapor") yoksa "imagingVisionFindings" kesinlikle BOŞ DİZİ [] olmalıdır; "summary" başında "Doğrulanmış MR/röntgen belgesi bulunmadığından radyolojik analiz yapılmamıştır; değerlendirme yalnızca danışanın sözlü/yazılı anamnez beyanlarına dayanır." uyarısı yer almalı ve "summary" / "patientFacingReport" içinde MR/röntgen yorumu yapılmamalıdır.
    - "detectedContent" alanÄ±na dosyanÄ±n iÃ§inde GERÃ‡EKTE ne gÃ¶rdÃ¼ÄŸÃ¼nÃ¼/okuduÄŸunu dÃ¼rÃ¼stÃ§e yaz (Ã¶r: "Bu PDF bir elektrik faturasÄ± / CV / alakasÄ±z belge olup tÄ±bbi rapor deÄŸildir; Ã¼zerinde '...' yazmaktadÄ±r" veya "Bu gÃ¶rsel bir oda/masa/ekran gÃ¶rÃ¼ntÃ¼sÃ¼ fotoÄŸrafÄ±dÄ±r, MR veya rÃ¶ntgen deÄŸildir").
    - "riskAlerts" dizisinin EN BAÅžINA ÅŸu uyarÄ±yÄ± ekle: "GEÃ‡ERSÄ°Z DOSYA UYARISI: '[dosya adÄ±]' tÄ±bbi gÃ¶rÃ¼ntÃ¼ veya rapor deÄŸildir ([gerÃ§ekte ne olduÄŸu]). DanÄ±ÅŸandan doÄŸru MR/rÃ¶ntgen veya e-NabÄ±z raporunu yÃ¼klemesi istenmelidir."
 3. GERÃ‡EK MR / DICOM SERÄ°SÄ° (4x4 NUMARALI KESÄ°T MOZAÄ°ÄžÄ°) VEYA GERÃ‡EK PDF RAPORU VARSA:
@@ -448,7 +449,7 @@ YALNIZCA geÃ§erli bir JSON objesi dÃ¶ndÃ¼r (markdown kod bloÄŸu olmadan)
       "clinicalNote": "GeÃ§erli tÄ±bbi belge ise fizyoterapi klinik bulgusu; geÃ§ersiz ise 'TÄ±bbi belge olmadÄ±ÄŸÄ± iÃ§in klinik analize dahil edilmedi.'"
     }
   ],
-  "imagingVisionFindings": ["YalnÄ±zca GEÃ‡ERLÄ° tÄ±bbi gÃ¶rÃ¼ntÃ¼/PDF raporlarÄ±ndan gerÃ§ekten okunan bulgular. HiÃ§ geÃ§erli tÄ±bbi dosya yoksa veya sahte dosya yÃ¼klendiyse bunu netÃ§e belirten 1 uyarÄ± cÃ¼mlesi yaz; asla bulgu uydurma."],
+  "imagingVisionFindings": ["YalnÄ±zca gecerli_tibbi_goruntu veya gecerli_tibbi_rapor olarak doÄŸrulanmÄ±ÅŸ ekli dosyalardan gerÃ§ekten okunan bulgular. DoÄŸrulanmÄ±ÅŸ tÄ±bbi dosya yoksa KESÄ°NLÄ°KLE boÅŸ dizi [] dÃ¶ndÃ¼r; anamnezdeki yazÄ±lÄ± MR metnini buraya kopyalama."],
   "biomechanicalInsight": "3-4 cÃ¼mlelik postÃ¼r, mesleki yÃ¼klenme, oturma sÃ¼resi, BKÄ° ve kinetik zincir iliÅŸkisi analizi",
   "patientFacingReport": "DanÄ±ÅŸana doÄŸrudan gÃ¶nderilecek, Fzt. Hilal Kaleli'nin kendi Ã¼slubuyla yazÄ±lmÄ±ÅŸ 4 paragraflÄ±k kapsamlÄ± TÃ¼rkÃ§e deÄŸerlendirme raporu.",
   "riskAlerts": ["geÃ§ersiz dosya uyarÄ±larÄ±, kÄ±rmÄ±zÄ± bayraklar, MR gÃ¼ncelliÄŸi, doktor kÄ±sÄ±tlarÄ±"],
@@ -562,21 +563,44 @@ ${physioCatalogSummary}`;
       if (homeFallback) filteredRecs.push(homeFallback);
     }
 
+    const fileVerifications: FileVerificationItem[] = Array.isArray(parsed.fileVerifications)
+      ? parsed.fileVerifications.filter((v: any) => v && typeof v.fileName === 'string')
+      : [];
+    const hasVerifiedMedicalFile = fileVerifications.some(
+      (v) => v.verdict === 'gecerli_tibbi_goruntu' || v.verdict === 'gecerli_tibbi_rapor'
+    );
+    const rawVisionFindings: string[] = Array.isArray(parsed.imagingVisionFindings)
+      ? parsed.imagingVisionFindings.filter((s: any) => typeof s === 'string' && s.trim())
+      : [];
+    const safeVisionFindings = hasVerifiedMedicalFile ? rawVisionFindings : [];
+
+    let safeRiskAlerts: string[] = Array.isArray(parsed.riskAlerts)
+      ? [...parsed.riskAlerts]
+      : [...baseline.riskAlerts];
+    let safeSummary = parsed.summary || baseline.summary;
+    const hasAnyAttachedFile = (anm.imaging.images || []).length > 0 || fileVerifications.length > 0;
+    if (hasAnyAttachedFile && !hasVerifiedMedicalFile) {
+      const noMrWarn =
+        'DOĞRULANMIŞ MR/RAPOR YOK: Yüklenen dosyalar geçerli tıbbi görüntü/rapor olarak doğrulanamadığı için radyolojik MR değerlendirmesi yapılmadı.';
+      if (!safeRiskAlerts.some((a) => a.includes('DOĞRULANMIŞ MR/RAPOR YOK'))) {
+        safeRiskAlerts = [noMrWarn, ...safeRiskAlerts];
+      }
+      if (!safeSummary.includes('Doğrulanmış MR/röntgen belgesi bulunmadığından')) {
+        safeSummary = `Doğrulanmış MR/röntgen belgesi bulunmadığından radyolojik analiz yapılmamıştır; aşağıdaki değerlendirme yalnızca danışanın yazılı anamnez beyanlarına dayanır. ${safeSummary}`;
+      }
+    }
+
     return {
       source: 'gemini',
       modelUsed: modelUsed || 'gemini-flash-latest',
-      visionImagesAnalyzed: visionCount,
-      fileVerifications: Array.isArray(parsed.fileVerifications)
-        ? parsed.fileVerifications.filter((v: any) => v && typeof v.fileName === 'string')
-        : [],
-      imagingVisionFindings: Array.isArray(parsed.imagingVisionFindings)
-        ? parsed.imagingVisionFindings.filter((s: any) => typeof s === 'string' && s.trim())
-        : [],
+      visionImagesAnalyzed: hasVerifiedMedicalFile ? visionCount : 0,
+      fileVerifications,
+      imagingVisionFindings: safeVisionFindings,
       clinicalScore: baseline.clinicalScore,
-      summary: parsed.summary || baseline.summary,
+      summary: safeSummary,
       biomechanicalInsight: parsed.biomechanicalInsight || baseline.biomechanicalInsight,
       patientFacingReport: parsed.patientFacingReport || baseline.patientFacingReport,
-      riskAlerts: Array.isArray(parsed.riskAlerts) ? parsed.riskAlerts : baseline.riskAlerts,
+      riskAlerts: safeRiskAlerts,
       contraindicatedMovements: Array.isArray(parsed.contraindicatedMovements)
         ? parsed.contraindicatedMovements
         : baseline.contraindicatedMovements,
@@ -700,15 +724,26 @@ ${physioCatalogSummary}`;
   }
 
   const withUnsupportedFiles = (result: ClinicalAnalysisResult): ClinicalAnalysisResult => {
-    if (!unsupportedFiles.length) return result;
     const mergedVerifications = [...(result.fileVerifications || []), ...unsupportedFiles];
-    const warnLines = unsupportedFiles.map(
-      (f) => `DOSYA FORMAT UYARISI: '${f.fileName}' okunamıyor (desteklenmeyen format — lütfen JPG, PNG veya PDF olarak yükleyin).`
+    const hasVerifiedMedicalFile = mergedVerifications.some(
+      (v) => v.verdict === 'gecerli_tibbi_goruntu' || v.verdict === 'gecerli_tibbi_rapor'
     );
+    const warnLines = unsupportedFiles.map(
+      (f) => `DOSYA FORMAT UYARISI: '${f.fileName}' okunamıyor (${f.clinicalNote}).`
+    );
+    let nextAlerts = [...warnLines, ...(result.riskAlerts || [])];
+    if (mergedVerifications.length > 0 && !hasVerifiedMedicalFile) {
+      const noMrWarn =
+        'DOĞRULANMIŞ MR/RAPOR YOK: Yüklenen dosyalar geçerli tıbbi görüntü/rapor olarak doğrulanamadığı için radyolojik MR değerlendirmesi yapılmadı.';
+      if (!nextAlerts.some((a) => a.includes('DOĞRULANMIŞ MR/RAPOR YOK'))) {
+        nextAlerts = [noMrWarn, ...nextAlerts];
+      }
+    }
     return {
       ...result,
       fileVerifications: mergedVerifications,
-      riskAlerts: [...warnLines, ...(result.riskAlerts || [])],
+      imagingVisionFindings: hasVerifiedMedicalFile ? result.imagingVisionFindings : [],
+      riskAlerts: nextAlerts,
     };
   };
 

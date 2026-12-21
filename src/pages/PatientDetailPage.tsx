@@ -2437,7 +2437,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </div>
 
               {/* Gemini Multimodal Vision MR / Röntgen Findings */}
-              {aiResult.imagingVisionFindings && aiResult.imagingVisionFindings.length > 0 && (
+              {aiResult.imagingVisionFindings && aiResult.imagingVisionFindings.length > 0 ? (
                 <div className="bg-[#EEF4F8] border border-[#BDD4E4] rounded-2xl p-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-[#1B4965]">
@@ -2453,6 +2453,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     ))}
                   </ul>
                 </div>
+              ) : (
+                aiResult.fileVerifications && aiResult.fileVerifications.length > 0 && (
+                  <div className="bg-[#FFF8EB] border border-[#E6CBB5] rounded-2xl p-4 text-xs text-[#6E4429]">
+                    <strong>Doğrulanmış tıbbi MR / Röntgen / PDF raporu bulunamadığı için radyolojik yorum üretilmedi.</strong>{' '}
+                    Yukarıdaki klinik değerlendirme yalnızca danışanın yazılı anamnez beyanlarına dayanır.
+                  </div>
+                )
               )}
 
               {/* Risk & Contraindications */}
