@@ -145,8 +145,10 @@ const ClinicianApp: React.FC = () => {
   useEffect(() => {
     if (!isAdminAuth) return;
     const sb = getSupabaseClient();
-    const channel = sb
-      ? sb
+    let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
+    if (sb) {
+      try {
+        channel = sb
           .channel('admin-patients-live')
           .on(
             'postgres_changes',
@@ -155,8 +157,12 @@ const ClinicianApp: React.FC = () => {
               refreshAll().catch(() => {});
             }
           )
-          .subscribe()
-      : null;
+          .subscribe();
+      } catch {
+        // Realtime unavailable (e.g. strict WebKit CSP); 6s polling fallback handles sync
+        channel = null;
+      }
+    }
 
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -180,7 +186,11 @@ const ClinicianApp: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       if (sb && channel) {
-        sb.removeChannel(channel).catch(() => {});
+        try {
+          sb.removeChannel(channel).catch(() => {});
+        } catch {
+          // ignore
+        }
       }
     };
   }, [isAdminAuth]);
@@ -673,8 +683,12 @@ const AppAutoUpdater: React.FC = () => {
         const m = html.match(/\/assets\/index-[^"']+\.js/);
         const liveBundle = m?.[0];
         if (!liveBundle || liveBundle === currentBundle) return;
-        if (sessionStorage.getItem('fzt_reloaded_bundle') === liveBundle) return;
-        sessionStorage.setItem('fzt_reloaded_bundle', liveBundle);
+        try {
+          if (sessionStorage.getItem('fzt_reloaded_bundle') === liveBundle) return;
+          sessionStorage.setItem('fzt_reloaded_bundle', liveBundle);
+        } catch {
+          return;
+        }
         if ('caches' in window) {
           try {
             const keys = await caches.keys();
@@ -721,11 +735,55 @@ const AppAutoUpdater: React.FC = () => {
   return null;
 };
 
+class GlobalErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '' };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Uygulama hatası:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-8 max-w-md w-full text-center space-y-4 shadow-sm">
+            <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">
+              Beklenmeyen bir hata oluştu
+            </h1>
+            <p className="text-xs text-[#5C6763] leading-relaxed">
+              Bağlantı veya tarayıcı önbelleği kaynaklı geçici bir sorun oluştu. Verileriniz güvendedir; sayfayı yenileyerek devam edebilirsiniz.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-bold cursor-pointer"
+            >
+              Sayfayı Yenile
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   return (
-    <BrowserRouter>
-      <AppAutoUpdater />
-      <Routes>
+    <GlobalErrorBoundary>
+      <BrowserRouter>
+        <AppAutoUpdater />
+        <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/giris" element={<ClinicianApp />} />
         <Route path="/panel" element={<ClinicianApp />} />
@@ -765,6 +823,7 @@ export function App() {
       </Routes>
       <InstallAppGuide />
     </BrowserRouter>
+    </GlobalErrorBoundary>
   );
 }
 

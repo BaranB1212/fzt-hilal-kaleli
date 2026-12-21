@@ -195,8 +195,10 @@ export const PublicPatientPortalPage: React.FC = () => {
   useEffect(() => {
     if (!token) return;
     const sb = getSupabaseClient();
-    const channel = sb
-      ? sb
+    let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
+    if (sb) {
+      try {
+        channel = sb
           .channel(`patient-portal-${token}`)
           .on(
             'postgres_changes',
@@ -205,8 +207,12 @@ export const PublicPatientPortalPage: React.FC = () => {
               findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
             }
           )
-          .subscribe()
-      : null;
+          .subscribe();
+      } catch {
+        // Fallback polling continues safely on strict WebKit/iOS Safari
+        channel = null;
+      }
+    }
 
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -238,7 +244,11 @@ export const PublicPatientPortalPage: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       if (sb && channel) {
-        sb.removeChannel(channel).catch(() => {});
+        try {
+          sb.removeChannel(channel).catch(() => {});
+        } catch {
+          // ignore
+        }
       }
     };
   }, [token]);
