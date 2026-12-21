@@ -7,10 +7,9 @@ const rateMap = new Map<string, { count: number; windowStart: number }>();
 
 const FIXED_VOICE = 'Kore';
 const GEMINI_TTS_ATTEMPTS: { model: string; delayMs: number }[] = [
-  { model: 'gemini-3.8-flash-lite-tts', delayMs: 0 },
-  { model: 'gemini-3.8-flash-lite-tts', delayMs: 400 },
   { model: 'gemini-3.8-flash-tts', delayMs: 0 },
   { model: 'gemini-3.1-flash-tts-preview', delayMs: 0 },
+  { model: 'gemini-3.8-flash-lite-tts', delayMs: 0 },
 ];
 
 function pcmToWav(pcm: Buffer, rate = 24000): Buffer {
@@ -35,11 +34,11 @@ async function sleep(ms: number) {
   if (ms > 0) await new Promise((r) => setTimeout(r, ms));
 }
 
-async function geminiKoreTts(text: string, apiKey: string): Promise<{ buf: Buffer; type: string } | null> {
+async function geminiKoreTts(text: string, apiKey: string): Promise<{ buf: Buffer; type: string; model: string } | null> {
   for (const { model, delayMs } of GEMINI_TTS_ATTEMPTS) {
     if (delayMs > 0) await sleep(delayMs);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14_000);
+    const timer = setTimeout(() => controller.abort(), 12_000);
     try {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -69,10 +68,10 @@ async function geminiKoreTts(text: string, apiKey: string): Promise<{ buf: Buffe
       const mime: string = String(part.inlineData.mimeType || '');
       const raw = Buffer.from(part.inlineData.data, 'base64');
       if (raw.length < 100) continue;
-      if (mime.includes('wav')) return { buf: raw, type: 'audio/wav' };
-      if (mime.includes('mpeg') || mime.includes('mp3')) return { buf: raw, type: 'audio/mpeg' };
+      if (mime.includes('wav')) return { buf: raw, type: 'audio/wav', model };
+      if (mime.includes('mpeg') || mime.includes('mp3')) return { buf: raw, type: 'audio/mpeg', model };
       const rateMatch = /rate=(\d+)/.exec(mime);
-      return { buf: pcmToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), type: 'audio/wav' };
+      return { buf: pcmToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), type: 'audio/wav', model };
     } catch {
       clearTimeout(timer);
     }
@@ -127,6 +126,7 @@ export default async function handler(req: any, res: any) {
       res.setHeader('Content-Type', audio.type);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-TTS-Engine', 'gemini-kore');
+      res.setHeader('X-TTS-Model', audio.model);
       return res.status(200).send(audio.buf);
     }
   }
