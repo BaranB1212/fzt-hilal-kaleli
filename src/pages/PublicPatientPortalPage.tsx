@@ -17,6 +17,7 @@ import {
   MessageCircle,
   RefreshCw,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import { ClinicSettings, Patient, PatientMessage, ServicePackage } from '../types/clinic';
@@ -61,6 +62,11 @@ export const PublicPatientPortalPage: React.FC = () => {
   const [accountErr, setAccountErr] = useState('');
   const [accountSaved, setAccountSaved] = useState('');
   const [savingAccount, setSavingAccount] = useState(false);
+
+  // Bildirim merkezi (çan ikonu + geçmiş + onaylı temizleme)
+  const [showNotifModal, setShowNotifModal] = useState(false);
+  const [confirmClearNotifs, setConfirmClearNotifs] = useState(false);
+  const [clearingNotifs, setClearingNotifs] = useState(false);
 
   const handleOpenAccount = () => {
     if (!patient) return;
@@ -213,6 +219,21 @@ export const PublicPatientPortalPage: React.FC = () => {
     if (updated) setPatient(updated);
   };
 
+  const handleClearAllNotifications = async () => {
+    if (!patient) return;
+    setClearingNotifs(true);
+    try {
+      const updated = await patchPatientFromPortal(patient.token, (latest) => ({
+        ...latest,
+        patientNotifications: [],
+      }));
+      if (updated) setPatient(updated);
+      setConfirmClearNotifs(false);
+    } finally {
+      setClearingNotifs(false);
+    }
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patient || !msgText.trim()) return;
@@ -280,12 +301,29 @@ export const PublicPatientPortalPage: React.FC = () => {
   const unreadNotifs = notifications.filter((n) => !n.read);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] pb-14 overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAF8F5] pb-24 sm:pb-14 overflow-x-hidden">
       <header className="bg-gradient-to-r from-[#2B5046] to-[#1C352E] text-white px-4 sm:px-5 py-5 sm:py-6 shadow-sm">
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <BrandLogo size="md" light subtitle="Kişiye Özel Online Fizyoterapi Portalı" />
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearNotifs(false);
+                  setShowNotifModal(true);
+                }}
+                title="Bildirimler ve geçmiş bildirimler"
+                aria-label="Bildirimler"
+                className="relative inline-flex items-center justify-center min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifs.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
+                    {unreadNotifs.length}
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => refreshPortal()}
@@ -433,81 +471,226 @@ export const PublicPatientPortalPage: React.FC = () => {
         </div>
       )}
 
-      <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
-        {/* Kişiye Özel Fzt. Hilal Kaleli Bildirimleri */}
-        {notifications.length > 0 && (
-          <section
-            className={`rounded-3xl border p-5 space-y-3 shadow-sm ${
-              unreadNotifs.length > 0
-                ? 'bg-gradient-to-br from-[#FFF9EE] to-[#FFFFFF] border-[#E0B77C]'
-                : 'bg-white border-[#E5E0D8]'
-            }`}
+      {/* Bildirim Geçmişi Modalı (Çan İkonundan Açılır) */}
+      {showNotifModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            setShowNotifModal(false);
+            setConfirmClearNotifs(false);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
           >
+            <div className="p-5 border-b border-[#EFEAE0] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-[#2B5046] text-white flex items-center justify-center">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-editorial text-xl font-bold text-[#1E2422]">
+                    Bildirimler &amp; Geçmiş
+                  </h2>
+                  <p className="text-[11px] text-[#5C6763]">
+                    {notifications.length > 0
+                      ? `Toplam ${notifications.length} bildirim (${unreadNotifs.length} okunmamış)`
+                      : 'Henüz kayıtlı bildirim yok'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNotifModal(false);
+                  setConfirmClearNotifs(false);
+                }}
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl hover:bg-[#F3F0EA] cursor-pointer"
+                aria-label="Kapat"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {notifications.length === 0 ? (
+                <div className="text-center py-10 space-y-2">
+                  <Bell className="w-10 h-10 text-[#C8C2B8] mx-auto" />
+                  <div className="text-sm font-bold text-[#4A5551]">Henüz bildiriminiz bulunmuyor.</div>
+                  <p className="text-xs text-[#6C7773]">
+                    Program güncellemeleri, paket başlangıcı ve seans kayıtları burada saklanır.
+                  </p>
+                </div>
+              ) : (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`rounded-2xl border p-3.5 space-y-2 ${
+                      n.read
+                        ? 'bg-[#FAF8F5] border-[#EAE4DA]'
+                        : 'bg-[#FFF9EE] border-[#E2C290] shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {!n.read && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
+                              YENİ
+                            </span>
+                          )}
+                          <span className="text-xs font-bold text-[#1E2422]">{n.title}</span>
+                        </div>
+                        <div className="text-[11px] text-[#6C7773] mt-0.5">
+                          {formatDateTr(n.createdAt)} • {n.summary}
+                        </div>
+                      </div>
+                      {!n.read && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkNotificationsRead(n.id)}
+                          className="shrink-0 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                        >
+                          Okundu ✓
+                        </button>
+                      )}
+                    </div>
+                    {n.changes?.length > 0 && (
+                      <ul className="space-y-1 pl-1 text-xs text-[#2B3D37] border-t border-[#F0EAE0] pt-2">
+                        {n.changes.map((ch, idx) => (
+                          <li key={idx} className="leading-relaxed">
+                            {ch}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {n.type === 'program_update' && exerciseAccess.hasAccess && (
+                      <div className="pt-1">
+                        <Link
+                          to={`/program/${patient.token}`}
+                          onClick={() => setShowNotifModal(false)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2B5046] hover:underline"
+                        >
+                          Programı Gör <ArrowRight className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {(unreadNotifs.length > 0 || notifications.length > 0) && (
+              <div className="p-4 border-t border-[#EFEAE0] bg-[#FAF8F5] space-y-2.5">
+                {confirmClearNotifs ? (
+                  <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#9E3223]">
+                      Emin misiniz? Tüm geçmiş bildirimler silinecek.
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearNotifs(false)}
+                        className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD6CC] text-xs font-semibold text-[#4A5551] cursor-pointer"
+                      >
+                        Vazgeç
+                      </button>
+                      <button
+                        type="button"
+                        disabled={clearingNotifs}
+                        onClick={handleClearAllNotifications}
+                        className="px-3 py-1.5 rounded-xl bg-[#D14334] hover:bg-[#B01E14] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {clearingNotifs ? 'Siliniyor...' : 'Evet, Temizle'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {unreadNotifs.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNotificationsRead()}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#6C7773]">Tüm bildirimler okundu</span>
+                    )}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearNotifs(true)}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-2 rounded-xl bg-white border border-[#F2CFC9] text-[#9E3223] hover:bg-[#FDF4F2] text-xs font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Geçmişi Temizle
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
+        {/* Kişiye Özel Okunmamış Bildirimler (Okundu deyince ana ekrandan kalkar, yukarıdaki Çan'da hep kalır) */}
+        {unreadNotifs.length > 0 && (
+          <section className="rounded-3xl border p-5 space-y-3 shadow-sm bg-gradient-to-br from-[#FFF9EE] to-[#FFFFFF] border-[#E0B77C]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="relative w-9 h-9 rounded-2xl bg-[#2B5046] text-white flex items-center justify-center">
                   <Bell className="w-4 h-4" />
-                  {unreadNotifs.length > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
-                      {unreadNotifs.length}
-                    </span>
-                  )}
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center animate-pulse">
+                    {unreadNotifs.length}
+                  </span>
                 </div>
                 <div>
                   <h2 className="font-bold text-sm text-[#1E2422]">
-                    {settings?.clinicianName || 'Fzt. Hilal Kaleli'}’den Size Özel Bildirimler
+                    {settings?.clinicianName || 'Fzt. Hilal Kaleli'}’den Yeni Bildirimler
                   </h2>
                   <p className="text-[11px] text-[#5C6763]">
-                    {unreadNotifs.length > 0
-                      ? `${unreadNotifs.length} yeni güncellemeniz var`
-                      : 'Tüm bildirimler okundu'}
+                    {unreadNotifs.length} yeni güncellemeniz var • Okundu deyince yukarıdaki çan ikonunda saklanır.
                   </p>
                 </div>
               </div>
-              {unreadNotifs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleMarkNotificationsRead()}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => handleMarkNotificationsRead()}
+                className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
+              </button>
             </div>
 
             <div className="space-y-2.5">
-              {notifications.slice(0, 5).map((n) => (
+              {unreadNotifs.slice(0, 5).map((n) => (
                 <div
                   key={n.id}
-                  className={`rounded-2xl border p-3.5 space-y-2 ${
-                    n.read
-                      ? 'bg-[#FAF8F5] border-[#EAE4DA]'
-                      : 'bg-white border-[#E2C290] shadow-xs'
-                  }`}
+                  className="rounded-2xl border p-3.5 space-y-2 bg-white border-[#E2C290] shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {!n.read && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
-                            YENİ
-                          </span>
-                        )}
+                        <span className="px-2 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
+                          YENİ
+                        </span>
                         <span className="text-xs font-bold text-[#1E2422]">{n.title}</span>
                       </div>
                       <div className="text-[11px] text-[#6C7773] mt-0.5">
                         {formatDateTr(n.createdAt)} • {n.summary}
                       </div>
                     </div>
-                    {!n.read && (
-                      <button
-                        type="button"
-                        onClick={() => handleMarkNotificationsRead(n.id)}
-                        className="shrink-0 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
-                      >
-                        Okundu ✓
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleMarkNotificationsRead(n.id)}
+                      className="shrink-0 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                    >
+                      Okundu ✓
+                    </button>
                   </div>
                   {n.changes?.length > 0 && (
                     <ul className="space-y-1 pl-1 text-xs text-[#2B3D37] border-t border-[#F0EAE0] pt-2">
@@ -517,6 +700,16 @@ export const PublicPatientPortalPage: React.FC = () => {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {n.type === 'program_update' && exerciseAccess.hasAccess && (
+                    <div className="pt-1">
+                      <Link
+                        to={`/program/${patient.token}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2B5046] hover:underline"
+                      >
+                        Programı Gör <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
                   )}
                 </div>
               ))}
@@ -964,6 +1157,57 @@ export const PublicPatientPortalPage: React.FC = () => {
           </form>
         </div>
       </main>
+
+      {/* Mobil Alt Hızlı Erişim Barı (iPhone / Android) */}
+      <nav
+        aria-label="Hızlı erişim"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
+      >
+        <Link
+          to={`/form/anamnez/${patient.token}`}
+          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#25423B] active:bg-[#EBF2EF]"
+        >
+          <ClipboardList className="w-5 h-5" />
+          <span className="text-[10px] font-bold">Anamnez</span>
+        </Link>
+        {exerciseAccess.hasAccess ? (
+          <Link
+            to={`/program/${patient.token}`}
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#2B5046] active:bg-[#EBF2EF]"
+          >
+            <Dumbbell className="w-5 h-5" />
+            <span className="text-[10px] font-bold">Program</span>
+          </Link>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#9B958C]">
+            <Dumbbell className="w-5 h-5" />
+            <span className="text-[10px] font-semibold">Kilitli</span>
+          </div>
+        )}
+        <Link
+          to={`/form/takip/${patient.token}`}
+          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#8A4F2B] active:bg-[#FDF4EC]"
+        >
+          <Activity className="w-5 h-5" />
+          <span className="text-[10px] font-bold">Kontrol</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setConfirmClearNotifs(false);
+            setShowNotifModal(true);
+          }}
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[#25423B] active:bg-[#EBF2EF] cursor-pointer"
+        >
+          <Bell className="w-5 h-5" />
+          {unreadNotifs.length > 0 && (
+            <span className="absolute top-0.5 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#D14334] text-white text-[9px] font-extrabold flex items-center justify-center">
+              {unreadNotifs.length}
+            </span>
+          )}
+          <span className="text-[10px] font-bold">Bildirim</span>
+        </button>
+      </nav>
     </div>
   );
 };
