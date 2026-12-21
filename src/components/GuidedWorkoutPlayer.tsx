@@ -21,12 +21,14 @@ import {
 import { ExerciseProgram, WorkoutExerciseLog } from '../types/clinic';
 import { ExerciseVisual } from './ExerciseVisual';
 import {
+  buildNextExerciseCue,
   CoachAudioMode,
   playStudioChime,
   prefetchCoachCues,
   speakCoachCue,
   stopCoachAudio,
   unlockCoachAudio,
+  WORKOUT_CORE_CUES,
 } from '../lib/voiceCoach';
 
 interface GuidedWorkoutPlayerProps {
@@ -45,17 +47,9 @@ type Phase = 'countdown' | 'active' | 'rest' | 'feedback' | 'summary';
 // 5 sn hazırlık: doğal sesli koçun hareket adını rahatça söylemesine zaman tanır
 const COUNTDOWN_SEC = 5;
 
-// Sayı içermeyen genel ifadeler bir kez üretilir, tüm hareketlerde anında (önbellekten) çalar
-const CUE = {
-  start: 'Başlayın. Kontrollü ve nefesle uyumlu şekilde.',
-  startHold: 'Başlayın. Pozisyonu kontrollü şekilde tutun, nefesinizi tutmayın.',
-  rest: 'Harika! Şimdi kısa bir dinlenme.',
-  allSetsDone: 'Tüm setler tamamlandı. Hareketi nasıl hissettiğinizi seçin.',
-  newSet: 'Yeni set başlıyor. Hazırsanız devam edelim.',
-  restOver: 'Dinlenme bitti, yeni sete başlayabilirsiniz.',
-  exerciseDone: 'Hareket bitti. Zorluk durumunu seçin.',
-};
-const nextCue = (name: string) => `Sıradaki hareket: ${name}. Hazırlanın.`;
+// Paylaşılan kanonik ifadeler: program açılır açılmaz önbelleğe alınır ve 0 gecikmeyle çalar
+const CUE = WORKOUT_CORE_CUES;
+const nextCue = buildNextExerciseCue;
 
 function parseFirstNumber(text?: string, fallback = 0): number {
   if (!text) return fallback;

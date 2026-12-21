@@ -5,9 +5,6 @@
 const ttsCache = new Map<string, { buf: Buffer; type: string }>();
 const rateMap = new Map<string, { count: number; windowStart: number }>();
 
-const VOICE_STYLE =
-  'Sıcak, sakin, güven veren ve motive edici profesyonel bir Türk kadın fizyoterapist gibi, doğal konuşma temposunda ve net Türkçe telaffuzla seslendir. Robotik değil, gerçek bir insan koç gibi konuş:';
-
 function pcmToWav(pcm: Buffer, rate = 24000): Buffer {
   const h = Buffer.alloc(44);
   h.write('RIFF', 0);
@@ -43,7 +40,8 @@ async function geminiTts(text: string, apiKey: string): Promise<{ buf: Buffer; t
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `${VOICE_STYLE} ${text}` }] }],
+            // Send ONLY the exact phrase to speak — Gemini TTS reads everything inside contents verbatim!
+            contents: [{ parts: [{ text }] }],
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
@@ -99,7 +97,8 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Text required' });
   }
 
-  const cached = ttsCache.get(rawText);
+  const cacheKey = `v2:${rawText}`;
+  const cached = ttsCache.get(cacheKey);
   if (cached) {
     res.setHeader('Content-Type', cached.type);
     res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
@@ -129,7 +128,7 @@ export default async function handler(req: any, res: any) {
     const firstKey = ttsCache.keys().next().value;
     if (firstKey) ttsCache.delete(firstKey);
   }
-  ttsCache.set(rawText, audio);
+  ttsCache.set(cacheKey, audio);
   res.setHeader('Content-Type', audio.type);
   res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
   return res.status(200).send(audio.buf);

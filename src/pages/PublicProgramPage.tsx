@@ -23,6 +23,12 @@ import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
+import {
+  buildNextExerciseCue,
+  prefetchCoachCues,
+  unlockCoachAudio,
+  WORKOUT_CORE_CUES,
+} from '../lib/voiceCoach';
 
 export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -47,6 +53,19 @@ export const PublicProgramPage: React.FC = () => {
         if (p) {
           setPatient(p);
           recordPatientPresence(p, 'Egzersiz programını açtı').then(setPatient).catch(() => {});
+          const prgEx = p.programs?.[0]?.exercises || [];
+          if (prgEx.length > 0) {
+            prefetchCoachCues(
+              [
+                buildNextExerciseCue(prgEx[0].exerciseName),
+                ...(prgEx[1] ? [buildNextExerciseCue(prgEx[1].exerciseName)] : []),
+                WORKOUT_CORE_CUES.start,
+                WORKOUT_CORE_CUES.startHold,
+                WORKOUT_CORE_CUES.rest,
+              ],
+              'voice'
+            );
+          }
         }
       }
       setLoading(false);
@@ -293,6 +312,7 @@ export const PublicProgramPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    unlockCoachAudio();
                     setGuidedOpen(true);
                     if (patient) {
                       recordPatientPresence(

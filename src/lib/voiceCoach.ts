@@ -5,6 +5,19 @@
 
 export type CoachAudioMode = 'voice' | 'chimes' | 'mute';
 
+// Shared canonical Turkish cues so PublicProgramPage & GuidedWorkoutPlayer always hit the exact same cache
+export const WORKOUT_CORE_CUES = {
+  start: 'Başlayın. Kontrollü ve nefesle uyumlu şekilde.',
+  startHold: 'Başlayın. Pozisyonu kontrollü şekilde tutun, nefesinizi tutmayın.',
+  rest: 'Harika! Şimdi kısa bir dinlenme.',
+  allSetsDone: 'Tüm setler tamamlandı. Hareketi nasıl hissettiğinizi seçin.',
+  newSet: 'Yeni set başlıyor. Hazırsanız devam edelim.',
+  restOver: 'Dinlenme bitti, yeni sete başlayabilirsiniz.',
+  exerciseDone: 'Hareket bitti. Zorluk durumunu seçin.',
+};
+
+export const buildNextExerciseCue = (name: string) => `Sıradaki hareket: ${name}. Hazırlanın.`;
+
 const blobUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 let activeAudio: HTMLAudioElement | null = null;
@@ -17,7 +30,7 @@ function fetchCueUrl(clean: string): Promise<string | null> {
   if (pending) return pending;
   const p = (async () => {
     try {
-      const res = await fetch(`/api/tts?text=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/tts?v=2&text=${encodeURIComponent(clean)}`);
       if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) return null;
       const url = URL.createObjectURL(await res.blob());
       blobUrlCache.set(clean, url);
