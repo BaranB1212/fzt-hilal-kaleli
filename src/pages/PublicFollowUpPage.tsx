@@ -233,7 +233,8 @@ export const PublicFollowUpPage: React.FC = () => {
         `Güncel Ağrı: ${vasPain}/10 • Uyum: %${adherence}${
           difficultExercises ? ' • Zorlayan: ' + difficultExercises.slice(0, 60) : ''
         }${patientFeedback ? ' • Not: ' + patientFeedback.slice(0, 70) : ''}`,
-        '/panel'
+        '/panel',
+        'followUp'
       );
       setSubmittedMode(isEdit ? 'edit' : 'new');
       setEditingEntryId(null);

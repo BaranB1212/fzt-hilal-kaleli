@@ -259,7 +259,8 @@ export const PublicProgramPage: React.FC = () => {
       `${durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${painAfter}/10${
         problemNames.length > 0 ? ` • Zorlandığı: ${problemNames.join(', ')}` : ''
       }`,
-      '/panel'
+      '/panel',
+      'workoutCompleted'
     );
   };
 
@@ -318,7 +319,8 @@ export const PublicProgramPage: React.FC = () => {
       `${res.durationMinutes} dk • Yaptı: ${doneCount}, Zorlandı: ${hardCount}, Yapamadı: ${skippedCount} • Ağrı: ${res.overallPainAfter}/10${
         guidedProblemNames.length > 0 ? ` • Zorlandığı: ${guidedProblemNames.join(', ')}` : ''
       }`,
-      '/panel'
+      '/panel',
+      'workoutCompleted'
     );
   };
 

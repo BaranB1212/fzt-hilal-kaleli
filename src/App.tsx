@@ -44,7 +44,12 @@ import {
   subscribeDeviceToWebPush,
 } from './lib/deviceNotifications';
 import { NotificationPermissionBanner } from './components/NotificationPermissionBanner';
-import { computeAdminClinicalAlerts, isPassivePresenceAction } from './lib/adminAlerts';
+import {
+  classifyPatientActivityForNotification,
+  computeAdminClinicalAlerts,
+  isAdminNotifEnabled,
+  isPassivePresenceAction,
+} from './lib/adminAlerts';
 import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
@@ -310,8 +315,10 @@ const ClinicianApp: React.FC = () => {
 
   const totalBellBadge = unreadPatients.length + urgentAlertCount;
 
-  // Fire real device notification when a new meaningful patient activity arrives while Admin panel is open
+  // Fire real device notification ONLY for allowlisted & enabled patient events while Admin panel is open
   const seenActivityIdsRef = React.useRef<Set<string> | null>(null);
+  const settingsRef = React.useRef(settings);
+  settingsRef.current = settings;
   useEffect(() => {
     if (!isAdminAuth || activePatients.length === 0) return;
     if (seenActivityIdsRef.current === null) {
@@ -329,6 +336,8 @@ const ClinicianApp: React.FC = () => {
         .slice(0, 3);
       for (const a of p.activities || []) seen.add(a.id);
       for (const act of unseenMeaningful) {
+        const cat = classifyPatientActivityForNotification(act.action);
+        if (!cat || !isAdminNotifEnabled(settingsRef.current, cat)) continue;
         void showLocalDeviceNotification(
           `${p.fullName}`,
           act.action + (act.detail ? ` — ${act.detail}` : ''),
@@ -339,9 +348,10 @@ const ClinicianApp: React.FC = () => {
     }
   }, [isAdminAuth, activePatients]);
 
-  // Once-daily urgent clinical/package summary notification for Admin
+  // Once-daily urgent clinical/package summary notification (only if explicitly enabled in Settings)
   useEffect(() => {
     if (!isAdminAuth || urgentAlertCount === 0) return;
+    if (!isAdminNotifEnabled(settings, 'dailyClinicalSummary')) return;
     const todayKey = new Date().toISOString().slice(0, 10);
     const urgentList = adminAlerts.filter((a) => a.severity === 'urgent');
     const preview = urgentList
@@ -354,7 +364,7 @@ const ClinicianApp: React.FC = () => {
       '/panel',
       `fzt-adm-daily-${todayKey}`
     );
-  }, [isAdminAuth, urgentAlertCount, adminAlerts]);
+  }, [isAdminAuth, urgentAlertCount, adminAlerts, settings]);
 
   const markAllUnreadRead = async () => {
     const targets = unreadPatients;
@@ -733,6 +743,20 @@ const ClinicianApp: React.FC = () => {
                     })}
                   </div>
                 )}
+              </div>
+
+              <div className="pt-2 border-t border-[#EAE5DC] flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPatientId(null);
+                    setNav('settings');
+                    setShowNotifDropdown(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Bildirim Tercihleri
+                </button>
               </div>
             </div>
           </>

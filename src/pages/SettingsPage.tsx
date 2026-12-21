@@ -18,6 +18,10 @@ import {
 } from '../lib/driveBackup';
 import { isCloudEnabled } from '../lib/supabase';
 import { triggerFreePushNotification } from '../lib/notifications';
+import {
+  ADMIN_NOTIFICATION_OPTIONS,
+  DEFAULT_ADMIN_NOTIFICATION_PREFS,
+} from '../lib/adminAlerts';
 import { inferPackageMetrics } from '../components/PatientPackagesSection';
 
 interface SettingsPageProps {
@@ -419,8 +423,57 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </span>
         </div>
         <p className="text-xs text-[#5C6763] leading-relaxed">
-          Yeni web talebi, anamnez (kırmızı bayrak uyarılı), kontrol formu, seans tamamlama, mesaj, hesap değişikliği ve evde hizmet bilgi talepleri kayıtlı admin cihazlarına otomatik düşer. İsteğe bağlı olarak App Store’dan ücretsiz <strong>ntfy</strong> uygulamasını indirip ek kanal adı da tanımlayabilirsiniz.
+          Danışanın uygulamaya girmesi, portalda gezmesi veya seans başlatması <strong>hiçbir zaman bildirim göndermez</strong>. Yalnızca aşağıda seçtiğiniz önemli olaylarda cihazınıza bildirim düşer.
         </p>
+
+        {/* Per-category notification preference toggles */}
+        <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#1E2422]">Hangi Bildirimler Gelsin?</span>
+            <span className="text-[10px] text-[#5C6763]">Değişiklikler anında kaydedilir</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {ADMIN_NOTIFICATION_OPTIONS.map((opt) => {
+              const checked =
+                form.adminNotificationPrefs?.[opt.key] ?? DEFAULT_ADMIN_NOTIFICATION_PREFS[opt.key];
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={async () => {
+                    const nextPrefs = {
+                      ...DEFAULT_ADMIN_NOTIFICATION_PREFS,
+                      ...(form.adminNotificationPrefs || {}),
+                      [opt.key]: !checked,
+                    };
+                    const nextForm = { ...form, adminNotificationPrefs: nextPrefs };
+                    setForm(nextForm);
+                    await onSaveSettings(nextForm);
+                  }}
+                  aria-pressed={checked}
+                  className={`flex items-start justify-between gap-2.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    checked
+                      ? 'bg-white border-[#3B665B]/50 shadow-sm'
+                      : 'bg-[#F3F1ED] border-[#E5E0D8] opacity-75'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#1E2422]">{opt.label}</div>
+                    <div className="text-[10px] text-[#5C6763] leading-snug">{opt.description}</div>
+                  </div>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      checked ? 'bg-[#3B665B] text-white' : 'bg-[#DDD6CC] text-[#5C6763]'
+                    }`}
+                  >
+                    {checked ? 'Açık' : 'Kapalı'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <input
             placeholder="İsteğe bağlı ntfy kanal adı (örn. fzt-hilal-kaleli-2026)"

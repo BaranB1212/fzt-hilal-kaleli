@@ -407,6 +407,18 @@ export interface Patient {
   deletedAt?: string; // 5 günlük çöp kutusu (soft-delete) zaman damgası
 }
 
+export type AdminNotificationCategory =
+  | 'newLead'
+  | 'anamnesis'
+  | 'followUp'
+  | 'message'
+  | 'workoutCompleted'
+  | 'homeService'
+  | 'accountChange'
+  | 'dailyClinicalSummary';
+
+export type AdminNotificationPrefs = Record<AdminNotificationCategory, boolean>;
+
 export interface ClinicSettings {
   clinicianName: string;
   clinicianTitle: string;
@@ -430,4 +442,5 @@ export interface ClinicSettings {
   lastDriveBackupAt?: string; // Son başarılı Google Drive yedekleme zamanı (ISO)
   mediaDeletePassword?: string; // Veritabanından MR/PDF/fotoğraf silme güvenlik şifresi
   adminPushSubscriptions?: StoredPushSubscription[]; // Admin cihazlarının Web Push abonelikleri
+  adminNotificationPrefs?: Partial<AdminNotificationPrefs>; // Admin'in almak istediği bildirim türleri
 }

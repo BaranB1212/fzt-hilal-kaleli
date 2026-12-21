@@ -166,7 +166,8 @@ export const PublicPatientPortalPage: React.FC = () => {
         void triggerFreePushNotification(
           `👤 Hesap Bilgisi Güncellendi: ${cleanName}`,
           changeDetail,
-          '/panel'
+          '/panel',
+          'accountChange'
         );
       }
       setAccountSaved('Hesap ve iletişim bilgileriniz güvenle güncellendi ✓');
@@ -388,7 +389,9 @@ export const PublicPatientPortalPage: React.FC = () => {
     setSendingMsg(false);
     triggerFreePushNotification(
       `Yeni Danışan Mesajı: ${patient.fullName}`,
-      newMsg.text.slice(0, 120)
+      newMsg.text.slice(0, 120),
+      '/panel',
+      'message'
     );
   };
 
@@ -1252,7 +1255,8 @@ export const PublicPatientPortalPage: React.FC = () => {
                         void triggerFreePushNotification(
                           `🏠 Evde Hizmet Bilgi Talebi: ${patient.fullName}`,
                           `${srv.name} (${srv.price.toLocaleString('tr-TR')} ${srv.currency}) için bilgi istedi.`,
-                          '/panel'
+                          '/panel',
+                          'homeService'
                         );
                       }}
                       className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-xl bg-[#25D366] hover:bg-[#1EB958] text-white text-xs font-bold"

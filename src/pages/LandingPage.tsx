@@ -261,7 +261,8 @@ export const LandingPage: React.FC = () => {
       `${gender === 'Kadin' ? 'Kadın' : 'Erkek'} • ${phone.trim()}${
         reqPkgSummary ? ` • ${reqPkgSummary}` : ''
       } • ${complaint.trim().slice(0, 80)}`,
-      '/panel'
+      '/panel',
+      'newLead'
     );
 
     const summaryMsg = `Merhaba Fzt. Hilal Kaleli, web sitenizden ön değerlendirme talebi oluşturdum.\nAd Soyad: ${fullName.trim()}\nAlan: ${

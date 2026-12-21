@@ -549,7 +549,8 @@ export const PublicAnamnesisPage: React.FC = () => {
       activeRedFlags > 0 || severePain
         ? `${activeRedFlags > 0 ? `${activeRedFlags} kırmızı bayrak • ` : ''}Ağrı İ:${finalForm.vasPainRest}/10 A:${finalForm.vasPainActivity}/10 • ${fileSummary}`
         : `${patient.fullName} anamnez formunu doldurdu. Aktivite VAS: ${finalForm.vasPainActivity}/10 • ${fileSummary}.`,
-      '/panel'
+      '/panel',
+      'anamnesis'
     );
     setSaving(false);
     setSubmitted(true);
