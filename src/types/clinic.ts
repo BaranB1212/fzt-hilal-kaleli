@@ -2,11 +2,31 @@ export type ClinicalFocus = 'ortopedik' | 'postur' | 'hamilelik' | 'fitness';
 
 export type ClinicalConditionTag =
   | 'hamilelik'
+  | 'dogum_sonrasi'
   | 'bel_fitigi'
   | 'boyun_fitigi'
+  | 'skolyoz'
+  | 'kifoz_postur'
   | 'diz_meniskus'
   | 'omuz'
-  | 'postur';
+  | 'eklem_dostu';
+
+export const CLINICAL_CONDITION_META: {
+  id: ClinicalConditionTag;
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+}[] = [
+  { id: 'hamilelik', label: 'Hamilelik Güvenli (Prenatal)', shortLabel: 'Hamilelik', badgeClass: 'bg-[#FBF0EC] text-[#8A4F2B] border-[#ECD2C4]' },
+  { id: 'dogum_sonrasi', label: 'Doğum Sonrası (Postpartum)', shortLabel: 'Doğum Sonrası', badgeClass: 'bg-[#F8EFF6] text-[#7A3B6E] border-[#E7CEE2]' },
+  { id: 'bel_fitigi', label: 'Bel Fıtığı / Lomber Uygun', shortLabel: 'Bel Fıtığı', badgeClass: 'bg-[#EEF5F2] text-[#2B5A4C] border-[#CDE0D8]' },
+  { id: 'boyun_fitigi', label: 'Boyun Fıtığı / Servikal Uygun', shortLabel: 'Boyun Fıtığı', badgeClass: 'bg-[#EEF4FA] text-[#26547C] border-[#CBE0F2]' },
+  { id: 'skolyoz', label: 'Skolyoz / Omurga Dengesi', shortLabel: 'Skolyoz', badgeClass: 'bg-[#F3F0FA] text-[#4E3880] border-[#DBD2F2]' },
+  { id: 'kifoz_postur', label: 'Kifoz & Masa Başı Postür', shortLabel: 'Kifoz / Postür', badgeClass: 'bg-[#F4F6EC] text-[#4B5E25] border-[#DCE3C5]' },
+  { id: 'diz_meniskus', label: 'Diz & Menisküs Koruyucu', shortLabel: 'Diz / Menisküs', badgeClass: 'bg-[#FEF6E8] text-[#8C5A14] border-[#F4DFB8]' },
+  { id: 'omuz', label: 'Omuz & Rotator Manşet', shortLabel: 'Omuz / Rotator', badgeClass: 'bg-[#EDF7F7] text-[#1F6166] border-[#C6E5E7]' },
+  { id: 'eklem_dostu', label: 'Eklem Dostu / Düşük Darbeli', shortLabel: 'Eklem Dostu', badgeClass: 'bg-[#F3F4F6] text-[#374151] border-[#D1D5DB]' },
+];
 
 export type ImagingRecency =
   | 'son_3_ay'

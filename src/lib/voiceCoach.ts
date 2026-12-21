@@ -6,7 +6,42 @@
 export type CoachAudioMode = 'voice' | 'chimes' | 'mute';
 
 const blobUrlCache = new Map<string, string>();
+const inflight = new Map<string, Promise<string | null>>();
 let activeAudio: HTMLAudioElement | null = null;
+let speakSeq = 0;
+
+function fetchCueUrl(clean: string): Promise<string | null> {
+  const hit = blobUrlCache.get(clean);
+  if (hit) return Promise.resolve(hit);
+  const pending = inflight.get(clean);
+  if (pending) return pending;
+  const p = (async () => {
+    try {
+      const res = await fetch(`/api/tts?text=${encodeURIComponent(clean)}`);
+      if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) return null;
+      const url = URL.createObjectURL(await res.blob());
+      blobUrlCache.set(clean, url);
+      return url;
+    } catch {
+      return null;
+    } finally {
+      inflight.delete(clean);
+    }
+  })();
+  inflight.set(clean, p);
+  return p;
+}
+
+/** Pre-generates natural voice cues in the background so they play instantly later. */
+export function prefetchCoachCues(texts: string[], mode: CoachAudioMode) {
+  if (mode !== 'voice') return;
+  texts
+    .map((t) => t.trim().slice(0, 175))
+    .filter(Boolean)
+    .forEach((t) => {
+      void fetchCueUrl(t);
+    });
+}
 
 export function playStudioChime(kind: 'tick' | 'start' | 'rest' | 'complete', mode: CoachAudioMode) {
   if (mode === 'mute') return;
@@ -112,18 +147,14 @@ export async function speakCoachCue(text: string, mode: CoachAudioMode) {
   const clean = text.trim().slice(0, 175);
   if (!clean) return;
   stopCoachAudio();
+  const mySeq = ++speakSeq;
 
   try {
-    let url = blobUrlCache.get(clean);
+    const url = await fetchCueUrl(clean);
+    if (mySeq !== speakSeq) return; // a newer cue superseded this one
     if (!url) {
-      const res = await fetch(`/api/tts?text=${encodeURIComponent(clean)}`);
-      if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) {
-        speakNaturalBrowserFallback(clean);
-        return;
-      }
-      const blob = await res.blob();
-      url = URL.createObjectURL(blob);
-      blobUrlCache.set(clean, url);
+      speakNaturalBrowserFallback(clean);
+      return;
     }
     const audio = new Audio(url);
     activeAudio = audio;

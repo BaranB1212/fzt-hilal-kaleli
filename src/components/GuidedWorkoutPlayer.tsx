@@ -23,6 +23,7 @@ import { ExerciseVisual } from './ExerciseVisual';
 import {
   CoachAudioMode,
   playStudioChime,
+  prefetchCoachCues,
   speakCoachCue,
   stopCoachAudio,
   unlockCoachAudio,
@@ -40,6 +41,21 @@ interface GuidedWorkoutPlayerProps {
 }
 
 type Phase = 'countdown' | 'active' | 'rest' | 'feedback' | 'summary';
+
+// 5 sn hazırlık: doğal sesli koçun hareket adını rahatça söylemesine zaman tanır
+const COUNTDOWN_SEC = 5;
+
+// Sayı içermeyen genel ifadeler bir kez üretilir, tüm hareketlerde anında (önbellekten) çalar
+const CUE = {
+  start: 'Başlayın. Kontrollü ve nefesle uyumlu şekilde.',
+  startHold: 'Başlayın. Pozisyonu kontrollü şekilde tutun, nefesinizi tutmayın.',
+  rest: 'Harika! Şimdi kısa bir dinlenme.',
+  allSetsDone: 'Tüm setler tamamlandı. Hareketi nasıl hissettiğinizi seçin.',
+  newSet: 'Yeni set başlıyor. Hazırsanız devam edelim.',
+  restOver: 'Dinlenme bitti, yeni sete başlayabilirsiniz.',
+  exerciseDone: 'Hareket bitti. Zorluk durumunu seçin.',
+};
+const nextCue = (name: string) => `Sıradaki hareket: ${name}. Hazırlanın.`;
 
 function parseFirstNumber(text?: string, fallback = 0): number {
   if (!text) return fallback;
@@ -61,7 +77,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
   // Timers
   const [totalElapsedSec, setTotalElapsedSec] = useState(0);
-  const [phaseSec, setPhaseSec] = useState(3);
+  const [phaseSec, setPhaseSec] = useState(COUNTDOWN_SEC);
   const [breathStep, setBreathStep] = useState<'al' | 'tut' | 'ver'>('al');
 
   // Voice coach & Sound (3 modes: Natural Turkish Studio Voice / Studio Chimes Only / Mute)
@@ -96,6 +112,24 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const speak = (text: string) => {
     speakCoachCue(text, audioModeRef.current);
   };
+
+  // Doğal sesli koç: genel ifadeler + ilk iki hareket arka planda önceden hazırlanır
+  useEffect(() => {
+    prefetchCoachCues(
+      [
+        ...(exercises[0] ? [nextCue(exercises[0].exerciseName)] : []),
+        ...Object.values(CUE),
+        ...(exercises[1] ? [nextCue(exercises[1].exerciseName)] : []),
+      ],
+      audioModeRef.current
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const upcoming = exercises[exIndex + 1];
+    if (upcoming) prefetchCoachCues([nextCue(upcoming.exerciseName)], audioModeRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exIndex]);
 
   // Unlock mobile/desktop audio on mount & cleanup on unmount
   useEffect(() => {
@@ -158,8 +192,8 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   // Announce exercise on countdown start
   useEffect(() => {
     if (phase === 'countdown' && currentEx) {
-      setPhaseSec(3);
-      speak(`Sıradaki hareket: ${currentEx.exerciseName}. Hazırlanın.`);
+      setPhaseSec(COUNTDOWN_SEC);
+      speak(nextCue(currentEx.exerciseName));
       playStudioChime('tick', audioModeRef.current);
     }
   }, [exIndex, phase]);
@@ -213,9 +247,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       setPhase('active');
       if (holdSeconds > 0) {
         setPhaseSec(holdSeconds);
-        speak(`Başlayın. ${holdSeconds} saniye boyunca kontrollü tutun.`);
+        speak(CUE.startHold);
       } else {
-        speak(`Başlayın. ${currentEx?.reps || ''} tekrar, kontrollü nefesle.`);
+        speak(CUE.start);
       }
       return;
     }
@@ -225,10 +259,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       if (currentSet < totalSets) {
         setPhase('rest');
         setPhaseSec(restSeconds);
-        speak(`Harika! ${restSeconds} saniye dinlenin.`);
+        speak(CUE.rest);
       } else {
         setPhase('feedback');
-        speak('Tüm setler tamamlandı. Hareketi değerlendirin.');
+        speak(CUE.allSetsDone);
       }
       return;
     }
@@ -239,9 +273,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       setPhase('active');
       if (holdSeconds > 0) {
         setPhaseSec(holdSeconds);
-        speak(`Yeni set başlıyor. ${holdSeconds} saniye tutun.`);
+        speak(CUE.newSet);
       } else {
-        speak('Dinlenme bitti, yeni sete başlayabilirsiniz.');
+        speak(CUE.restOver);
       }
     }
   }, [phaseSec, phase, paused, holdSeconds, currentSet, totalSets, restSeconds, currentEx]);
@@ -251,9 +285,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     setPhase('active');
     setPhaseSec(holdSeconds);
     if (holdSeconds > 0) {
-      speak(`Başlayın. ${holdSeconds} saniye tutun.`);
+      speak(CUE.startHold);
     } else {
-      speak(`Başlayın. ${currentEx?.reps || ''} tekrar.`);
+      speak(CUE.start);
     }
   };
 
@@ -262,10 +296,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     if (currentSet < totalSets) {
       setPhase('rest');
       setPhaseSec(restSeconds);
-      speak(`Set ${currentSet} tamamlandı. ${restSeconds} saniye dinlenin.`);
+      speak(CUE.rest);
     } else {
       setPhase('feedback');
-      speak('Hareket bitti. Zorluk durumunu seçin.');
+      speak(CUE.exerciseDone);
     }
   };
 
@@ -288,7 +322,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       setExIndex((i) => i + 1);
       setCurrentSet(1);
       setPhase('countdown');
-      setPhaseSec(3);
+      setPhaseSec(COUNTDOWN_SEC);
     } else {
       playStudioChime('complete', audioModeRef.current);
       setPhase('summary');
@@ -530,6 +564,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                   photoFrames={currentEx.photoFrames}
                   svgAnimationType={currentEx.svgAnimationType}
                   name={currentEx.exerciseName}
+                  autoPlayVideo
                   className="w-full h-[32vh] sm:h-[40vh] min-h-[210px] max-h-[390px]"
                 />
 

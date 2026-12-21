@@ -46,6 +46,7 @@ import {
   ProgramExercise,
   ServicePackage,
   UploadedImage,
+  CLINICAL_CONDITION_META,
 } from '../types/clinic';
 import {
   appendActivity,
@@ -109,6 +110,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [exSearch, setExSearch] = useState('');
   const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
   const [showPicker, setShowPicker] = useState(false);
+  const [pickerConds, setPickerConds] = useState<string[]>([]);
   const [showTemplates, setShowTemplates] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<ClinicalTemplate[]>(() => loadCustomTemplates());
   const [newTplName, setNewTplName] = useState('');
@@ -858,8 +860,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       const hasMedia = Boolean(ex.videoUrl || (ex.photoFrames && ex.photoFrames.length > 0) || ex.gifUrl);
       if (!hasMedia) return false;
       if (pickerDomain !== 'all' && ex.domain !== pickerDomain) return false;
+      if (pickerConds.length && !pickerConds.every((c) => ((ex.safeFor || []) as string[]).includes(c))) return false;
       const q = exSearch.trim().toLowerCase();
-      if (!q) return pickerDomain === 'all' ? ex.domain !== 'fitness' : true;
+      if (!q) return pickerDomain === 'all' && !pickerConds.length ? ex.domain !== 'fitness' : true;
       return (
         ex.name.toLowerCase().includes(q) ||
         (ex.englishName || '').toLowerCase().includes(q) ||
@@ -1714,6 +1717,22 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     ))}
                   </div>
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CLINICAL_CONDITION_META.map((m) => {
+                    const on = pickerConds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPickerConds((prev) => (on ? prev.filter((x) => x !== m.id) : [...prev, m.id]))}
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer ${on ? m.badgeClass : 'bg-white text-[#5C6763] border-[#CBD8D3]'}`}
+                      >
+                        {on ? '✓ ' : '+ '}
+                        {m.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto pr-1">
                   {pickerMatches.map((ex) => (
                     <div
@@ -1733,6 +1752,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         <div className="text-[11px] text-[#5C6763] truncate">
                           {ex.region} • {ex.equipment}
                         </div>
+                        {ex.pregnancySafe && (
+                          <div className="text-[10px] font-semibold text-[#8A4F2B] mt-0.5">✓ Hamilelikte güvenli</div>
+                        )}
                       </div>
                       <button
                         type="button"

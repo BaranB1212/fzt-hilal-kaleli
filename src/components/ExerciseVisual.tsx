@@ -12,9 +12,22 @@ interface ExerciseVisualProps {
   svgAnimationType?: ExerciseItem['svgAnimationType'];
   name: string;
   className?: string;
+  /** Canlı egzersiz oynatıcısında YouTube videosunu otomatik/sessiz/döngülü başlatır */
+  autoPlayVideo?: boolean;
 }
 
-function getYouTubeEmbedUrl(url?: string): string | null {
+function getYouTubeId(url?: string): string | null {
+  if (!url) return null;
+  const m = url.trim().match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/);
+  return m?.[1] || null;
+}
+
+function getYouTubeEmbedUrl(url?: string, autoplay = false): string | null {
+  const id = getYouTubeId(url);
+  if (id) {
+    const base = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`;
+    return autoplay ? `${base}&autoplay=1&mute=1&loop=1&playlist=${id}` : `${base}&autoplay=1`;
+  }
   if (!url) return null;
   const trimmed = url.trim();
   const patterns = [
@@ -43,6 +56,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   svgAnimationType,
   name,
   className = 'w-full h-44',
+  autoPlayVideo = false,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [frameIdx, setFrameIdx] = useState(0);
@@ -92,8 +106,27 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
     return undefined;
   }, [exerciseId, photoFrames, name, svgAnimationType]);
 
-  const ytEmbed = getYouTubeEmbedUrl(videoUrl);
-  const directVid = isDirectVideo(videoUrl);
+  // Auto-upgrade legacy/saved patient program exercises to latest physiotherapist videos & smooth GIFs
+  const matchedCore = useMemo(() => {
+    if (exerciseId) {
+      const byId = PHYSIO_EXERCISES.find((e) => e.id === exerciseId);
+      if (byId) return byId;
+    }
+    const lower = name.toLocaleLowerCase('tr-TR');
+    return PHYSIO_EXERCISES.find(
+      (e) =>
+        e.name.toLocaleLowerCase('tr-TR') === lower ||
+        lower.includes(e.name.toLocaleLowerCase('tr-TR').split('(')[0].trim()) ||
+        (e.englishName && lower.includes(e.englishName.toLocaleLowerCase('tr-TR')))
+    );
+  }, [exerciseId, name]);
+
+  const effectiveVideoUrl = videoUrl || matchedCore?.videoUrl;
+  const effectiveGifUrl = gifUrl || matchedCore?.gifUrl;
+
+  const ytEmbed = getYouTubeEmbedUrl(effectiveVideoUrl, autoPlayVideo);
+  const ytId = getYouTubeId(effectiveVideoUrl);
+  const directVid = isDirectVideo(effectiveVideoUrl);
   const hasPhotos = Array.isArray(resolvedPhotoFrames) && resolvedPhotoFrames.length > 0;
 
   useEffect(() => {
@@ -109,17 +142,17 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
     setImgError(false);
     setFrameIdx(0);
     setShowVideoEmbed(false);
-  }, [videoUrl, gifUrl, exerciseId, name]);
+  }, [effectiveVideoUrl, effectiveGifUrl, exerciseId, name]);
 
   // 1. Direct MP4 / WebM real HD trainer video player (MacFit-style autoPlay + object-contain)
-  if (directVid && videoUrl) {
+  if (directVid && effectiveVideoUrl) {
     return (
       <div
         className={`relative overflow-hidden rounded-2xl bg-[#111514] border border-[#E6E1D8] flex items-center justify-center ${className}`}
       >
         <video
-          key={videoUrl}
-          src={videoUrl}
+          key={effectiveVideoUrl}
+          src={effectiveVideoUrl}
           poster={thumbUrl}
           autoPlay
           controls
@@ -136,7 +169,34 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   }
 
   // 2. YouTube / Shorts embedded video (either active or click-to-play)
-  if (ytEmbed && (showVideoEmbed || (!hasPhotos && !gifUrl))) {
+  if (ytEmbed && ytId && !showVideoEmbed && !autoPlayVideo) {
+    return (
+      <div
+        className={`relative overflow-hidden rounded-2xl bg-black border border-[#E6E1D8] cursor-pointer group ${className}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setShowVideoEmbed(true);
+        }}
+      >
+        <img
+          src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+          alt={name}
+          loading="lazy"
+          className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+        />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="w-14 h-14 rounded-full bg-[#C94A38]/95 group-hover:scale-110 transition-transform flex items-center justify-center shadow-lg">
+            <Play className="w-6 h-6 text-white ml-0.5" />
+          </span>
+        </span>
+        <span className="absolute top-2 right-2 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046]/90 text-white pointer-events-none">
+          Fizyoterapist Videosu
+        </span>
+      </div>
+    );
+  }
+
+  if (ytEmbed && (showVideoEmbed || autoPlayVideo || (!hasPhotos && !effectiveGifUrl))) {
     return (
       <div
         className={`relative overflow-hidden rounded-2xl bg-black border border-[#E6E1D8] ${className}`}
@@ -153,14 +213,14 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   }
 
   // 3. Smooth continuous animated GIF (ExerciseDB — fits screen cleanly with object-contain!)
-  if (gifUrl && !imgError) {
+  if (effectiveGifUrl && !imgError) {
     return (
       <div
         className={`relative overflow-hidden rounded-2xl bg-white border border-[#E6E1D8] flex items-center justify-center ${className}`}
       >
         <img
-          key={gifUrl}
-          src={gifUrl}
+          key={effectiveGifUrl}
+          src={effectiveGifUrl}
           alt={name}
           loading="lazy"
           onError={() => setImgError(true)}

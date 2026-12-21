@@ -1,6 +1,7 @@
 import { ExerciseItem } from '../types/clinic';
+import { PHYSIO_VIDEO_EXERCISES, PHYSIO_VIDEO_OVERRIDES } from './physioVideoExercises';
 
-export const PHYSIO_EXERCISES: ExerciseItem[] = [
+const BASE_PHYSIO_EXERCISES: ExerciseItem[] = [
   // ================= BEL & OMURGA =================
   {
     id: 'physio_cat_cow',
@@ -20,7 +21,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Akut bel fıtığı atağında aşırı bel çukurlaştırma veya ağrı yaratan uç noktalardan kaçının.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'boyun_fitigi', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'boyun_fitigi', 'skolyoz', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -40,7 +41,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Bacağa yayılan ağrı veya uyuşma artarsa hareketi derhal sonlandırın. Hamilelikte uygulanmaz.',
     pregnancySafe: false,
-    safeFor: ['bel_fitigi', 'postur'],
+    safeFor: ['bel_fitigi', 'kifoz_postur'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -58,9 +59,9 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
       'Nefes verirken alt karnınızı nazikçe içeri çekerek bel boşluğunu yere doğru yaklaştırın.',
       '5 saniye kontrollü tutun, nefes alırken nötr pozisyona dönün.',
     ],
-    cautions: 'Nefesinizi tutmayın; 20. haftadan sonra hamilelerde ayakta/duvarda Pelvik Tilt uygulayın.',
-    pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
+    cautions: 'Nefesinizi tutmayın. Hamilelikte sırtüstü yatış önerilmez — bunun yerine Ayakta / Duvarda Pelvik Tilt uygulayın.',
+    pregnancySafe: false,
+    safeFor: ['dogum_sonrasi', 'bel_fitigi', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -80,7 +81,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Tüm gebelik trimesterlerinde ve bel fıtığında güvenle uygulanabilir.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'postur', 'diz_meniskus'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'skolyoz', 'kifoz_postur', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -100,7 +101,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Belde kavislenme veya keskin ağrı olursa hareket açısını küçültün. Hamilelikte uygulanmaz.',
     pregnancySafe: false,
-    safeFor: ['bel_fitigi', 'diz_meniskus'],
+    safeFor: ['bel_fitigi', 'skolyoz', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -120,7 +121,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'İleri diz menisküs ağrısında diz altına yastık yerleştirerek açıyı azaltın.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'skolyoz', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -140,7 +141,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Şiddetli elektriklenme veya uyuşma artışı olursa diz açısını azaltın.',
     pregnancySafe: false,
-    safeFor: ['bel_fitigi', 'diz_meniskus'],
+    safeFor: ['bel_fitigi', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
@@ -162,7 +163,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Menisküs ve diz ameliyatı sonrası temel kuadriseps egzersizidir; beliniz yerden kalkmamalıdır.',
     pregnancySafe: false,
-    safeFor: ['diz_meniskus'],
+    safeFor: ['diz_meniskus', 'dogum_sonrasi', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -182,7 +183,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Menisküs ve hamilelik döneminde diz eklemine aşırı yük bindirmeden kalça kuvvetlendirmek için idealdir.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'diz_meniskus', 'bel_fitigi', 'skolyoz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -201,8 +202,8 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
       '25–30 saniye nefes alıp vererek tutun.',
     ],
     cautions: 'Diz içinde batma olursa ayak bileğini hafifçe serbest bırakın.',
-    pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
+    pregnancySafe: false,
+    safeFor: ['dogum_sonrasi', 'bel_fitigi', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -220,9 +221,9 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
       'Nefes verirken kalça kaslarınızı sıkarak leğen kemiğinizi omuz-diz düz bir çizgi olana dek kaldırın.',
       'Tepede 3 saniye bekleyin, omurları tek tek indirerek başlangıca dönün.',
     ],
-    cautions: 'Belinizi aşırı yukarı itip çukurlaştırmayın; güç belden değil kalça ve topuklardan gelmelidir.',
-    pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus', 'postur'],
+    cautions: 'Belinizi aşırı yukarı itip çukurlaştırmayın; güç belden değil kalça ve topuklardan gelmelidir. Hamilelikte (özellikle 16. haftadan sonra) sırtüstü uzun süre yatılmaz — doğum sonrası dönem için uygundur.',
+    pregnancySafe: false,
+    safeFor: ['dogum_sonrasi', 'bel_fitigi', 'diz_meniskus', 'skolyoz', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -242,7 +243,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Diz kapağı hassasiyeti varsa arka dizin altına katlanmış havlu koyun.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'kifoz_postur'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -261,8 +262,8 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
       'Hassas noktalarda 20–30 saniye derin nefesle bekleyin.',
     ],
     cautions: 'Doğrudan kemik çıkıntısı veya şiddetli siyatik sinir hattı üzerine sert baskı yapmayın.',
-    pregnancySafe: true,
-    safeFor: ['hamilelik', 'bel_fitigi', 'diz_meniskus'],
+    pregnancySafe: false,
+    safeFor: ['bel_fitigi', 'diz_meniskus'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -282,7 +283,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Hamilelikte bacak ödemi ve kramp azaltmaya yardımcı olur; ani bırakmadan yavaş inin.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'diz_meniskus', 'bel_fitigi', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -302,7 +303,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Belinizi aşırı çukurlaştırmayın; arka topuk yerden kesinlikle kalkmamalıdır.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'diz_meniskus', 'bel_fitigi'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'diz_meniskus', 'bel_fitigi', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
@@ -324,7 +325,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Omuzu yukarı kaldırmayın, ağrısız eklem açıklığında çalışın.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'omuz', 'postur', 'boyun_fitigi'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'omuz', 'kifoz_postur', 'boyun_fitigi', 'skolyoz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -344,7 +345,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Omuz önünde sıkışma ağrısı olursa açıyı küçültün ve direnci azaltın.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'omuz', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'omuz', 'kifoz_postur'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
 
@@ -366,7 +367,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Boyun fıtığı ve düzleşmede güvenlidir; kola yayılan uyuşma veya baş dönmesi olursa durun.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'boyun_fitigi', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'boyun_fitigi', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -386,7 +387,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Başınızı sertçe itmeyin; baş dönmesi veya kolda elektriklenme olursa durun.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'boyun_fitigi', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'boyun_fitigi', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -406,7 +407,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Boynunuzu öne uzatmayın ve omuzları kulaklara doğru çekmeyin.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'boyun_fitigi', 'omuz', 'postur'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'boyun_fitigi', 'omuz', 'kifoz_postur', 'skolyoz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -426,7 +427,7 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Akut bel fıtığında derin ve zorlayıcı rotasyon yapmayın.',
     pregnancySafe: false,
-    safeFor: ['postur', 'boyun_fitigi'],
+    safeFor: ['kifoz_postur', 'skolyoz'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
   {
@@ -446,7 +447,15 @@ export const PHYSIO_EXERCISES: ExerciseItem[] = [
     ],
     cautions: 'Omuz önünde keskin batma olursa açıyı küçültün.',
     pregnancySafe: true,
-    safeFor: ['hamilelik', 'omuz', 'postur', 'boyun_fitigi'],
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'omuz', 'kifoz_postur', 'boyun_fitigi', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • HD Video / Akıcı Klinik Animasyon',
   },
+];
+
+// Temel hareketler birebir fizyoterapist videosuyla eşleştirilir (GIF yedek olarak kalır) + yeni videolu klinik hareketler
+export const PHYSIO_EXERCISES: ExerciseItem[] = [
+  ...BASE_PHYSIO_EXERCISES.map((ex) =>
+    PHYSIO_VIDEO_OVERRIDES[ex.id] && !ex.videoUrl ? { ...ex, videoUrl: PHYSIO_VIDEO_OVERRIDES[ex.id] } : ex
+  ),
+  ...PHYSIO_VIDEO_EXERCISES,
 ];

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Dumbbell, HeartHandshake, Plus, Search, Sparkles, X } from 'lucide-react';
-import { ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
+import { CLINICAL_CONDITION_META, ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { generateId } from '../lib/storage';
 
@@ -37,7 +37,8 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const [newGifUrl, setNewGifUrl] = useState('');
   const [newInstructions, setNewInstructions] = useState('');
   const [newCautions, setNewCautions] = useState('');
-  const [newPregSafe, setNewPregSafe] = useState(true);
+  const [newPregSafe, setNewPregSafe] = useState(false);
+  const [newTags, setNewTags] = useState<ClinicalConditionTag[]>([]);
 
   const regions = useMemo(() => {
     const set = new Set(exercises.map((e) => e.region));
@@ -52,10 +53,10 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
       if (!hasMedia) return false;
       if (domain !== 'all' && ex.domain !== domain) return false;
       if (mediaFilter === 'video' && !ex.videoUrl) return false;
-      if (mediaFilter === 'animated_gif' && !ex.gifUrl) return false;
+      if (mediaFilter === 'animated_gif' && (!ex.gifUrl || ex.videoUrl)) return false;
       if (region !== 'all' && ex.region !== region) return false;
       if (conditionFilters.length > 0) {
-        const tags = ex.safeFor || (ex.pregnancySafe ? ['hamilelik'] : []);
+        const tags: string[] = ex.safeFor || (ex.pregnancySafe ? ['hamilelik'] : []);
         const matchesAll = conditionFilters.every((cf) => tags.includes(cf));
         if (!matchesAll) return false;
       }
@@ -90,6 +91,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
         .filter(Boolean),
       cautions: newCautions.trim() || 'Ağrısız eklem açıklığında uygulayın.',
       pregnancySafe: newPregSafe,
+      safeFor: Array.from(new Set([...newTags, ...(newPregSafe ? (['hamilelik'] as ClinicalConditionTag[]) : [])])),
       source: 'Fzt. Hilal Kaleli Özel',
       isCustom: true,
     };
@@ -187,7 +189,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               { id: 'all', label: `Tümü (${exercises.length.toLocaleString('tr-TR')})` },
               {
                 id: 'video',
-                label: `HD Gerçek Video (${exercises.filter((e) => Boolean(e.videoUrl)).length})`,
+                label: `Gerçek Video (${exercises.filter((e) => Boolean(e.videoUrl)).length})`,
               },
               {
                 id: 'animated_gif',
@@ -219,16 +221,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             Klinik Duruma Göre Güvenli Egzersiz Filtresi (Birden fazla seçebilirsiniz)
           </div>
           <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'hamilelik', label: 'Hamilelik Güvenli' },
-                { id: 'bel_fitigi', label: 'Bel Fıtığı / Lomber Uygun' },
-                { id: 'boyun_fitigi', label: 'Boyun Fıtığı / Servikal Uygun' },
-                { id: 'diz_meniskus', label: 'Diz & Menisküs Koruyucu' },
-                { id: 'omuz', label: 'Omuz / Rotator Uygun' },
-                { id: 'postur', label: 'Postür & Kifoz / Skolyoz' },
-              ] as { id: ClinicalConditionTag; label: string }[]
-            ).map((cf) => {
+            {CLINICAL_CONDITION_META.map((cf) => {
               const active = conditionFilters.includes(cf.id);
               return (
                 <button
@@ -247,7 +240,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                   }`}
                 >
                   {active ? '✓ ' : '+ '}
-                  {cf.label}
+                  {cf.label} ({exercises.filter((e) => (e.safeFor || []).includes(cf.id)).length})
                 </button>
               );
             })}
@@ -305,9 +298,20 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                 <span className="truncate">{ex.equipment} • {ex.muscle}</span>
               </div>
             </div>
-            {ex.pregnancySafe && (
-              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#8A4F2B]">
-                <HeartHandshake className="w-3 h-3" /> Hamilelikte Güvenli
+            {(ex.safeFor || []).length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {ex.pregnancySafe && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#8A4F2B]">
+                    <HeartHandshake className="w-3 h-3" />
+                  </span>
+                )}
+                {CLINICAL_CONDITION_META.filter((m) => m.id !== 'eklem_dostu' && (ex.safeFor || []).includes(m.id))
+                  .slice(0, 4)
+                  .map((m) => (
+                    <span key={m.id} className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${m.badgeClass}`}>
+                      {m.shortLabel}
+                    </span>
+                  ))}
               </div>
             )}
           </div>
@@ -373,6 +377,23 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 
             <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-3.5 text-xs text-[#8E2A1D]">
               <strong>Klinik Uyarı:</strong> {selectedEx.cautions}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase text-[#3B665B]">Klinik Uygunluk</div>
+              <div className="flex flex-wrap gap-1.5">
+                {CLINICAL_CONDITION_META.map((m) => {
+                  const ok = (selectedEx.safeFor || []).includes(m.id);
+                  return (
+                    <span
+                      key={m.id}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${ok ? m.badgeClass : 'bg-white text-[#A8B0AC] border-[#E5E0D8] line-through'}`}
+                    >
+                      {ok ? '✓' : '✕'} {m.shortLabel}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Quick assign to patient */}
@@ -515,6 +536,22 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                 />
                 Hamilelikte güvenli
               </label>
+              <div className="flex flex-wrap gap-1.5">
+                {CLINICAL_CONDITION_META.filter((m) => m.id !== 'hamilelik').map((m) => {
+                  const on = newTags.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setNewTags((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))}
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer ${on ? m.badgeClass : 'bg-white text-[#5C6763] border-[#DDD6CC]'}`}
+                    >
+                      {on ? '✓ ' : '+ '}
+                      {m.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <button

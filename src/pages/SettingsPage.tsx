@@ -28,7 +28,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [pkgToast, setPkgToast] = useState('');
   const [editingPkg, setEditingPkg] = useState<ServicePackage | null>(null);
   const [isNewPkg, setIsNewPkg] = useState(false);
+  const [serverAi, setServerAi] = useState<{ hasServerKey: boolean; keyHint: string; primaryModel: string } | null>(null);
   const cloudActive = isCloudEnabled();
+
+  useEffect(() => {
+    fetch('/api/ai-analyze', { method: 'GET' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.hasServerKey === 'boolean') setServerAi(d);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setForm(settings);
@@ -41,7 +51,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return;
     }
     setApiTestStatus('Test ediliyor...');
-    for (const model of ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.0-flash']) {
+    for (const model of ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest']) {
       try {
         const r = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
@@ -227,14 +237,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <Sparkles className="w-5 h-5" />
             <h2 className="font-editorial text-xl font-bold">Yapay Zeka Analizi (Google AI Studio — Gemini)</h2>
           </div>
-          {form.geminiApiKey.trim() && (
+          {serverAi?.hasServerKey ? (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]">
+              ✓ Sunucuya Gömülü & Aktif ({serverAi.keyHint})
+            </span>
+          ) : form.geminiApiKey.trim() ? (
             <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]">
               ✓ Cihazda Kayıtlı (Güvenli)
             </span>
-          )}
+          ) : null}
         </div>
         <p className="text-xs text-[#5C6763]">
-          Canlı sitede sunucu API anahtarı zaten aktiftir. İsterseniz kendi Google AI Studio anahtarınızı da buraya kaydedebilirsiniz — anahtarınız yalnızca bu cihazda saklanır (asla veritabanına sızmaz) ve sayfayı yenilediğinizde silinmez.
+          {serverAi?.hasServerKey
+            ? `Google AI Studio anahtarı sunucuya (Vercel) gömülüdür; tarayıcıya ve veritabanına asla gönderilmez. Buraya ayrıca anahtar girmenize gerek yoktur. Analiz modeli: ${serverAi.primaryModel} (MR/PDF eklerinde 30–90 sn sürebilir).`
+            : 'Canlı sitede sunucu API anahtarı kullanılır. İsterseniz yedek olarak kendi Google AI Studio anahtarınızı buraya kaydedebilirsiniz — yalnızca bu cihazda saklanır ve sayfayı yenilediğinizde silinmez.'}
         </p>
         <div className="flex flex-wrap gap-2">
           <div className="relative flex-1 min-w-[220px]">

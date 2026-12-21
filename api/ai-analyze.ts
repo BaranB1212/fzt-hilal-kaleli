@@ -32,6 +32,16 @@ function verifySignedToken(token: string, secret: string): Record<string, unknow
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  // Lightweight health check for Settings page (never reveals the key itself)
+  if (req.method === 'GET') {
+    const k = (process.env.GEMINI_API_KEY || '').trim();
+    return res.status(200).json({
+      ok: true,
+      hasServerKey: Boolean(k),
+      keyHint: k ? `${k.slice(0, 4)}…${k.slice(-4)}` : '',
+      primaryModel: 'gemini-3.5-flash',
+    });
+  }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -105,11 +115,21 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  const candidateModels = ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  // Root cause fix: gemini-2.5-flash / 2.0-flash return 404 for this key; gemini-3.5-flash needs
+  // 15-42s with MR/PDF attachments. Keep total budget safely under Vercel Hobby 60s maxDuration.
+  const startedAt = Date.now();
+  const TOTAL_BUDGET_MS = 56_000;
+  const candidateModels: { model: string; timeoutMs: number; useLowThinking?: boolean }[] = [
+    { model: 'gemini-3.5-flash', timeoutMs: 44_000, useLowThinking: true },
+    { model: 'gemini-flash-lite-latest', timeoutMs: 11_000 },
+  ];
   let lastError = '';
-  for (const model of candidateModels) {
+  const errors: string[] = [];
+  for (const { model, timeoutMs, useLowThinking } of candidateModels) {
+    const remaining = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+    if (remaining < 5_000) break;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 22000);
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remaining));
     try {
       const upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -121,27 +141,50 @@ export default async function handler(req: any, res: any) {
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.15, maxOutputTokens: 4096 },
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.15,
+              maxOutputTokens: 16384,
+              ...(useLowThinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+            },
           }),
         }
       );
       clearTimeout(timer);
 
       if (!upstream.ok) {
-        lastError = `${model}: HTTP ${upstream.status}`;
+        let detail = '';
+        try {
+          const errJson: any = await upstream.json();
+          detail = String(errJson?.error?.message || '').slice(0, 160);
+        } catch {
+          /* ignore */
+        }
+        lastError = `${model}: HTTP ${upstream.status}${detail ? ` — ${detail}` : ''}`;
+        errors.push(lastError);
         continue;
       }
       const data = await upstream.json();
-      const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const partsOut: any[] = data?.candidates?.[0]?.content?.parts || [];
+      const rawText: string = partsOut.map((p: any) => (typeof p?.text === 'string' && !p?.thought ? p.text : '')).join('');
       const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsed = JSON.parse(cleanedText);
-      return res.status(200).json({ ok: true, model, visionCount: validImages.length, result: parsed });
+      return res.status(200).json({
+        ok: true,
+        model,
+        visionCount: validImages.length,
+        elapsedSec: Math.round((Date.now() - startedAt) / 100) / 10,
+        result: parsed,
+      });
     } catch (err: any) {
       clearTimeout(timer);
-      lastError = `${model}: ${err?.name === 'AbortError' ? 'Zaman aşımı' : err?.message || 'Hata'}`;
+      lastError = `${model}: ${err?.name === 'AbortError' ? `Zaman aşımı (${Math.round(timeoutMs / 1000)} sn)` : err?.message || 'Hata'}`;
+      errors.push(lastError);
       // try next model
     }
   }
 
-  return res.status(502).json({ error: `Gemini AI servisine ulaşılamadı (${lastError || 'bilinmeyen hata'}).` });
+  return res
+    .status(502)
+    .json({ error: `Gemini AI servisine ulaşılamadı (${errors.join(' | ') || lastError || 'bilinmeyen hata'}).` });
 }

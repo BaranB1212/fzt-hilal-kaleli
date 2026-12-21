@@ -95,8 +95,27 @@ function writeLocal<T>(key: string, value: T): void {
 }
 
 // ================= SETTINGS =================
+// Dedicated device-only key slot: nothing else in the app ever overwrites it (fixes "API key kayboluyor").
+const GEMINI_LOCAL_KEY = 'fzt_gemini_api_key_v2';
+function readDedicatedGeminiKey(): string {
+  try {
+    return localStorage.getItem(GEMINI_LOCAL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+export function writeDedicatedGeminiKey(key: string): void {
+  try {
+    if (key.trim()) localStorage.setItem(GEMINI_LOCAL_KEY, key.trim());
+    else localStorage.removeItem(GEMINI_LOCAL_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function loadSettings(): Promise<ClinicSettings> {
-  const local = { ...DEFAULT_CLINIC_SETTINGS, ...readLocal<Partial<ClinicSettings>>(KEYS.SETTINGS, {}) };
+  const localRaw = { ...DEFAULT_CLINIC_SETTINGS, ...readLocal<Partial<ClinicSettings>>(KEYS.SETTINGS, {}) };
+  const local: ClinicSettings = { ...localRaw, geminiApiKey: readDedicatedGeminiKey() || localRaw.geminiApiKey || '' };
   const sb = getSupabaseClient();
   if (!sb) return local;
   try {
@@ -121,6 +140,7 @@ export async function loadSettings(): Promise<ClinicSettings> {
 }
 
 export async function saveSettings(settings: ClinicSettings): Promise<void> {
+  writeDedicatedGeminiKey(settings.geminiApiKey || '');
   writeLocal(KEYS.SETTINGS, settings);
   const sb = getSupabaseClient();
   if (!sb) return;
