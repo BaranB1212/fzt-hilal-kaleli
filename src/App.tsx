@@ -895,10 +895,15 @@ const ClinicianApp: React.FC = () => {
       {reportState && (
         <PrintableReport
           mode={reportState.mode}
-          patient={reportState.patient}
+          patient={
+            reportState.patient
+              ? activePatients.find((p) => p.id === reportState.patient?.id) || reportState.patient
+              : undefined
+          }
           program={reportState.program}
           exercises={allExercises}
           settings={settings}
+          onUpdatePatient={handleUpdatePatient}
           onClose={() => setReportState(null)}
         />
       )}

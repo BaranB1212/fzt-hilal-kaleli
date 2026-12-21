@@ -1,10 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, Loader2, Pencil, Printer, Save, X } from 'lucide-react';
 import { ClinicSettings, ExerciseItem, ExerciseProgram, Patient } from '../types/clinic';
 import { BrandLogo } from './BrandLogo';
 import { BodyMap, describePainAreas } from './BodyMap';
 import { ExerciseVisual } from './ExerciseVisual';
 import { PHYSIO_EXERCISES } from '../data/physioExercises';
 import { formatDateTr } from '../lib/storage';
+import { downloadReportPdf } from '../lib/pdfGenerator';
 
 export type ReportMode = 'anamnez_dolu' | 'anamnez_bos' | 'egzersiz_programi' | 'aylik_rapor';
 
@@ -14,6 +17,7 @@ interface PrintableReportProps {
   program?: ExerciseProgram;
   exercises?: ExerciseItem[];
   settings: ClinicSettings;
+  onUpdatePatient?: (next: Patient) => Promise<void>;
   onClose: () => void;
 }
 
@@ -38,8 +42,84 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
   program,
   exercises,
   settings,
+  onUpdatePatient,
   onClose,
 }) => {
+  const [downloading, setDownloading] = useState(false);
+  const [downloadMsg, setDownloadMsg] = useState('');
+  const [downloadErr, setDownloadErr] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editReport, setEditReport] = useState(patient?.clinicianReport || '');
+  const [editSummary, setEditSummary] = useState(patient?.quickClinicianNote || '');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  useEffect(() => {
+    setEditReport(patient?.clinicianReport || '');
+    setEditSummary(patient?.quickClinicianNote || '');
+  }, [patient?.id, patient?.clinicianReport, patient?.quickClinicianNote]);
+
+  // Isolate print output so window.print() NEVER prints the background admin/portal page
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.body.classList.add('printing-report');
+    const titleLabel =
+      mode === 'anamnez_bos'
+        ? 'Fzt_Hilal_Kaleli_Anamnez_Formu'
+        : mode === 'anamnez_dolu'
+          ? `${patient?.fullName || 'Danisan'}_Anamnez_Raporu`
+          : mode === 'egzersiz_programi'
+            ? `${patient?.fullName || 'Danisan'}_Egzersiz_Recetesi`
+            : `${patient?.fullName || 'Danisan'}_Gelisim_Raporu`;
+    document.title = titleLabel;
+    return () => {
+      document.body.classList.remove('printing-report');
+      document.title = prevTitle;
+    };
+  }, [mode, patient?.fullName]);
+
+  const handleDownloadPdf = async () => {
+    setDownloading(true);
+    setDownloadErr('');
+    setDownloadMsg('');
+    try {
+      const filename = await downloadReportPdf({
+        mode,
+        patient,
+        program,
+        exercises,
+        settings,
+      });
+      setDownloadMsg(`İndirildi: ${filename}`);
+      window.setTimeout(() => setDownloadMsg(''), 5000);
+    } catch (err: any) {
+      setDownloadErr(err?.message || 'PDF oluşturulamadı. Yazdır seçeneğini kullanabilirsiniz.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleSaveInlineEdit = async () => {
+    if (!patient || !onUpdatePatient) return;
+    setSavingEdit(true);
+    try {
+      await onUpdatePatient({
+        ...patient,
+        clinicianReport: editReport,
+        quickClinicianNote: editSummary,
+        lastClinicianTouchAt: new Date().toISOString(),
+      });
+      setEditing(false);
+      setDownloadMsg('Rapor içeriği kaydedildi ve önizleme güncellendi.');
+      window.setTimeout(() => setDownloadMsg(''), 4000);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const canEditContent = Boolean(
+    patient && onUpdatePatient && (mode === 'aylik_rapor' || mode === 'egzersiz_programi')
+  );
+
   const catalogLookup = useMemo(() => {
     const map = new Map<string, ExerciseItem>();
     for (const ex of PHYSIO_EXERCISES) map.set(ex.id, ex);
@@ -58,34 +138,130 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
 
   const anm = patient?.anamnesis;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-[#1E2422]/70 backdrop-blur-sm overflow-y-auto p-4 md:p-8 print:static print:bg-white print:p-0 print:overflow-visible">
+  return createPortal(
+    <div
+      id="printable-report-root"
+      className="fixed inset-0 z-[100] bg-[#1E2422]/75 backdrop-blur-sm overflow-y-auto p-3 sm:p-6 md:p-8"
+    >
       {/* Action Bar (hidden when printing) */}
-      <div className="no-print max-w-[210mm] mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#1E2422] text-white px-5 py-3 rounded-2xl shadow-lg">
-        <div>
-          <div className="text-sm font-semibold">Fzt. Hilal Kaleli — Standart A4 Çıktı Önizleme</div>
-          <div className="text-xs text-[#D7E4DF]">
-            iPad veya PC’de "PDF Olarak Kaydet / Yazdır" seçeneği ile kusursuz Türkçe PDF alabilirsiniz.
+      <div className="no-print max-w-[210mm] mx-auto mb-3 sm:mb-4 bg-[#1E2422] text-white px-4 sm:px-5 py-3 rounded-2xl shadow-lg space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold">Fzt. Hilal Kaleli — Standart A4 PDF &amp; Çıktı</div>
+            <div className="text-xs text-[#D7E4DF]">
+              {mode === 'anamnez_bos'
+                ? 'Danışanın bilgisayardan veya telefondan doğrudan yazıp işaretleyebileceği doldurulabilir PDF olarak indirilir.'
+                : 'Tek tıkla temiz PDF indirin veya yalnızca bu belgeyi yazdırın.'}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditContent && (
+              <button
+                type="button"
+                onClick={() => setEditing((e) => !e)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                {editing ? 'Düzenlemeyi Kapat' : 'İçeriği Düzenle'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#4A7C6F] hover:bg-[#3B665B] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {downloading
+                ? 'Hazırlanıyor...'
+                : mode === 'anamnez_bos'
+                  ? 'Doldurulabilir PDF İndir'
+                  : 'PDF İndir'}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" /> Yazdır
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" /> Kapat
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => window.print()}
-            className="px-4 py-2 rounded-xl bg-[#4A7C6F] hover:bg-[#3B665B] text-white text-sm font-semibold transition-colors cursor-pointer"
-          >
-            PDF İndir / Yazdır
-          </button>
-          <button
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors cursor-pointer"
-          >
-            Kapat
-          </button>
-        </div>
+        {downloadMsg && (
+          <div className="text-xs font-semibold text-[#BBF7D0] bg-[#14532D]/60 px-3 py-1.5 rounded-xl">
+            ✓ {downloadMsg}
+          </div>
+        )}
+        {downloadErr && (
+          <div className="text-xs font-semibold text-[#FECACA] bg-[#7F1D1D]/70 px-3 py-1.5 rounded-xl">
+            {downloadErr}
+          </div>
+        )}
       </div>
 
+      {/* Inline Report Content Editor (hidden when printing) */}
+      {editing && canEditContent && (
+        <div className="no-print max-w-[210mm] mx-auto mb-4 bg-white rounded-2xl border border-[#3B665B]/40 shadow-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-editorial text-lg font-bold text-[#1E2422]">
+              Rapor İçeriğini Düzenle ({patient?.fullName})
+            </h3>
+            <span className="text-[11px] text-[#5C6763]">Değişiklikler anında PDF ve önizlemeye yansır</span>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-[#3B665B]">
+              Fzt. Hilal Kaleli Klinik Değerlendirmesi (Uzun Metin)
+            </label>
+            <textarea
+              rows={6}
+              value={editReport}
+              onChange={(e) => setEditReport(e.target.value)}
+              placeholder="Danışana özel klinik değerlendirme, yol haritası ve önerilerinizi buraya yazabilirsiniz..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm text-[#1E2422] focus:outline-none focus:border-[#3B665B]"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-[#3B665B]">
+              Kısa Klinik Değerlendirme Özeti
+            </label>
+            <textarea
+              rows={2}
+              value={editSummary}
+              onChange={(e) => setEditSummary(e.target.value)}
+              placeholder="Kısa özet / takip notu..."
+              className="w-full px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm text-[#1E2422] focus:outline-none focus:border-[#3B665B]"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD6CC] text-xs font-semibold text-[#5C6763] cursor-pointer"
+            >
+              İptal
+            </button>
+            <button
+              type="button"
+              disabled={savingEdit}
+              onClick={handleSaveInlineEdit}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {savingEdit ? 'Kaydediliyor...' : 'Kaydet & Güncelle'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* A4 Document Sheet */}
-      <div className="max-w-[210mm] mx-auto bg-white shadow-2xl print:shadow-none rounded-2xl print:rounded-none overflow-hidden border border-[#E5E0D8] print:border-0">
+      <div className="printable-sheet max-w-[210mm] mx-auto bg-white shadow-2xl print:shadow-none rounded-2xl print:rounded-none overflow-hidden border border-[#E5E0D8] print:border-0">
         {/* Unified Brand Header */}
         <div className="bg-[#3B665B] text-white px-8 py-6 flex items-center justify-between gap-4">
           <BrandLogo
@@ -460,6 +636,70 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
                 <p className="text-sm text-[#1E2422]">{patient.quickClinicianNote || 'Genel takip notu girilmedi.'}</p>
               </div>
 
+              {/* Son 30 Gün Egzersiz Takibi Özeti */}
+              {(() => {
+                const cutoff30 = Date.now() - 30 * 86400000;
+                const recent = (patient.workoutLogs || []).filter(
+                  (w) => new Date(w.completedAt).getTime() >= cutoff30
+                );
+                const totalMin = recent.reduce((a, w) => a + (w.durationMinutes || 0), 0);
+                const pains = recent
+                  .map((w) => w.overallPainAfter)
+                  .filter((v): v is number => typeof v === 'number');
+                const avgPain = pains.length
+                  ? (pains.reduce((a, b) => a + b, 0) / pains.length).toFixed(1)
+                  : '—';
+                return (
+                  <section className="print-break-inside-avoid">
+                    <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
+                      Son 30 Gün Egzersiz Takibi ({recent.length} Seans)
+                    </h2>
+                    {recent.length === 0 ? (
+                      <p className="text-xs text-[#5C6763]">Son 30 günde kayıtlı egzersiz seansı bulunmuyor.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#1E2422] bg-[#FAF8F5] border border-[#E5E0D8] rounded-lg px-3 py-2">
+                          Toplam Süre: <strong>{totalMin} dk</strong> • Ortalama Seans Sonrası Ağrı: <strong>{avgPain}/10</strong>
+                        </div>
+                        <div className="space-y-1.5">
+                          {recent.slice(0, 10).map((w) => {
+                            const done = w.items.filter((i) => i.status === 'yaptim').length;
+                            const hard = w.items.filter((i) => i.status === 'zorlandim').length;
+                            const skip = w.items.filter((i) => i.status === 'yapamadim').length;
+                            return (
+                              <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 text-xs border border-[#EAE5DC] rounded-lg px-3 py-1.5">
+                                <span className="font-semibold text-[#3B665B]">{formatDateTr(w.completedAt)} — {w.durationMinutes} dk</span>
+                                <span className="text-[#4A5551]">
+                                  Yaptı: {done} • Zorlandı: {hard} • Yapamadı: {skip}
+                                  {typeof w.overallPainAfter === 'number' ? ` • Ağrı: ${w.overallPainAfter}/10` : ''}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+
+              {/* Klinik Ölçek Skorları */}
+              {patient.scaleResults && patient.scaleResults.length > 0 && (
+                <section className="print-break-inside-avoid">
+                  <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
+                    Klinik Ölçek Skorları ({patient.scaleResults.length} Kayıt)
+                  </h2>
+                  <div className="space-y-1.5">
+                    {patient.scaleResults.map((sc) => (
+                      <div key={sc.id} className="flex items-center justify-between text-xs border border-[#EAE5DC] rounded-lg px-3 py-2">
+                        <span className="font-semibold text-[#1E2422]">{formatDateTr(sc.date)} — {sc.scaleName}</span>
+                        <span className="font-bold text-[#3B665B]">%{sc.scorePercent} ({sc.severityLabel})</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <section>
                 <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
                   Haftalık / Aylık Kontrol Geçmişi ({patient.followUps.length} Kayıt)
@@ -499,6 +739,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

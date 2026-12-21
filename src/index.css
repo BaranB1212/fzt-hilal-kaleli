@@ -70,6 +70,32 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  /* Bulletproof print isolation: when PrintableReport is open, NEVER print background app/portal */
+  body.printing-report > *:not(#printable-report-root) {
+    display: none !important;
+  }
+
+  body.printing-report #printable-report-root {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+
+  body.printing-report #printable-report-root .printable-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
 }
 
 /* ===== Klinik Ağrı Haritası: zonklama efektleri ===== */
