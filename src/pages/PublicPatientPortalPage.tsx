@@ -36,7 +36,7 @@ import { clearPatientSession, getRememberedPatient, setRememberedPatient } from 
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
-import { getSubscriptionStats } from '../components/PatientPackagesSection';
+import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -197,6 +197,7 @@ export const PublicPatientPortalPage: React.FC = () => {
 
   const hasAnamnesis = Boolean(patient.anamnesis);
   const activeProgram = patient.programs[0];
+  const exerciseAccess = getExerciseAccessState(patient);
   const isFemale = patient.anamnesis?.gender === 'Kadin';
   const homeServices = isFemale
     ? packages.filter((p) => p.active && p.category === 'evde_terapi')
@@ -441,28 +442,63 @@ export const PublicPatientPortalPage: React.FC = () => {
             </div>
           </Link>
 
-          <Link
-            to={`/program/${patient.token}`}
-            className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
-          >
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#EBF2EF] text-[#2B5046] flex items-center justify-center">
-                <Dumbbell className="w-5 h-5" />
+          {exerciseAccess.hasAccess ? (
+            <Link
+              to={`/program/${patient.token}`}
+              className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#EBF2EF] text-[#2B5046] flex items-center justify-center">
+                    <Dumbbell className="w-5 h-5" />
+                  </div>
+                  {exerciseAccess.remainingDays !== null && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#EBF7F0] text-[#1C5C3A] text-[10px] font-bold border border-[#A6D8BC]">
+                      {exerciseAccess.remainingDays} gün kaldı
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#1E2422]">2. Egzersiz Programım</h2>
+                  <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
+                    {activeProgram
+                      ? `${activeProgram.exercises.length} hareketlik canlı sesli & aynalı programınız hazır.`
+                      : 'Anamneziniz incelendikten sonra programınız burada açılacaktır.'}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-bold text-base text-[#1E2422]">2. Egzersiz Programım</h2>
-                <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
-                  {activeProgram
-                    ? `${activeProgram.exercises.length} hareketlik canlı sesli & aynalı programınız hazır.`
-                    : 'Anamneziniz incelendikten sonra programınız burada açılacaktır.'}
-                </p>
+              <div className="flex items-center justify-between text-xs font-bold text-[#3B665B] pt-2 border-t border-[#F0ECE4]">
+                <span>{activeProgram ? 'Canlı Seansı Aç' : 'Bekleniyor'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+          ) : (
+            <div className="bg-[#FAF8F5] rounded-3xl border border-dashed border-[#D6CFC4] p-6 flex flex-col justify-between gap-4 opacity-90">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#ECE7DF] text-[#6E6A63] flex items-center justify-center">
+                    <Dumbbell className="w-5 h-5" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FFF8EB] text-[#8A5A2B] text-[10px] font-bold border border-[#E5C9A8]">
+                    {exerciseAccess.reason === 'expired' ? 'Süre Doldu' : 'Kilitli'}
+                  </span>
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#4A4640]">2. Egzersiz Programım</h2>
+                  <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
+                    {exerciseAccess.reason === 'expired'
+                      ? 'Paket süreniz tamamlandı. Egzersizlerinize yeniden erişmek için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
+                      : 'Paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs font-bold text-[#7C756C] pt-2 border-t border-[#E5E0D8]">
+                <span>
+                  {exerciseAccess.reason === 'expired' ? 'Paket Yenileme Gerekli' : 'Paket Başlatılması Bekleniyor'}
+                </span>
               </div>
             </div>
-            <div className="flex items-center justify-between text-xs font-bold text-[#3B665B] pt-2 border-t border-[#F0ECE4]">
-              <span>{activeProgram ? 'Canlı Seansı Aç' : 'Bekleniyor'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </div>
-          </Link>
+          )}
 
           <Link
             to={`/form/takip/${patient.token}`}

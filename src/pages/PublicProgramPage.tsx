@@ -23,6 +23,7 @@ import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
+import { getExerciseAccessState } from '../components/PatientPackagesSection';
 import {
   buildNextExerciseCue,
   prefetchCoachCues,
@@ -217,6 +218,7 @@ export const PublicProgramPage: React.FC = () => {
   }
 
   const latestProgram = patient?.programs?.[0];
+  const exerciseAccess = getExerciseAccessState(patient);
   const unreadProgramNotifs = (patient?.patientNotifications || []).filter(
     (n) => !n.read && n.type === 'program_update'
   );
@@ -233,7 +235,34 @@ export const PublicProgramPage: React.FC = () => {
     await savePatient(next);
   };
 
-  if (!patient || !latestProgram) {
+  if (!patient || !exerciseAccess.hasAccess) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-4 shadow-sm">
+          <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">
+            {exerciseAccess.reason === 'expired'
+              ? 'Paket Süreniz Tamamlandı'
+              : 'Egzersiz Programı Henüz Açılmadı'}
+          </h1>
+          <p className="text-sm text-[#5C6763] leading-relaxed">
+            {exerciseAccess.reason === 'expired'
+              ? 'Egzersiz programınıza yeniden erişim sağlamak ve yeni dönemi planlamak için Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
+              : 'Aktif paketiniz başlatıldığında egzersiz programınız burada açılacaktır.'}
+          </p>
+          {token && (
+            <Link
+              to={`/danisan/${token}`}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Danışan Portalına Dön
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!latestProgram) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="bg-white rounded-3xl p-8 border border-[#E5E0D8] text-center max-w-md space-y-3">
@@ -299,9 +328,16 @@ export const PublicProgramPage: React.FC = () => {
         <div className="bg-white rounded-3xl border-2 border-[#3B665B]/30 p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="inline-block px-3 py-0.5 rounded-full bg-[#EBF2EF] text-[#2B5046] text-[11px] font-bold">
-                {latestProgram.phase} • {latestProgram.validWeeks} Hafta
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-block px-3 py-0.5 rounded-full bg-[#EBF2EF] text-[#2B5046] text-[11px] font-bold">
+                  {latestProgram.phase} • {latestProgram.validWeeks} Hafta
+                </span>
+                {exerciseAccess.remainingDays !== null && (
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC] text-[11px] font-bold">
+                    Aktif Paket • {exerciseAccess.remainingDays} gün kaldı
+                  </span>
+                )}
+              </div>
               <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#1E2422] mt-1">
                 {latestProgram.title}
               </h1>

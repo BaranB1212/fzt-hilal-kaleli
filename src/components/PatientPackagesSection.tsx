@@ -152,6 +152,52 @@ export function getSubscriptionStats(sub: PatientPackageSubscription) {
   };
 }
 
+export interface ExerciseAccessState {
+  hasAccess: boolean;
+  reason: 'active' | 'pending_start' | 'expired' | 'no_package';
+  activeSub?: PatientPackageSubscription;
+  packageName?: string;
+  remainingDays: number | null;
+  remainingSessions: number | null;
+}
+
+/** Danışanın egzersiz programını görüp göremeyeceğini belirler: aktif & başlatılmış paket şarttır. */
+export function getExerciseAccessState(patient?: Patient | null): ExerciseAccessState {
+  const subs = patient?.subscriptions || [];
+  if (subs.length === 0) {
+    return { hasAccess: false, reason: 'no_package', remainingDays: null, remainingSessions: null };
+  }
+
+  let hasPending = false;
+  let hasEnded = false;
+
+  for (const sub of subs) {
+    const st = getSubscriptionStats(sub);
+    if (st.effectiveStatus === 'aktif' && Boolean(sub.startedAt)) {
+      return {
+        hasAccess: true,
+        reason: 'active',
+        activeSub: sub,
+        packageName: sub.packageName,
+        remainingDays: st.remainingDays,
+        remainingSessions: st.remainingSessions,
+      };
+    }
+    if (st.effectiveStatus === 'bekliyor' || (!sub.startedAt && sub.status !== 'iptal')) {
+      hasPending = true;
+    } else if (st.effectiveStatus === 'tamamlandi' || st.effectiveStatus === 'yandi') {
+      hasEnded = true;
+    }
+  }
+
+  return {
+    hasAccess: false,
+    reason: hasPending ? 'pending_start' : hasEnded ? 'expired' : 'no_package',
+    remainingDays: null,
+    remainingSessions: null,
+  };
+}
+
 interface PatientPackagesSectionProps {
   patient: Patient;
   packages: ServicePackage[];
@@ -711,7 +757,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
               value={subNote}
               onChange={(e) => setSubNote(e.target.value)}
               placeholder="Opsiyonel not (örn: Manuel terapi + TENS, özel anlaşma...)"
-              className="flex-1 min-w-[200px] max-w-md px-3 py-1.5 rounded-xl border border-[#DDD6CC] bg-white text-xs"
+              className="w-full sm:flex-1 min-w-0 max-w-full sm:max-w-md px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-xs"
             />
           </div>
         </form>
@@ -801,8 +847,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       {sub.note && <div className="text-xs text-[#4A5551] italic">{sub.note}</div>}
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Action Buttons — Mobile-friendly wrapped full-width row */}
+                    <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5E0D8]/70">
                       {!sub.startedAt && (
                         <button
                           type="button"
@@ -810,7 +856,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             setStartingId(startingId === sub.id ? null : sub.id);
                             setStartDateInput(todayIso());
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer flex-1 sm:flex-none"
                         >
                           <Play className="w-3.5 h-3.5" /> Paketi Başlat
                         </button>
@@ -826,7 +872,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                               setLogDateInput(todayIso());
                               setLogNoteInput('');
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#8A4F2B] hover:bg-[#6E3C1E] text-white text-xs font-bold cursor-pointer flex-1 sm:flex-none"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" /> Hizmet Verildi (-1 Seans)
                           </button>
@@ -836,7 +882,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           href={buildWhatsAppUrl(patient.phone, waReminderMsg)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC] text-[11px] font-bold"
+                          className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-xl bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC] text-[11px] font-bold"
                           title="Danışana WhatsApp'tan kalan hak / süre hatırlatması gönder"
                         >
                           <MessageCircle className="w-3.5 h-3.5" /> Hatırlat
@@ -845,7 +891,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => (isEditingThis ? setEditingSubId(null) : openEditSub(sub))}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD6CC] text-[#25423B] hover:bg-[#FAF8F5] text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-xl bg-white border border-[#DDD6CC] text-[#25423B] hover:bg-[#FAF8F5] text-xs font-bold cursor-pointer"
                         title="Paket süresi, seans sayısı veya 6 aylık kullanım hakkını elle düzenle"
                       >
                         <Pencil className="w-3.5 h-3.5" /> Düzenle
@@ -853,7 +899,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteSubscription(sub.id)}
-                        className="p-1.5 rounded-xl text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center p-2 rounded-xl text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
                         title="Paketi Sil"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1040,42 +1086,48 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
                   {/* Inline Start Date Picker */}
                   {startingId === sub.id && (
-                    <div className="bg-white border border-[#3B665B] rounded-xl p-3 flex flex-wrap items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[#3B665B]" />
-                      <span className="text-xs font-bold text-[#25423B]">Başlangıç Tarihi:</span>
+                    <div className="bg-white border border-[#3B665B] rounded-xl p-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-[#3B665B]" />
+                        <span className="text-xs font-bold text-[#25423B]">Başlangıç Tarihi:</span>
+                      </div>
                       <input
                         type="date"
                         value={startDateInput}
                         onChange={(e) => setStartDateInput(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] text-xs"
+                        className="w-full sm:w-auto px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleStartSubscription(sub)}
-                        className="px-3 py-1.5 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
-                      >
-                        Onayla &amp; Başlat
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStartingId(null)}
-                        className="p-1 text-[#5C6763] cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleStartSubscription(sub)}
+                          className="flex-1 sm:flex-none min-h-[38px] px-4 py-2 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Onayla &amp; Başlat
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStartingId(null)}
+                          className="p-2 text-[#5C6763] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
                   {/* Inline Log Session Form (defaults to active today date, editable!) */}
                   {loggingId === sub.id && (
-                    <div className="bg-white border border-[#8A4F2B] rounded-xl p-3 flex flex-wrap items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[#8A4F2B]" />
-                      <span className="text-xs font-bold text-[#4A2E1B]">Hizmet Tarihi:</span>
+                    <div className="bg-white border border-[#8A4F2B] rounded-xl p-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-[#8A4F2B]" />
+                        <span className="text-xs font-bold text-[#4A2E1B]">Hizmet Tarihi:</span>
+                      </div>
                       <input
                         type="date"
                         value={logDateInput}
                         onChange={(e) => setLogDateInput(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] text-xs"
+                        className="w-full sm:w-auto px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
                       />
                       <input
                         value={logNoteInput}

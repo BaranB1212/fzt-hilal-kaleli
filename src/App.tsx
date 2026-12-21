@@ -37,6 +37,7 @@ import { PHYSIO_EXERCISES } from './data/physioExercises';
 import { BrandLogo } from './components/BrandLogo';
 import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
+import { InstallAppGuide } from './components/InstallAppGuide';
 import { isRememberedAdminValid, setRememberedAdmin, setSessionToken } from './lib/security';
 import { DashboardPage } from './pages/DashboardPage';
 import { PatientsListPage } from './pages/PatientsListPage';
@@ -605,6 +606,7 @@ export function App() {
         />
         <Route path="*" element={<LandingPage />} />
       </Routes>
+      <InstallAppGuide />
     </BrowserRouter>
   );
 }

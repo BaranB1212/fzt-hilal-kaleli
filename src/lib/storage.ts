@@ -578,6 +578,24 @@ export async function compressImageFile(file: File, maxWidth = 1280, quality = 0
 }
 
 // ================= BACKUP / RESTORE =================
+const LAST_BACKUP_KEY = 'fzt_last_backup_at';
+
+export function getLastBackupAt(): string | null {
+  try {
+    return localStorage.getItem(LAST_BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function markBackupDone(): void {
+  try {
+    localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function exportFullBackup(): Promise<string> {
   const [patients, packages, settings, customExercises] = await Promise.all([
     loadPatients(),
@@ -585,6 +603,7 @@ export async function exportFullBackup(): Promise<string> {
     loadSettings(),
     loadCustomExercises(),
   ]);
+  markBackupDone();
   return JSON.stringify(
     {
       exportedAt: new Date().toISOString(),

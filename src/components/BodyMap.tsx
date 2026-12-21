@@ -343,22 +343,23 @@ export const BodyMap: React.FC<BodyMapProps> = ({
     });
 
     return (
-      <div key={view} className="flex flex-col items-center w-full">
+      <div key={view} className="flex flex-col items-center w-full min-w-0 overflow-hidden">
         <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#25423B] mb-1.5">{title}</div>
-        <div className="relative w-full flex justify-center">
-          <span className="absolute top-[18%] left-0.5 sm:left-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{leftHint}</span>
-          <span className="absolute top-[18%] right-0.5 sm:right-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{rightHint}</span>
+        <div className="relative w-full min-w-0 flex justify-center">
+          <span className="absolute top-[18%] left-1 sm:left-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{leftHint}</span>
+          <span className="absolute top-[18%] right-1 sm:right-2 text-[9px] sm:text-[10px] font-bold text-[#6E7A75] tracking-wider">{rightHint}</span>
           <svg
             ref={(el) => {
               svgRefs.current[view] = el;
             }}
             viewBox={data.viewBox}
+            preserveAspectRatio="xMidYMid meet"
             style={{ aspectRatio: `${vbW} / ${vbH}`, width: '100%', height: 'auto' }}
             className={
               compact
                 ? 'max-w-[130px] select-none'
                 : viewMode === 'both'
-                  ? 'max-w-[240px] sm:max-w-[260px] select-none touch-manipulation'
+                  ? 'max-w-[270px] sm:max-w-[260px] select-none touch-manipulation'
                   : 'max-w-[320px] select-none touch-manipulation'
             }
             role="img"
@@ -643,9 +644,9 @@ export const BodyMap: React.FC<BodyMapProps> = ({
           compact
             ? 'grid-cols-2 gap-2 p-2'
             : viewMode === 'both'
-              ? 'grid-cols-2 gap-2 sm:gap-4 p-2.5 sm:p-4'
+              ? 'grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-4'
               : 'grid-cols-1 gap-4 p-3 sm:p-5'
-        } bg-[#FAF8F5] rounded-3xl border border-[#E5E0D8] justify-items-center`}
+        } bg-[#FAF8F5] rounded-3xl border border-[#E5E0D8] justify-items-center overflow-hidden`}
       >
         {renderBody('front')}
         {renderBody('back')}

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   Instagram,
   MessageCircle,
@@ -14,7 +15,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Patient } from '../types/clinic';
-import { buildWhatsAppUrl, daysSince, formatRelativeTr } from '../lib/storage';
+import {
+  buildWhatsAppUrl,
+  daysSince,
+  exportFullBackup,
+  formatRelativeTr,
+  getLastBackupAt,
+} from '../lib/storage';
 
 interface DashboardPageProps {
   patients: Patient[];
@@ -33,6 +40,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 }) => {
   const [activityFilter, setActivityFilter] = useState<'danisan' | 'tumu'>('danisan');
   const [copiedLeadId, setCopiedLeadId] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupAt());
+  const backupOverdue = !lastBackupIso || daysSince(lastBackupIso) >= 7;
+
+  const handleQuickBackup = async () => {
+    setBackupBusy(true);
+    try {
+      const json = await exportFullBackup();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fzt-hilal-kaleli-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setLastBackupIso(new Date().toISOString());
+    } finally {
+      setBackupBusy(false);
+    }
+  };
   const pendingLeads = patients.filter((p) => p.status === 'beklemede');
   const activeCount = patients.filter((p) => p.status === 'aktif').length;
   const onlineNowCount = patients.filter(
@@ -87,6 +114,29 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Haftalık Veri Yedeği Hatırlatıcısı */}
+      {backupOverdue && (
+        <div className="bg-[#FFF9EE] border border-[#E5C9A8] rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="space-y-0.5">
+            <div className="text-xs font-extrabold text-[#7C3E00]">
+              Haftalık Veri Yedeği {lastBackupIso ? `(${formatRelativeTr(lastBackupIso)})` : '(Henüz alınmadı)'}
+            </div>
+            <p className="text-xs text-[#6E4429]">
+              Danışan kayıtlarınızı güvenle saklamak için tek tıkla JSON yedeği indirip Google Drive veya iCloud klasörünüze kaydedebilirsiniz.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={handleQuickBackup}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {backupBusy ? 'Hazırlanıyor...' : 'Yedek İndir'}
+          </button>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

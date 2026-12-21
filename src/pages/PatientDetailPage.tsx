@@ -64,7 +64,7 @@ import { ReportMode } from '../components/PrintableReport';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
-import { PatientPackagesSection } from '../components/PatientPackagesSection';
+import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
 import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import {
@@ -1454,6 +1454,36 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       {/* ================= TAB 3: EGZERSİZ PROGRAMI (REÇETE STÜDYOSU) ================= */}
       {tab === 'program' && (
         <div className="space-y-5">
+          {(() => {
+            const access = getExerciseAccessState(patient);
+            return access.hasAccess ? (
+              <div className="rounded-2xl bg-[#EBF7F0] border border-[#A6D8BC] px-4 py-2.5 text-xs font-bold text-[#1C5C3A] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  ✓ Danışana Açık — {access.packageName || 'Aktif Paket'}
+                  {access.remainingDays !== null ? ` (${access.remainingDays} gün kaldı)` : ''}
+                </span>
+                {access.remainingSessions !== null && (
+                  <span>Kalan: {access.remainingSessions} seans</span>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-[#FFF8EB] border border-[#E5C9A8] px-4 py-2.5 text-xs font-bold text-[#8A5A2B] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  🔒 Danışana Gizli —{' '}
+                  {access.reason === 'expired'
+                    ? 'Paket süresi dolduğu için danışan egzersizleri göremiyor.'
+                    : 'Ödeme & Paketler sekmesinden paketi başlatana kadar danışan egzersizleri göremez.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('odeme')}
+                  className="px-3 py-1 rounded-full bg-[#8A5A2B] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Paketlere Git
+                </button>
+              </div>
+            );
+          })()}
           {/* Sticky Draft Banner — Kaydet & Yayınla butonuna basılmadan danışanda değişmez! */}
           {isProgramDirty && (
             <div className="sticky top-3 z-30 rounded-3xl bg-[#FFF8EB] border-2 border-[#D9822B] p-4 shadow-lg space-y-3">
