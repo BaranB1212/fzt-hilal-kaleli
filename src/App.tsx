@@ -55,7 +55,7 @@ import { PublicProgramPage } from './pages/PublicProgramPage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
 import { LoginPage } from './pages/LoginPage';
 import { LandingPage } from './pages/LandingPage';
-import { isCloudEnabled } from './lib/supabase';
+import { getSupabaseClient, isCloudEnabled } from './lib/supabase';
 import { formatRelativeTr } from './lib/storage';
 
 type NavTab = 'dashboard' | 'patients' | 'exercises' | 'packages' | 'settings';
@@ -141,13 +141,48 @@ const ClinicianApp: React.FC = () => {
       .catch(() => setExerciseDbAnimated([]));
   }, []);
 
-  // Auto-sync live patient activity every 30 seconds while Admin panel is open
+  // Real-time auto-sync (Supabase Realtime + 6s visible-tab fallback) while Admin panel is open
   useEffect(() => {
     if (!isAdminAuth) return;
+    const sb = getSupabaseClient();
+    const channel = sb
+      ? sb
+          .channel('admin-patients-live')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'patients' },
+            () => {
+              refreshAll().catch(() => {});
+            }
+          )
+          .subscribe()
+      : null;
+
     const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshAll().catch(() => {});
+      }
+    }, 6000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshAll().catch(() => {});
+      }
+    };
+    const onFocus = () => {
       refreshAll().catch(() => {});
-    }, 30000);
-    return () => window.clearInterval(poll);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      if (sb && channel) {
+        sb.removeChannel(channel).catch(() => {});
+      }
+    };
   }, [isAdminAuth]);
 
   // Automatic weekly Google Drive backup (once per session when Admin logs in and backup is overdue)
@@ -389,6 +424,12 @@ const ClinicianApp: React.FC = () => {
               <Cloud className="w-3.5 h-3.5" />
               {isCloudEnabled() ? 'Bulut Aktif (Online Linkler Hazır)' : 'Yerel Mod (Ayarlar’dan Bulut Bağlanabilir)'}
             </span>
+            {isCloudEnabled() && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#166534] text-[11px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" />
+                Canlı
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5 relative">
@@ -549,6 +590,8 @@ const ClinicianApp: React.FC = () => {
               <SettingsPage
                 settings={settings}
                 packages={packages}
+                patients={patients}
+                onUpdatePatient={handleUpdatePatient}
                 onSaveSettings={async (next) => {
                   await saveSettings(next);
                   setSettings(next);
@@ -603,9 +646,85 @@ const ClinicianApp: React.FC = () => {
   );
 };
 
+// Automatically detects newly deployed web bundles and reloads iPhone/Android Home Screen PWAs cleanly
+const AppAutoUpdater: React.FC = () => {
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') return;
+
+    const getCurrentBundle = () => {
+      const scripts = Array.from(document.querySelectorAll('script[src]'));
+      for (const s of scripts) {
+        const src = s.getAttribute('src') || '';
+        const m = src.match(/\/assets\/index-[^"']+\.js/);
+        if (m) return m[0];
+      }
+      return '';
+    };
+
+    const currentBundle = getCurrentBundle();
+    if (!currentBundle) return;
+
+    const checkForUpdate = async () => {
+      try {
+        const res = await fetch(`/?_v=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const html = await res.text();
+        const m = html.match(/\/assets\/index-[^"']+\.js/);
+        const liveBundle = m?.[0];
+        if (!liveBundle || liveBundle === currentBundle) return;
+        if (sessionStorage.getItem('fzt_reloaded_bundle') === liveBundle) return;
+        sessionStorage.setItem('fzt_reloaded_bundle', liveBundle);
+        if ('caches' in window) {
+          try {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          } catch {
+            // ignore
+          }
+        }
+        window.location.reload();
+      } catch {
+        // offline or transient network error
+      }
+    };
+
+    const initTimer = window.setTimeout(() => {
+      checkForUpdate().catch(() => {});
+    }, 2000);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate().catch(() => {});
+      }
+    }, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate().catch(() => {});
+      }
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        checkForUpdate().catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onPageShow);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
+
+  return null;
+};
+
 export function App() {
   return (
     <BrowserRouter>
+      <AppAutoUpdater />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/giris" element={<ClinicianApp />} />

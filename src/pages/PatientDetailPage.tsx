@@ -849,7 +849,17 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   const handleClearAllMedicalImages = async () => {
     if (!patient.anamnesis || patient.anamnesis.imaging.images.length === 0) return;
-    if (
+    const reqPass = (settings.mediaDeletePassword || '').trim();
+    if (reqPass) {
+      const entered = window.prompt(
+        `${patient.anamnesis.imaging.images.length} adet MR/Röntgen/PDF/DICOM dosyasını silmek için Ayarlar'da tanımladığınız Dosya Temizleme Şifresini girin:`
+      );
+      if (entered === null) return;
+      if (entered.trim() !== reqPass) {
+        window.alert('Güvenlik şifresi hatalı! Dosyalar silinmedi.');
+        return;
+      }
+    } else if (
       !window.confirm(
         `Yüklenen ${patient.anamnesis.imaging.images.length} adet MR/Röntgen/PDF/DICOM dosyası veritabanından silinecek (yazılı klinik analiz ve danışan raporunuz korunacaktır). Onaylıyor musunuz?`
       )

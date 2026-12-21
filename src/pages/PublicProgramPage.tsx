@@ -25,6 +25,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
 import { getExerciseAccessState } from '../components/PatientPackagesSection';
+import { getSupabaseClient } from '../lib/supabase';
 import {
   buildNextExerciseCue,
   prefetchCoachCues,
@@ -86,8 +87,37 @@ export const PublicProgramPage: React.FC = () => {
     })();
   }, [token]);
 
-  // Auto-refresh program whenever Safari/PWA returns to foreground
+  // Real-time auto-refresh (Supabase Realtime + 8s visible-tab fallback) + 90s presence heartbeat
   useEffect(() => {
+    if (!token) return;
+    const sb = getSupabaseClient();
+    const channel = sb
+      ? sb
+          .channel(`patient-program-${token}`)
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'patients', filter: `token=eq.${token}` },
+            () => {
+              findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+            }
+          )
+          .subscribe()
+      : null;
+
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+      }
+    }, 8000);
+
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        findPatientByToken(token).then((p) => {
+          if (p) recordPatientPresence(p, 'Egzersiz programında aktif').catch(() => {});
+        }).catch(() => {});
+      }
+    }, 90_000);
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refreshProgram().catch(() => {});
@@ -99,8 +129,13 @@ export const PublicProgramPage: React.FC = () => {
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     return () => {
+      window.clearInterval(poll);
+      window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
+      if (sb && channel) {
+        sb.removeChannel(channel).catch(() => {});
+      }
     };
   }, [token]);
 

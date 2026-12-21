@@ -1,14 +1,20 @@
-import React, { useEffect, useState } from 'react';
-import { Bell, Cloud, CloudOff, Copy, Download, Eye, EyeOff, FolderUp, Home, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
-import { ClinicSettings, ServicePackage } from '../types/clinic';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, Cloud, CloudOff, Copy, Download, Eye, EyeOff, FolderUp, HardDrive, Home, Lock, Package, Pencil, Plus, Power, Save, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ClinicSettings, Patient, ServicePackage } from '../types/clinic';
 import { exportFullBackup, generateId, importFullBackup } from '../lib/storage';
 import {
+  buildPatientMediaEntries,
+  computeClinicStorageStats,
+  downloadPatientMediaZip,
+  formatBytesTr,
   GOOGLE_DRIVE_APPS_SCRIPT,
   pingDriveWebhook,
   saveToLocalDriveFolder,
   shareOrDownloadFile,
+  stripPatientMediaAfterArchive,
   supportsFolderPicker,
   uploadFullBackupToDrive,
+  uploadPatientFilesToDrive,
 } from '../lib/driveBackup';
 import { isCloudEnabled } from '../lib/supabase';
 import { triggerFreePushNotification } from '../lib/notifications';
@@ -17,6 +23,8 @@ import { inferPackageMetrics } from '../components/PatientPackagesSection';
 interface SettingsPageProps {
   settings: ClinicSettings;
   packages: ServicePackage[];
+  patients?: Patient[];
+  onUpdatePatient?: (next: Patient) => Promise<void>;
   onSaveSettings: (next: ClinicSettings) => Promise<void>;
   onSavePackages: (next: ServicePackage[]) => Promise<void>;
   onRefreshAll: () => Promise<void>;
@@ -25,6 +33,8 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   packages,
+  patients = [],
+  onUpdatePatient,
   onSaveSettings,
   onSavePackages,
   onRefreshAll,
@@ -41,7 +51,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [driveBusy, setDriveBusy] = useState(false);
   const [showDriveCode, setShowDriveCode] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
+  const [showDeletePass, setShowDeletePass] = useState(false);
+  const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
+  const [archiveMsg, setArchiveMsg] = useState('');
+  const [pendingCleanPatient, setPendingCleanPatient] = useState<{ patient: Patient; mediaCount: number } | null>(null);
+  const [cleanPassInput, setCleanPassInput] = useState('');
+  const [cleanPassErr, setCleanPassErr] = useState('');
   const cloudActive = isCloudEnabled();
+  const storageStats = useMemo(() => computeClinicStorageStats(patients), [patients]);
+
+  const handleConfirmCleanWithPassword = async () => {
+    if (!pendingCleanPatient || !onUpdatePatient) return;
+    const configuredPass = (form.mediaDeletePassword || settings.mediaDeletePassword || '').trim();
+    if (!configuredPass) {
+      setCleanPassErr('Önce yukarıdan bir "Dosya Temizleme Güvenlik Şifresi" belirleyip Ayarları Kaydet butonuna basın.');
+      return;
+    }
+    if (cleanPassInput.trim() !== configuredPass) {
+      setCleanPassErr('Güvenlik şifresi hatalı! Dosyalar silinmedi.');
+      return;
+    }
+    setArchiveBusyId(pendingCleanPatient.patient.id);
+    setCleanPassErr('');
+    try {
+      const next = stripPatientMediaAfterArchive(pendingCleanPatient.patient);
+      await onUpdatePatient(next);
+      setArchiveMsg(
+        `✓ ${pendingCleanPatient.patient.fullName} için ${pendingCleanPatient.mediaCount} dosya temizlendi ve veritabanında alan açıldı.`
+      );
+      setPendingCleanPatient(null);
+      setCleanPassInput('');
+    } finally {
+      setArchiveBusyId(null);
+    }
+  };
 
   const handleTestAndBackupDrive = async () => {
     setDriveBusy(true);
@@ -576,6 +619,253 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             )}
           </div>
         </details>
+      </div>
+
+      {/* Veritabanı Kapasitesi & Dosya Arşivi Yönetimi (Şifre Korumalı) */}
+      <div
+        className={`rounded-3xl border p-5 sm:p-6 space-y-4 shadow-sm ${
+          storageStats.isCritical
+            ? 'bg-[#FDF4F2] border-2 border-[#C94A38]'
+            : storageStats.isWarning
+              ? 'bg-[#FFF9EE] border-2 border-[#D9822B]'
+              : 'bg-white border-[#E5E0D8]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#3B665B]">
+            <HardDrive className="w-5 h-5" />
+            <h2 className="font-editorial text-xl font-bold">
+              Veritabanı Kapasitesi &amp; Dosya Arşivi (Şifre Korumalı)
+            </h2>
+          </div>
+          <span
+            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+              storageStats.isCritical
+                ? 'bg-[#C94A38] text-white'
+                : storageStats.isWarning
+                  ? 'bg-[#D9822B] text-white'
+                  : 'bg-[#EBF2EF] text-[#25423B]'
+            }`}
+          >
+            {formatBytesTr(storageStats.estimatedDbBytes)} / 500 MB (%{storageStats.percentUsed.toFixed(1)})
+          </span>
+        </div>
+
+        <div className="w-full h-2.5 rounded-full bg-[#EAE4DA] overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${
+              storageStats.isCritical
+                ? 'bg-[#C94A38]'
+                : storageStats.isWarning
+                  ? 'bg-[#D9822B]'
+                  : 'bg-[#3B665B]'
+            }`}
+            style={{ width: `${Math.max(storageStats.percentUsed > 0 ? 1.5 : 0, storageStats.percentUsed)}%` }}
+          />
+        </div>
+
+        <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2">
+          <label className="block text-xs font-bold text-[#25423B] flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" /> Dosya Temizleme Güvenlik Şifresi (Zorunlu Koruma)
+          </label>
+          <div className="relative max-w-sm">
+            <input
+              type={showDeletePass ? 'text' : 'password'}
+              value={form.mediaDeletePassword || ''}
+              onChange={(e) => setForm({ ...form, mediaDeletePassword: e.target.value })}
+              placeholder="MR/PDF temizlemek için özel şifre belirleyin"
+              className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowDeletePass((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6C7773] p-1 cursor-pointer"
+              aria-label="Şifreyi göster/gizle"
+            >
+              {showDeletePass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          <p className="text-[11px] text-[#6C7773]">
+            Yanlışlıkla veri silinmesini önlemek için herhangi bir danışanın MR, PDF veya fotoğraf arşivini veritabanından temizlemeden önce bu şifre sorulur. Şifre belirledikten sonra <strong>Ayarları Kaydet</strong> butonuna basın.
+          </p>
+        </div>
+
+        {archiveMsg && (
+          <div
+            className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+              archiveMsg.startsWith('✓')
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
+                : archiveMsg.startsWith('✕')
+                  ? 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
+                  : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
+            }`}
+          >
+            {archiveMsg}
+          </div>
+        )}
+
+        {pendingCleanPatient && (
+          <div className="bg-[#FDF4F2] border-2 border-[#C94A38] rounded-2xl p-4 space-y-3">
+            <div className="text-xs font-bold text-[#9E3223]">
+              ⚠ {pendingCleanPatient.patient.fullName} — {pendingCleanPatient.mediaCount} adet dosya veritabanından silinecek!
+            </div>
+            <p className="text-[11px] text-[#6E2A20]">
+              Önce ZIP veya Drive/iCloud’a yedeklediğinizden emin olun. Yazılı analizler, egzersiz programı ve ödeme kayıtları korunur. Onaylamak için <strong>Dosya Temizleme Şifresini</strong> girin:
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={cleanPassInput}
+                onChange={(e) => {
+                  setCleanPassInput(e.target.value);
+                  setCleanPassErr('');
+                }}
+                placeholder="Temizleme şifresi"
+                className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-[#F2CFC9] bg-white text-sm"
+              />
+              <button
+                type="button"
+                disabled={archiveBusyId === pendingCleanPatient.patient.id}
+                onClick={handleConfirmCleanWithPassword}
+                className="px-4 py-2 rounded-xl bg-[#C94A38] hover:bg-[#A63525] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                Şifreyle Onayla &amp; Temizle
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingCleanPatient(null);
+                  setCleanPassInput('');
+                  setCleanPassErr('');
+                }}
+                className="px-3 py-2 rounded-xl bg-white border border-[#DDD6CC] text-xs font-semibold text-[#4A5551] cursor-pointer"
+              >
+                Vazgeç
+              </button>
+            </div>
+            {cleanPassErr && (
+              <div className="text-xs font-bold text-[#9E3223]">{cleanPassErr}</div>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {storageStats.patientBreakdown.filter((b) => b.mediaCount > 0).length === 0 ? (
+            <div className="text-xs text-[#6C7773] bg-[#FAF8F5] rounded-2xl p-3">
+              Şu anda veritabanında yer kaplayan MR / PDF / fotoğraf dosyası bulunmuyor ({storageStats.totalMediaFiles} dosya).
+            </div>
+          ) : (
+            storageStats.patientBreakdown
+              .filter((b) => b.mediaCount > 0)
+              .map((b) => {
+                const busy = archiveBusyId === b.patientId;
+                return (
+                  <div
+                    key={b.patientId}
+                    className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#1E2422]">{b.fullName}</div>
+                      <div className="text-[11px] text-[#5C6763]">
+                        {b.mediaCount} dosya • Medya: <strong>{formatBytesTr(b.mediaBytes)}</strong>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setArchiveBusyId(b.patientId);
+                          try {
+                            const { count, result } = await downloadPatientMediaZip(b.patient, 'share');
+                            if (result === 'shared') setArchiveMsg(`✓ ${b.fullName} (${count} dosya) paylaşım menüsüne gönderildi.`);
+                            else if (result === 'downloaded') setArchiveMsg(`✓ ${b.fullName} (${count} dosya) ZIP olarak indirildi.`);
+                          } finally {
+                            setArchiveBusyId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <FolderUp className="w-3 h-3" /> Drive / iCloud
+                      </button>
+                      {supportsFolderPicker() && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setArchiveBusyId(b.patientId);
+                            try {
+                              const { folder, entries, files } = await buildPatientMediaEntries(b.patient);
+                              if (!files.length) return;
+                              const res = await saveToLocalDriveFolder(
+                                entries.map((e) => ({ name: e.path.split('/').pop() || 'dosya', data: e.data })),
+                                folder
+                              );
+                              if (res.ok) setArchiveMsg(`✓ ${res.count} dosya "${res.folderName}" klasörüne kaydedildi.`);
+                              else if (!res.cancelled) setArchiveMsg(`✕ ${res.error}`);
+                            } finally {
+                              setArchiveBusyId(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          <HardDrive className="w-3 h-3" /> Klasör
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setArchiveBusyId(b.patientId);
+                          try {
+                            const { count } = await downloadPatientMediaZip(b.patient, 'download');
+                            setArchiveMsg(`✓ ${b.fullName} için ${count} dosya ZIP olarak indirildi.`);
+                          } finally {
+                            setArchiveBusyId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-white border border-[#DDD6CC] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <Download className="w-3 h-3" /> ZIP
+                      </button>
+                      {form.driveWebhookUrl?.trim() && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setArchiveBusyId(b.patientId);
+                            try {
+                              const res = await uploadPatientFilesToDrive(form, b.patient);
+                              setArchiveMsg(res.ok ? `✓ ${res.uploadedCount} dosya webhook ile Drive'a yüklendi.` : `✕ ${res.error}`);
+                            } finally {
+                              setArchiveBusyId(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-white border border-[#3B665B] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          Webhook
+                        </button>
+                      )}
+                      {onUpdatePatient && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setPendingCleanPatient({ patient: b.patient, mediaCount: b.mediaCount });
+                            setCleanPassInput('');
+                            setCleanPassErr('');
+                          }}
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          <Trash2 className="w-3 h-3" /> Temizle
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+          )}
+        </div>
       </div>
 
       {/* Save + Backup */}

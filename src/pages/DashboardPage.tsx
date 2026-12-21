@@ -13,7 +13,6 @@ import {
   MessageCircle,
   Plus,
   Sparkles,
-  Trash2,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -26,16 +25,12 @@ import {
   getLastBackupAt,
 } from '../lib/storage';
 import {
-  buildPatientMediaEntries,
   computeClinicStorageStats,
-  downloadPatientMediaZip,
   formatBytesTr,
   saveToLocalDriveFolder,
   shareOrDownloadFile,
-  stripPatientMediaAfterArchive,
   supportsFolderPicker,
   uploadFullBackupToDrive,
-  uploadPatientFilesToDrive,
 } from '../lib/driveBackup';
 
 interface DashboardPageProps {
@@ -60,19 +55,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onPrintBlankAnamnesis,
 }) => {
   const [activityFilter, setActivityFilter] = useState<'danisan' | 'tumu'>('danisan');
+  const [activityPatientFilter, setActivityPatientFilter] = useState<string>('all');
+  const [activityLimit, setActivityLimit] = useState<number>(50);
   const [copiedLeadId, setCopiedLeadId] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
   const [driveBackupBusy, setDriveBackupBusy] = useState(false);
   const [driveFeedback, setDriveFeedback] = useState('');
-  const [showStoragePanel, setShowStoragePanel] = useState(false);
-  const [archivingPatientId, setArchivingPatientId] = useState<string | null>(null);
-  const [archiveMsg, setArchiveMsg] = useState('');
   const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupAt());
   const backupOverdue = !lastBackupIso || daysSince(lastBackupIso) >= 7;
 
   const storageStats = useMemo(() => computeClinicStorageStats(patients), [patients]);
   const hasDrive = Boolean(settings?.driveWebhookUrl?.trim());
-  const isStorageExpanded = showStoragePanel || storageStats.isWarning;
 
   const handleQuickBackup = async (mode: 'download' | 'share' = 'download') => {
     setBackupBusy(true);
@@ -141,93 +134,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
-  const handleDownloadPatientZip = async (p: Patient, mode: 'download' | 'share' = 'download') => {
-    setArchivingPatientId(p.id);
-    setArchiveMsg('');
-    try {
-      const { count, result } = await downloadPatientMediaZip(p, mode);
-      if (result === 'empty') {
-        setArchiveMsg(`${p.fullName} için indirilecek dosya bulunamadı.`);
-      } else if (result === 'shared') {
-        setArchiveMsg(`✓ ${p.fullName} için ${count} dosya Google Drive / iCloud paylaşım menüsüne gönderildi.`);
-      } else if (result === 'downloaded') {
-        setArchiveMsg(`✓ ${p.fullName} için ${count} dosya ZIP klasörü olarak indirildi.`);
-      }
-    } finally {
-      setArchivingPatientId(null);
-    }
-  };
-
-  const handleSavePatientToFolder = async (p: Patient) => {
-    setArchivingPatientId(p.id);
-    setArchiveMsg('');
-    try {
-      const { folder, entries, files } = await buildPatientMediaEntries(p);
-      if (files.length === 0) {
-        setArchiveMsg(`${p.fullName} için kaydedilecek dosya bulunamadı.`);
-        return;
-      }
-      const res = await saveToLocalDriveFolder(
-        entries.map((e) => ({ name: e.path.split('/').pop() || 'dosya', data: e.data })),
-        folder
-      );
-      if (res.ok) {
-        setArchiveMsg(`✓ ${p.fullName} için ${res.count} dosya "${res.folderName}" klasörüne kaydedildi.`);
-      } else if (!res.cancelled) {
-        setArchiveMsg(`✕ ${res.error || 'Klasöre kaydedilemedi.'}`);
-      }
-    } finally {
-      setArchivingPatientId(null);
-    }
-  };
-
-  const handleUploadPatientDrive = async (p: Patient) => {
-    if (!settings?.driveWebhookUrl?.trim()) {
-      setArchiveMsg('Önce Ayarlar sayfasından Google Drive bağlantısını kurun.');
-      onOpenSettings?.();
-      return;
-    }
-    setArchivingPatientId(p.id);
-    setArchiveMsg(`${p.fullName} dosyaları Google Drive’a yükleniyor...`);
-    try {
-      const res = await uploadPatientFilesToDrive(settings, p, (cur, tot, name) => {
-        setArchiveMsg(`${p.fullName}: ${cur}/${tot} yükleniyor (${name})...`);
-      });
-      if (res.ok) {
-        setArchiveMsg(`✓ ${p.fullName} için ${res.uploadedCount} dosya Drive klasörüne kaydedildi.`);
-      } else {
-        setArchiveMsg(`✕ ${res.error || 'Drive yüklemesi başarısız.'}`);
-      }
-    } finally {
-      setArchivingPatientId(null);
-    }
-  };
-
-  const handleStripPatientMedia = async (p: Patient, mediaCount: number) => {
-    if (!onUpdatePatient) return;
-    if (
-      !window.confirm(
-        `${p.fullName} adlı danışanın ${mediaCount} adet MR / PDF / fotoğraf dosyası veritabanından silinerek yer açılacaktır.\n\nÖnce ZIP veya Google Drive’a kaydettiğinizden emin misiniz?\n(Yazılı analizler, program ve ödemeler korunur.)`
-      )
-    ) {
-      return;
-    }
-    setArchivingPatientId(p.id);
-    try {
-      const next = stripPatientMediaAfterArchive(p);
-      await onUpdatePatient(next);
-      setArchiveMsg(`✓ ${p.fullName} dosyaları temizlendi ve veritabanında alan açıldı.`);
-    } finally {
-      setArchivingPatientId(null);
-    }
-  };
   const pendingLeads = patients.filter((p) => p.status === 'beklemede');
   const activeCount = patients.filter((p) => p.status === 'aktif').length;
-  const onlineNowCount = patients.filter(
-    (p) =>
+  const isPatientOnlineNow = (p: Patient) =>
+    Boolean(
       p.lastPatientActivityAt &&
-      Date.now() - new Date(p.lastPatientActivityAt).getTime() <= 15 * 60 * 1000
-  ).length;
+        Date.now() - new Date(p.lastPatientActivityAt).getTime() <= 5 * 60 * 1000
+    );
+  const onlinePatients = patients.filter(isPatientOnlineNow);
+  const onlineNowCount = onlinePatients.length;
   const needsAttention = patients.filter(
     (p) => p.status === 'aktif' && daysSince(p.lastClinicianTouchAt) >= 7
   );
@@ -239,13 +154,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     .flatMap((p) => p.payments)
     .reduce((s, pay) => s + Math.max(0, pay.agreedAmount - pay.paidAmount), 0);
 
-  const recentActivities = patients
+  const allFilteredActivities = patients
+    .filter((p) => activityPatientFilter === 'all' || p.id === activityPatientFilter)
     .flatMap((p) =>
       (p.activities || []).map((a) => ({ ...a, patientName: p.fullName }))
     )
     .filter((a) => (activityFilter === 'danisan' ? a.actor === 'danisan' : true))
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-    .slice(0, 15);
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  const recentActivities = allFilteredActivities.slice(0, activityLimit);
 
   return (
     <div className="space-y-6 overflow-x-hidden">
@@ -336,167 +252,44 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       )}
 
-      {/* Veritabanı Kapasite & Medya Arşivleme (70% Uyarısı) */}
-      <div
-        className={`rounded-3xl border p-4 sm:p-5 space-y-3 shadow-xs ${
-          storageStats.isCritical
-            ? 'bg-[#FDF4F2] border-2 border-[#C94A38]'
-            : storageStats.isWarning
-              ? 'bg-[#FFF9EE] border-2 border-[#D9822B]'
-              : 'bg-white border-[#E5E0D8]'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Veritabanı Kapasite Uyarısı — Yalnızca %70+ olduğunda görünür, yönetim Ayarlar'dadır (şifre korumalı) */}
+      {storageStats.isWarning && (
+        <div
+          className={`rounded-3xl border-2 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs ${
+            storageStats.isCritical
+              ? 'bg-[#FDF4F2] border-[#C94A38]'
+              : 'bg-[#FFF9EE] border-[#D9822B]'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
-                storageStats.isCritical
-                  ? 'bg-[#C94A38] text-white'
-                  : storageStats.isWarning
-                    ? 'bg-[#D9822B] text-white'
-                    : 'bg-[#EBF2EF] text-[#3B665B]'
+                storageStats.isCritical ? 'bg-[#C94A38] text-white' : 'bg-[#D9822B] text-white'
               }`}
             >
               <HardDrive className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#1E2422] flex flex-wrap items-center gap-2">
-                <span>
-                  Veritabanı Kapasitesi: {formatBytesTr(storageStats.estimatedDbBytes)} / 500 MB (%{storageStats.percentUsed.toFixed(1)})
-                </span>
-                {storageStats.isCritical && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#C94A38] text-white text-[10px]">
-                    KRİTİK DOLULUK
-                  </span>
-                )}
-                {!storageStats.isCritical && storageStats.isWarning && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#D9822B] text-white text-[10px]">
-                    %70 SINIRI AŞILDI
-                  </span>
-                )}
+              <div className="text-xs font-extrabold text-[#1E2422]">
+                {storageStats.isCritical ? 'Kritik Doluluk!' : '%70 Kapasite Sınırı Aşıldı!'} (
+                {formatBytesTr(storageStats.estimatedDbBytes)} / 500 MB — %{storageStats.percentUsed.toFixed(1)})
               </div>
               <p className="text-[11px] text-[#5C6763] mt-0.5">
-                {storageStats.isWarning
-                  ? 'Ücretsiz limit dolmak üzere! Büyük MR, PDF ve fotoğraf dosyalarını kişiye özel klasör olarak indirip veya Drive’a kaydedip temizleyin.'
-                  : `${storageStats.totalMediaFiles} adet kayıtlı MR/PDF/fotoğraf dosyası • %70’i geçtiğinde otomatik uyarı verilir.`}
+                Büyük MR, PDF ve fotoğraf dosyalarını güvenle yedekleyip temizlemek için Ayarlar bölümüne gidin.
               </p>
             </div>
           </div>
-          {!storageStats.isWarning && (
+          {onOpenSettings && (
             <button
               type="button"
-              onClick={() => setShowStoragePanel((v) => !v)}
-              className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] hover:border-[#3B665B] text-xs font-bold text-[#3B665B] cursor-pointer shrink-0"
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer shrink-0"
             >
-              {showStoragePanel ? 'Arşivi Gizle' : 'Dosya & Drive Arşivini Yönet'}
+              Ayarlar’da Arşivi Yönet <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
-
-        <div className="w-full h-2.5 rounded-full bg-[#EAE4DA] overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${
-              storageStats.isCritical
-                ? 'bg-[#C94A38]'
-                : storageStats.isWarning
-                  ? 'bg-[#D9822B]'
-                  : 'bg-[#3B665B]'
-            }`}
-            style={{ width: `${Math.max(storageStats.percentUsed > 0 ? 1.5 : 0, storageStats.percentUsed)}%` }}
-          />
-        </div>
-
-        {archiveMsg && (
-          <div
-            className={`text-xs font-semibold rounded-xl px-3 py-2 border ${
-              archiveMsg.startsWith('✓')
-                ? 'bg-[#EBF7F0] text-[#1C5C3A] border-[#A6D8BC]'
-                : archiveMsg.startsWith('✕')
-                  ? 'bg-[#FDF4F2] text-[#9E3223] border-[#F2CFC9]'
-                  : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
-            }`}
-          >
-            {archiveMsg}
-          </div>
-        )}
-
-        {isStorageExpanded && (
-          <div className="space-y-2 pt-1">
-            {storageStats.patientBreakdown.filter((b) => b.mediaCount > 0).length === 0 ? (
-              <div className="text-xs text-[#6C7773] bg-[#FAF8F5] rounded-2xl p-3">
-                Şu anda veritabanında yer kaplayan MR / PDF / fotoğraf dosyası bulunmuyor.
-              </div>
-            ) : (
-              storageStats.patientBreakdown
-                .filter((b) => b.mediaCount > 0)
-                .map((b) => {
-                  const busy = archivingPatientId === b.patientId;
-                  return (
-                    <div
-                      key={b.patientId}
-                      className="bg-white border border-[#E5E0D8] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#1E2422]">{b.fullName}</div>
-                        <div className="text-[11px] text-[#5C6763]">
-                          {b.mediaCount} dosya • Medya: <strong>{formatBytesTr(b.mediaBytes)}</strong> • Drive klasörü: <code>Danisanlar/{b.folderName}</code>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleDownloadPatientZip(b.patient, 'share')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                        >
-                          <FolderUp className="w-3 h-3" /> Drive / iCloud’a Kaydet
-                        </button>
-                        {supportsFolderPicker() && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleSavePatientToFolder(b.patient)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                          >
-                            <HardDrive className="w-3 h-3" /> Klasöre Kaydet
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleDownloadPatientZip(b.patient, 'download')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EBF2EF] hover:bg-[#DDE9E4] text-[#25423B] text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                        >
-                          <Download className="w-3 h-3" /> ZIP İndir
-                        </button>
-                        {hasDrive && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleUploadPatientDrive(b.patient)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#3B665B] text-[#25423B] bg-white hover:bg-[#EBF2EF] text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                          >
-                            Webhook
-                          </button>
-                        )}
-                        {onUpdatePatient && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleStripPatientMedia(b.patient, b.mediaCount)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FDF4F2] hover:bg-[#F9E3DF] text-[#9E3223] border border-[#F2CFC9] text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                          >
-                            <Trash2 className="w-3 h-3" /> Temizle
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-            )}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -665,9 +458,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 const latestVas =
                   p.followUps[p.followUps.length - 1]?.vasPainCurrent ??
                   p.anamnesis?.vasPainActivity;
-                const isRecentlyActive =
-                  p.lastPatientActivityAt &&
-                  Date.now() - new Date(p.lastPatientActivityAt).getTime() <= 15 * 60 * 1000;
+                const isRecentlyActive = isPatientOnlineNow(p);
                 const lastPatientAct = (p.activities || []).find((a) => a.actor === 'danisan');
                 return (
                   <div
@@ -681,7 +472,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         {isRecentlyActive && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534]">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse" />
-                            Az Önce Aktif
+                            Şu an aktif
                           </span>
                         )}
                         {p.hasUnreadSubmission && (
@@ -729,60 +520,122 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </h2>
               <p className="text-[11px] text-[#5C6763]">
                 {onlineNowCount > 0
-                  ? `${onlineNowCount} danışan son 15 dk içinde aktif`
-                  : 'Danışan hareketleri 30 sn’de bir otomatik güncellenir'}
+                  ? `${onlineNowCount} danışan şu an aktif — tüm hareketler anlık düşer`
+                  : 'Otomatik canlı senkron aktif — yenilemenize gerek yok'}
               </p>
             </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-bold shrink-0">
+              <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" />
+              Canlı
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC] text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setActivityFilter('danisan')}
-              className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
-                activityFilter === 'danisan' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
-              }`}
+          {onlinePatients.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {onlinePatients.map((op) => (
+                <button
+                  key={op.id}
+                  type="button"
+                  onClick={() => onSelectPatient(op.id)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF7F0] hover:bg-[#D1F0DF] border border-[#A6D8BC] text-[#166534] text-[11px] font-bold cursor-pointer"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse" />
+                  {op.fullName} — Aktif
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#FAF8F5] rounded-xl border border-[#EAE5DC] text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setActivityFilter('danisan');
+                  setActivityLimit(50);
+                }}
+                className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
+                  activityFilter === 'danisan' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
+                }`}
+              >
+                Danışan Hareketleri
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivityFilter('tumu');
+                  setActivityLimit(50);
+                }}
+                className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
+                  activityFilter === 'tumu' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
+                }`}
+              >
+                Tüm Kayıtlar ({allFilteredActivities.length})
+              </button>
+            </div>
+            <select
+              value={activityPatientFilter}
+              onChange={(e) => {
+                setActivityPatientFilter(e.target.value);
+                setActivityLimit(50);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-[#EAE5DC] bg-[#FAF8F5] text-xs font-medium text-[#25423B]"
             >
-              Danışan Hareketleri
-            </button>
-            <button
-              type="button"
-              onClick={() => setActivityFilter('tumu')}
-              className={`py-1.5 rounded-lg cursor-pointer transition-colors ${
-                activityFilter === 'tumu' ? 'bg-[#2B5046] text-white' : 'text-[#5C6763]'
-              }`}
-            >
-              Tüm Kayıtlar
-            </button>
+              <option value="all">Tüm Danışanlar</option>
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.fullName} {isPatientOnlineNow(p) ? '● (Aktif)' : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
             {recentActivities.length === 0 ? (
               <div className="text-xs text-[#6C7773] text-center py-6 bg-[#FAF8F5] rounded-2xl">
                 Henüz kayıtlı danışan hareketi yok.
               </div>
             ) : (
-              recentActivities.map((act) => (
-                <div
-                  key={act.id}
-                  onClick={() => onSelectPatient(act.patientId)}
-                  className="p-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F3F7F5] border border-[#EAE5DC] cursor-pointer space-y-0.5 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-[#3B665B] flex items-center gap-1.5">
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          act.actor === 'danisan' ? 'bg-[#D97706]' : 'bg-[#3B665B]'
-                        }`}
-                      />
-                      {act.patientName}
-                    </span>
-                    <span className="text-[#6C7773] shrink-0">{formatRelativeTr(act.timestamp)}</span>
+              recentActivities.map((act) => {
+                const actTime = new Date(act.timestamp).toLocaleString('tr-TR', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <div
+                    key={act.id}
+                    onClick={() => onSelectPatient(act.patientId)}
+                    className="p-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F3F7F5] border border-[#EAE5DC] cursor-pointer space-y-0.5 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-[#3B665B] flex items-center gap-1.5 min-w-0 truncate">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            act.actor === 'danisan' ? 'bg-[#16A34A]' : 'bg-[#3B665B]'
+                          }`}
+                        />
+                        {act.patientName}
+                      </span>
+                      <span className="text-[#6C7773] shrink-0 text-[10px]">
+                        {actTime} • {formatRelativeTr(act.timestamp)}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-[#1E2422]">{act.action}</div>
+                    {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
                   </div>
-                  <div className="text-xs font-semibold text-[#1E2422]">{act.action}</div>
-                  {act.detail && <div className="text-[11px] text-[#5C6763]">{act.detail}</div>}
-                </div>
-              ))
+                );
+              })
+            )}
+            {allFilteredActivities.length > recentActivities.length && (
+              <button
+                type="button"
+                onClick={() => setActivityLimit((n) => n + 50)}
+                className="w-full py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EBF2EF] border border-[#DDD6CC] text-xs font-bold text-[#3B665B] cursor-pointer"
+              >
+                Daha Fazla Göster (+{Math.min(50, allFilteredActivities.length - recentActivities.length)})
+              </button>
             )}
           </div>
         </div>

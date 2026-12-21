@@ -412,4 +412,5 @@ export interface ClinicSettings {
   driveWebhookSecret?: string; // İsteğe bağlı güvenlik anahtarı
   driveAutoBackupEnabled?: boolean; // Haftalık otomatik Google Drive yedekleme
   lastDriveBackupAt?: string; // Son başarılı Google Drive yedekleme zamanı (ISO)
+  mediaDeletePassword?: string; // Veritabanından MR/PDF/fotoğraf silme güvenlik şifresi
 }

@@ -459,8 +459,10 @@ export async function recordPatientPresence(
   action: string,
   detail?: string
 ): Promise<Patient> {
-  // Always fetch latest first so presence ping NEVER overwrites a freshly published program
+  // Always refresh lastPatientActivityAt so the live "● Çevrimiçi" indicator stays accurate,
+  // while still throttling duplicate activity log rows within 5 minutes.
   const updated = await patchPatientFromPortal(patient.token, (latest) => {
+    const now = new Date().toISOString();
     const lastAct = latest.activities?.[0];
     if (
       lastAct &&
@@ -468,7 +470,7 @@ export async function recordPatientPresence(
       lastAct.action === action &&
       Date.now() - new Date(lastAct.timestamp).getTime() < 5 * 60 * 1000
     ) {
-      return latest;
+      return { ...latest, lastPatientActivityAt: now };
     }
     return appendActivity(latest, 'danisan', action, detail);
   });
@@ -494,7 +496,7 @@ export function appendActivity(
     ...patient,
     lastPatientActivityAt: actor === 'danisan' ? now : patient.lastPatientActivityAt,
     lastClinicianTouchAt: actor === 'fizyoterapist' ? now : patient.lastClinicianTouchAt,
-    activities: [entry, ...(patient.activities || [])].slice(0, 60),
+    activities: [entry, ...(patient.activities || [])].slice(0, 200),
   };
 }
 

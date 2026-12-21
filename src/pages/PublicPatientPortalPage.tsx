@@ -39,6 +39,7 @@ import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
+import { getSupabaseClient } from '../lib/supabase';
 
 export const PublicPatientPortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -190,8 +191,37 @@ export const PublicPatientPortalPage: React.FC = () => {
     })();
   }, [token]);
 
-  // Auto-refresh when returning to Safari / PWA tab or window focus
+  // Real-time auto-refresh (Supabase Realtime + 8s visible-tab fallback) + 90s live presence heartbeat
   useEffect(() => {
+    if (!token) return;
+    const sb = getSupabaseClient();
+    const channel = sb
+      ? sb
+          .channel(`patient-portal-${token}`)
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'patients', filter: `token=eq.${token}` },
+            () => {
+              findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+            }
+          )
+          .subscribe()
+      : null;
+
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+      }
+    }, 8000);
+
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        findPatientByToken(token).then((p) => {
+          if (p) recordPatientPresence(p, 'Danışan portalında aktif').catch(() => {});
+        }).catch(() => {});
+      }
+    }, 90_000);
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refreshPortal().catch(() => {});
@@ -203,8 +233,13 @@ export const PublicPatientPortalPage: React.FC = () => {
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     return () => {
+      window.clearInterval(poll);
+      window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
+      if (sb && channel) {
+        sb.removeChannel(channel).catch(() => {});
+      }
     };
   }, [token]);
 
