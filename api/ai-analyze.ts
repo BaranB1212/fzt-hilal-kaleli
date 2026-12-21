@@ -39,7 +39,7 @@ export default async function handler(req: any, res: any) {
       ok: true,
       hasServerKey: Boolean(k),
       keyHint: k ? `${k.slice(0, 4)}…${k.slice(-4)}` : '',
-      primaryModel: 'gemini-3.5-flash',
+      primaryModel: 'gemini-3-flash-preview',
     });
   }
   if (req.method !== 'POST') {
@@ -115,13 +115,16 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  // Root cause fix: gemini-2.5-flash / 2.0-flash return 404 for this key; gemini-3.5-flash needs
-  // 15-42s with MR/PDF attachments. Keep total budget safely under Vercel Hobby 60s maxDuration.
+  // Root cause fix: gemini-2.5-flash / 2.0-flash return 404 for this key; gemini-3.5-flash can hit
+  // temporary 503 high-demand spikes. Prioritize healthy fast gemini-3-flash-preview, then fall back
+  // across 3.5-flash / 3.5-flash-lite / flash-lite-latest safely under Vercel Hobby 60s maxDuration.
   const startedAt = Date.now();
   const TOTAL_BUDGET_MS = 56_000;
   const candidateModels: { model: string; timeoutMs: number; useLowThinking?: boolean }[] = [
-    { model: 'gemini-3.5-flash', timeoutMs: 44_000, useLowThinking: true },
-    { model: 'gemini-flash-lite-latest', timeoutMs: 11_000 },
+    { model: 'gemini-3-flash-preview', timeoutMs: 28_000 },
+    { model: 'gemini-3.5-flash', timeoutMs: 25_000, useLowThinking: true },
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 18_000 },
+    { model: 'gemini-flash-lite-latest', timeoutMs: 12_000 },
   ];
   let lastError = '';
   const errors: string[] = [];

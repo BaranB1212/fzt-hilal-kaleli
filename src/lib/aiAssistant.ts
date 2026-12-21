@@ -653,7 +653,7 @@ ${physioCatalogSummary}`;
     localParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  const candidateModels = ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
+  const candidateModels = ['gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
   let localKeyErr = '';
   for (const model of candidateModels) {
     try {

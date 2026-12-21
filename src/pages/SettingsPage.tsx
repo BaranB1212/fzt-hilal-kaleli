@@ -51,7 +51,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return;
     }
     setApiTestStatus('Test ediliyor...');
-    for (const model of ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest']) {
+    for (const model of ['gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest']) {
       try {
         const r = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
