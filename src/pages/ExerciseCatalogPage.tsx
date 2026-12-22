@@ -19,6 +19,7 @@ import { CLINICAL_CONDITION_META, ClinicalConditionTag, ExerciseItem, Patient } 
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { generateId } from '../lib/storage';
 import {
+  AI_CLINICAL_CONVERSATION_PROMPT,
   AI_EXERCISE_PROMPT_TEMPLATE,
   EMPTY_EXERCISE_TEMPLATE_OBJECT,
   parseExternalExerciseTemplate,
@@ -60,7 +61,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const [importError, setImportError] = useState('');
   const [importSaving, setImportSaving] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
-  const [promptCopied, setPromptCopied] = useState(false);
+  const [promptCopied, setPromptCopied] = useState<'' | 'convo' | 'single'>('');
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Create / Edit exercise form state
@@ -161,19 +162,19 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
     }
   };
 
-  const handleCopyAiPrompt = async () => {
+  const copyTextWithFeedback = async (value: string, key: 'convo' | 'single') => {
     try {
-      await navigator.clipboard.writeText(AI_EXERCISE_PROMPT_TEMPLATE);
+      await navigator.clipboard.writeText(value);
     } catch {
       const ta = document.createElement('textarea');
-      ta.value = AI_EXERCISE_PROMPT_TEMPLATE;
+      ta.value = value;
       document.body.appendChild(ta);
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
     }
-    setPromptCopied(true);
-    window.setTimeout(() => setPromptCopied(false), 2500);
+    setPromptCopied(key);
+    window.setTimeout(() => setPromptCopied(''), 2500);
   };
 
   const handleDownloadEmptyTemplate = () => {
@@ -912,19 +913,27 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               </button>
             </div>
 
-            {/* Step 1: Empty Template / AI Prompt */}
+            {/* Step 1: Empty Template / AI Prompts */}
             <div className="rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] p-4 space-y-3">
               <div className="text-xs font-bold text-[#25423B]">
-                1. Yapay Zekaya Göndermek İçin Boş Şablon Al
+                1. Yapay Zekaya (Gemini vb.) Göndermek İçin Prompt / Boş Şablon Al
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={handleCopyAiPrompt}
+                  onClick={() => copyTextWithFeedback(AI_CLINICAL_CONVERSATION_PROMPT, 'convo')}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
                 >
-                  {promptCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {promptCopied ? 'Prompt + Şablon Kopyalandı!' : 'Gemini Prompt + Boş Şablonu Kopyala'}
+                  {promptCopied === 'convo' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {promptCopied === 'convo' ? 'Kopyalandı!' : '1. Sohbet Başlatma Promptunu Kopyala'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyTextWithFeedback(AI_EXERCISE_PROMPT_TEMPLATE, 'single')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#2B5046] text-white text-xs font-bold cursor-pointer"
+                >
+                  {promptCopied === 'single' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {promptCopied === 'single' ? 'Kopyalandı!' : '2. Tek Tek Şablona Dök Promptunu Kopyala'}
                 </button>
                 <button
                   type="button"
@@ -941,6 +950,9 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                   {showPromptPreview ? 'Önizlemeyi Gizle' : 'Şablonu Görüntüle'}
                 </button>
               </div>
+              <p className="text-[11px] text-[#4A5551] leading-relaxed">
+                <strong>İpucu:</strong> Yeni hasta için <strong>1. Prompt</strong> ile soru-cevap başlatın; egzersizler kesinleşince <strong>2. Prompt</strong>’u yapıştırın — yapay zeka her egzersizi ayrı ayrı JSON kod bloğu olarak verir.
+              </p>
               {showPromptPreview && (
                 <pre className="bg-white border border-[#DDE7E2] rounded-xl p-3 text-[11px] text-[#2E3834] overflow-x-auto max-h-56 whitespace-pre-wrap">
                   {AI_EXERCISE_PROMPT_TEMPLATE}
@@ -976,7 +988,7 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                 rows={6}
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                placeholder={'Yapay zekadan aldığınız ```json ... ``` çıktısını veya JSON metnini buraya yapıştırın...'}
+                placeholder={'Yapay zekanın verdiği tek bir JSON bloğunu veya birden fazla ayrı JSON bloğunu buraya yapıştırabilirsiniz...'}
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-xs font-mono"
               />
 
