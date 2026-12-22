@@ -996,6 +996,42 @@ export const PublicPatientPortalPage: React.FC = () => {
               </div>
             </Link>
           )}
+
+          {/* Fizyoterapistime Danış (Mesaj + Dosya/Fotoğraf) */}
+          {(() => {
+            const unreadMsgs = (patient.messages || []).filter(
+              (m) => m.sender === 'fizyoterapist' && !m.readByPatientAt
+            ).length;
+            return (
+              <Link
+                to={`/danis/${patient.token}`}
+                className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-11 h-11 rounded-2xl bg-[#EBF2EF] text-[#2B5046] flex items-center justify-center">
+                      <MessageCircle className="w-5 h-5" />
+                    </div>
+                    {unreadMsgs > 0 && (
+                      <span className="px-2.5 py-1 rounded-full bg-[#D14334] text-white text-[10px] font-bold">
+                        {unreadMsgs} Yeni Mesaj
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-base text-[#1E2422]">Fizyoterapistime Danış</h2>
+                    <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
+                      Fzt. Hilal Kaleli’ye doğrudan mesaj, fotoğraf veya PDF/dosya gönderip yanıtlarını takip edin.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs font-bold text-[#2B5046] pt-2 border-t border-[#F0ECE4]">
+                  <span>{unreadMsgs > 0 ? 'Yeni Mesajı Aç' : 'Mesajlaşmayı Aç'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </div>
+              </Link>
+            );
+          })()}
         </div>
 
         {/* Danışan İlerleme Konumu & Aktif Paketlerim */}

@@ -43,7 +43,9 @@ import {
   ExerciseItem,
   ExerciseProgram,
   FollowUpEntry,
+  MessageAttachment,
   Patient,
+  PatientMessage,
   PatientNotification,
   PaymentRecord,
   ProgramExercise,
@@ -70,6 +72,7 @@ import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
+import { ClinicChatPanel } from '../components/ClinicChatPanel';
 import {
   MediaPreviewModal,
   PreviewableMedia,
@@ -97,7 +100,7 @@ interface PatientDetailPageProps {
   onOpenReport: (mode: ReportMode, patient: Patient, program?: ExerciseProgram) => void;
 }
 
-type TabId = 'ozet' | 'anamnez' | 'program' | 'takip' | 'ai' | 'odeme';
+type TabId = 'ozet' | 'anamnez' | 'program' | 'takip' | 'mesaj' | 'ai' | 'odeme';
 
 export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   patient,
@@ -115,6 +118,67 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [previewMedia, setPreviewMedia] = useState<PreviewableMedia | null>(null);
   const [mediaArchiveBusy, setMediaArchiveBusy] = useState(false);
   const [mediaArchiveMsg, setMediaArchiveMsg] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+
+  const unreadPatientMsgCount = useMemo(
+    () => (patient.messages || []).filter((m) => m.sender === 'danisan' && !m.readByClinicianAt).length,
+    [patient.messages]
+  );
+
+  const handleClinicianMarkRead = React.useCallback(async () => {
+    const msgs = patient.messages || [];
+    const now = new Date().toISOString();
+    let changed = false;
+    const nextMsgs = msgs.map((m) => {
+      if (m.sender === 'danisan' && !m.readByClinicianAt) {
+        changed = true;
+        return { ...m, readByClinicianAt: now, read: true };
+      }
+      return m;
+    });
+    if (!changed) return;
+    await onUpdatePatient({ ...patient, messages: nextMsgs });
+  }, [patient, onUpdatePatient]);
+
+  const handleClinicianSendMessage = React.useCallback(
+    async ({ text, attachments }: { text: string; attachments: MessageAttachment[] }) => {
+      setChatSending(true);
+      try {
+        const now = new Date().toISOString();
+        const newMsg: PatientMessage = {
+          id: generateId('msg'),
+          sender: 'fizyoterapist',
+          text,
+          timestamp: now,
+          attachments: attachments.length > 0 ? attachments : undefined,
+        };
+        const nextPatient = appendActivity(
+          {
+            ...patient,
+            messages: [...(patient.messages || []), newMsg],
+            lastClinicianTouchAt: now,
+          },
+          'fizyoterapist',
+          'Danışanıma Danış üzerinden mesaj gönderdi',
+          text
+            ? text.slice(0, 90)
+            : `${attachments.length} ek dosya/fotoğraf gönderdi`
+        );
+        await onUpdatePatient(nextPatient);
+        if ((patient.pushSubscriptions || []).length > 0) {
+          sendWebPush(patient.pushSubscriptions || [], {
+            title: `${settings.clinicianName || 'Fzt. Hilal Kaleli'} — Yeni Mesaj`,
+            body: text ? text.slice(0, 100) : `${attachments.length} yeni dosya/fotoğraf paylaştı.`,
+            url: `/danis/${patient.token}`,
+            tag: `chat-${patient.id}`,
+          }).catch(() => {});
+        }
+      } finally {
+        setChatSending(false);
+      }
+    },
+    [patient, onUpdatePatient, settings.clinicianName]
+  );
 
   // Program editor state (Taslak / Draft Modu: Kaydet = taslak olarak sakla, Gönder = danışana yayınla & bildirim gönder!)
   const liveProgram = patient.programs[0];
@@ -1146,12 +1210,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       {/* Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {[
-          { id: 'ozet', label: 'Özet & Linkler', icon: MessageCircle },
-          { id: 'anamnez', label: 'Anamnez & MR', icon: ClipboardList },
-          { id: 'program', label: `Egzersiz Programı (${activeProgram?.exercises.length || 0})`, icon: Dumbbell },
-          { id: 'takip', label: `Takip & Grafik (${patient.followUps.length})`, icon: Activity },
-          { id: 'ai', label: 'AI Klinik Asistan', icon: Brain },
-          { id: 'odeme', label: 'Paket & Ödeme', icon: Wallet },
+          { id: 'ozet', label: 'Özet & Linkler', icon: MessageCircle, badge: 0 },
+          { id: 'anamnez', label: 'Anamnez & MR', icon: ClipboardList, badge: 0 },
+          { id: 'program', label: `Egzersiz Programı (${activeProgram?.exercises.length || 0})`, icon: Dumbbell, badge: 0 },
+          { id: 'takip', label: `Takip & Grafik (${patient.followUps.length})`, icon: Activity, badge: 0 },
+          { id: 'mesaj', label: 'Danışanıma Danış', icon: Send, badge: unreadPatientMsgCount },
+          { id: 'ai', label: 'AI Klinik Asistan', icon: Brain, badge: 0 },
+          { id: 'odeme', label: 'Paket & Ödeme', icon: Wallet, badge: 0 },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -1167,6 +1232,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             >
               <Icon className="w-4 h-4" />
               {t.label}
+              {t.badge > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold leading-none">
+                  {t.badge > 9 ? '9+' : t.badge}
+                </span>
+              )}
             </button>
           );
         })}
@@ -3115,6 +3185,19 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* ================= TAB: DANIŞANIMA DANIŞ (MESAJLAŞMA) ================= */}
+      {tab === 'mesaj' && (
+        <ClinicChatPanel
+          role="clinician"
+          patient={patient}
+          clinicianName={settings.clinicianName || 'Fzt. Hilal Kaleli'}
+          onSendMessage={handleClinicianSendMessage}
+          onMarkRead={handleClinicianMarkRead}
+          sending={chatSending}
+          heightClass="h-[calc(100dvh-15rem)] md:h-[640px]"
+        />
       )}
 
       {/* ================= TAB 6: PAKET & ÖDEME ================= */}

@@ -3,6 +3,7 @@ import {
   ClinicSettings,
   ExerciseItem,
   Patient,
+  PatientMessage,
   ServicePackage,
 } from '../types/clinic';
 import { DEFAULT_CLINIC_SETTINGS, DEFAULT_PACKAGES, DEMO_PATIENTS } from '../data/demoData';
@@ -334,6 +335,28 @@ function mergeActivities(a: ActivityLog[] = [], b: ActivityLog[] = []): Activity
     .slice(0, 200);
 }
 
+function mergeMessages(a: PatientMessage[] = [], b: PatientMessage[] = []): PatientMessage[] {
+  const map = new Map<string, PatientMessage>();
+  for (const msg of [...a, ...b]) {
+    if (!msg || !msg.id) continue;
+    const prev = map.get(msg.id);
+    if (!prev) {
+      map.set(msg.id, { ...msg });
+    } else {
+      map.set(msg.id, {
+        ...prev,
+        ...msg,
+        read: Boolean(prev.read || msg.read),
+        readByPatientAt: prev.readByPatientAt || msg.readByPatientAt,
+        readByClinicianAt: prev.readByClinicianAt || msg.readByClinicianAt,
+      });
+    }
+  }
+  return Array.from(map.values()).sort(
+    (x, y) => new Date(x.timestamp).getTime() - new Date(y.timestamp).getTime()
+  );
+}
+
 function maxIsoTimestamp(a?: string, b?: string): string | undefined {
   if (!a) return b;
   if (!b) return a;
@@ -355,7 +378,12 @@ function mergePatientThreeWay(
   const forcedSet = new Set<string>((forceFields || []) as string[]);
 
   for (const k of keys) {
-    if (k === 'activities' || k === 'lastPatientActivityAt' || k === 'lastClinicianTouchAt') {
+    if (
+      k === 'activities' ||
+      k === 'lastPatientActivityAt' ||
+      k === 'lastClinicianTouchAt' ||
+      (k === 'messages' && !forcedSet.has('messages'))
+    ) {
       continue;
     }
     const localVal = (local as unknown as Record<string, unknown>)[k];
@@ -385,6 +413,9 @@ function mergePatientThreeWay(
   }
 
   merged.activities = mergeActivities(local.activities, remote.activities);
+  if (!forcedSet.has('messages')) {
+    merged.messages = mergeMessages(local.messages, remote.messages);
+  }
   const lastPat = maxIsoTimestamp(local.lastPatientActivityAt, remote.lastPatientActivityAt);
   if (lastPat) merged.lastPatientActivityAt = lastPat;
   const lastCli = maxIsoTimestamp(local.lastClinicianTouchAt, remote.lastClinicianTouchAt);

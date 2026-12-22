@@ -183,6 +183,16 @@ export const PatientsListPage: React.FC<PatientsListPageProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
+                {(() => {
+                  const unreadMsgs = (p.messages || []).filter(
+                    (m) => m.sender === 'danisan' && !m.readByClinicianAt
+                  ).length;
+                  return unreadMsgs > 0 ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D14334] text-white">
+                      Yeni Mesaj ({unreadMsgs})
+                    </span>
+                  ) : null;
+                })()}
                 {p.focusAreas.map((f) => (
                   <span key={f} className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E5E0D8] text-[#4A5551]">
                     {f}

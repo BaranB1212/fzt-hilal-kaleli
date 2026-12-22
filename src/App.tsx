@@ -70,6 +70,7 @@ import { PublicAnamnesisPage } from './pages/PublicAnamnesisPage';
 import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
 import { PublicProgramPage } from './pages/PublicProgramPage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
+import { PublicConsultPage } from './pages/PublicConsultPage';
 import { LoginPage } from './pages/LoginPage';
 import { LandingPage } from './pages/LandingPage';
 import { getSupabaseClient, isCloudEnabled } from './lib/supabase';
@@ -1082,6 +1083,14 @@ export function App() {
           element={
             <PatientAuthGuard>
               <PublicProgramPage />
+            </PatientAuthGuard>
+          }
+        />
+        <Route
+          path="/danis/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicConsultPage />
             </PatientAuthGuard>
           }
         />

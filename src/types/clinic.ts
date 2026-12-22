@@ -324,12 +324,23 @@ export interface ClinicalScaleResult {
   note?: string;
 }
 
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+}
+
 export interface PatientMessage {
   id: string;
   sender: 'danisan' | 'fizyoterapist';
   text: string;
-  timestamp: string;
-  read?: boolean;
+  timestamp: string; // ISO
+  read?: boolean; // legacy
+  readByPatientAt?: string; // ISO — Danışan fizyoterapist mesajını açıp okuduğunda yazılır (Admin görür)
+  readByClinicianAt?: string; // ISO — YALNIZCA Admin okunmamış sayacı içindir; danışan arayüzünde ASLA gösterilmez!
+  attachments?: MessageAttachment[];
 }
 
 export interface PackageSessionLog {
