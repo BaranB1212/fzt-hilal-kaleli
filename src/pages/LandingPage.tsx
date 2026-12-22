@@ -14,6 +14,7 @@ import {
   Home,
   Instagram,
   LogIn,
+  PlayCircle,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -32,6 +33,7 @@ import {
 } from '../lib/storage';
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
+import { PromoVideoShowcase } from '../components/PromoVideoShowcase';
 import { SymptomQuizCard } from '../components/SymptomQuizCard';
 import { inferPackageTracking } from '../components/PatientPackagesSection';
 
@@ -294,6 +296,9 @@ export const LandingPage: React.FC = () => {
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#4A5551]">
+            <a href="#tanitim-filmi" className="hover:text-[#2B5046] transition-colors">
+              Tanıtım Filmi
+            </a>
             <a href="#uzmanlik" className="hover:text-[#2B5046] transition-colors">
               Uzmanlık Alanları
             </a>
@@ -357,6 +362,12 @@ export const LandingPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-sm font-bold shadow-md transition-all"
               >
                 Ön Değerlendirme Talebi Oluştur <ArrowRight className="w-4 h-4" />
+              </a>
+              <a
+                href="#tanitim-filmi"
+                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-[#EBF2EF] border border-[#CFE0D9] hover:border-[#2B5046] text-[#1C352E] text-sm font-bold shadow-xs transition-all"
+              >
+                <PlayCircle className="w-4 h-4 text-[#2B5046]" /> Tanıtım Filmini İzle
               </a>
               <a
                 href={igDmUrl}
@@ -434,6 +445,9 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* ================= PROMO VIDEO SHOWCASE ================= */}
+      <PromoVideoShowcase igDmUrl={igDmUrl} />
 
       {/* ================= SPECIALTIES ================= */}
       <section id="uzmanlik" className="py-16 px-4 sm:px-6 bg-white border-y border-[#EAE5DC]">
