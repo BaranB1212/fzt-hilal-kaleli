@@ -34,6 +34,7 @@ import {
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
 import { PatientBottomNav } from '../components/PatientBottomNav';
+import { inferPackageTracking } from '../components/PatientPackagesSection';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
 import {
   MediaPreviewModal,
@@ -1769,7 +1770,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                     Online Danışmanlık Paketlerimiz (İsteğe Bağlı)
                   </h2>
                   <p className="text-xs text-[#5C6763] mt-1">
-                    İlgilendiğiniz paketi seçebilir veya WhatsApp üzerinden Fzt. Hilal Kaleli’den detaylı bilgi alabilirsiniz.
+                    Aktif ağrınız/tanınız yoksa <strong>Sağlıklı Yaşam &amp; Fitness</strong>; fıtık, ağrı veya ameliyat sonrası süreçteyseniz <strong>Online Fizyoterapi &amp; Rehab</strong> paketini seçebilirsiniz. Dilerseniz WhatsApp üzerinden Fzt. Hilal Kaleli’den detaylı bilgi alabilirsiniz.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1783,6 +1784,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                     )
                     .map((pkg) => {
                       const selected = form.interestedPackageId === pkg.id;
+                      const tr = inferPackageTracking(pkg);
                       const waText = `Merhaba Fzt. Hilal Kaleli, ben ${patient?.fullName || ''}. "${pkg.name}" (${pkg.price.toLocaleString('tr-TR')} ${pkg.currency}) hakkında detaylı bilgi almak istiyorum.`;
                       return (
                         <div
@@ -1797,17 +1799,38 @@ export const PublicAnamnesisPage: React.FC = () => {
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="text-[10px] font-bold uppercase text-[#3B665B]">
-                                {pkg.durationLabel}
-                              </span>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] font-bold uppercase text-[#3B665B]">
+                                  {pkg.durationLabel}
+                                </span>
+                                {pkg.badge && (
+                                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#2B5046] text-white">
+                                    {pkg.badge}
+                                  </span>
+                                )}
+                                {(tr.includesWeeklyTracking || tr.includesMonthlyTracking) && (
+                                  <span
+                                    className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                                      tr.includesMonthlyTracking
+                                        ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                        : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                    }`}
+                                  >
+                                    {tr.includesMonthlyTracking ? 'Aylık + Haftalık Takip' : 'Haftalık Takip'}
+                                  </span>
+                                )}
+                              </div>
                               <div className="font-bold text-sm text-[#1E2422]">{pkg.name}</div>
                             </div>
                             <div className="font-editorial text-lg font-bold text-[#25423B] shrink-0">
                               {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
                             </div>
                           </div>
-                          <p className="text-[11px] text-[#5C6763] leading-relaxed">{pkg.sessionsInfo}</p>
+                          <p className="text-[11px] font-semibold text-[#2E3834] leading-relaxed">{pkg.sessionsInfo}</p>
+                          {pkg.description && (
+                            <p className="text-[11px] text-[#5C6763] leading-relaxed">{pkg.description}</p>
+                          )}
                           <div className="flex items-center justify-between pt-1">
                             <span className="text-[11px] font-bold text-[#3B665B]">
                               {selected ? '✓ Seçildi' : 'Seçmek için dokunun'}

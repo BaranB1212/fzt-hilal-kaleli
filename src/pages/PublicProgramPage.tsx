@@ -11,12 +11,13 @@ import {
   Timer,
   XCircle,
 } from 'lucide-react';
-import { Patient, WorkoutExerciseLog, WorkoutSessionLog } from '../types/clinic';
+import { Patient, ServicePackage, WorkoutExerciseLog, WorkoutSessionLog } from '../types/clinic';
 import {
   appendActivity,
   findPatientByToken,
   formatDateTr,
   generateId,
+  loadPackages,
   patchPatientFromPortal,
   recordPatientPresence,
 } from '../lib/storage';
@@ -42,6 +43,7 @@ const getTodayTrDay = () => JS_DAY_TO_TR[new Date().getDay()];
 export const PublicProgramPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
+  const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dayFilter, setDayFilter] = useState<'all' | string>('all');
@@ -70,6 +72,7 @@ export const PublicProgramPage: React.FC = () => {
   };
 
   useEffect(() => {
+    loadPackages().then(setPackages).catch(() => {});
     (async () => {
       if (token) {
         const p = await findPatientByToken(token);
@@ -376,7 +379,7 @@ export const PublicProgramPage: React.FC = () => {
             </Link>
           )}
         </div>
-        {token && <PatientBottomNav token={token} patient={patient} activeTab="program" />}
+        {token && <PatientBottomNav token={token} patient={patient} packages={packages} activeTab="program" />}
       </div>
     );
   }
@@ -398,7 +401,7 @@ export const PublicProgramPage: React.FC = () => {
             </Link>
           )}
         </div>
-        {token && <PatientBottomNav token={token} patient={patient} activeTab="program" />}
+        {token && <PatientBottomNav token={token} patient={patient} packages={packages} activeTab="program" />}
       </div>
     );
   }
@@ -829,7 +832,7 @@ export const PublicProgramPage: React.FC = () => {
         />
       )}
       {!guidedOpen && token && (
-        <PatientBottomNav token={token} patient={patient} activeTab="program" />
+        <PatientBottomNav token={token} patient={patient} packages={packages} activeTab="program" />
       )}
     </div>
   );

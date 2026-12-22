@@ -598,39 +598,72 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {!showFemaleHomeTab ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {onlinePackages.map((pkg) => (
-                <div
-                  key={pkg.id}
-                  className="rounded-3xl bg-[#FAF8F5] border border-[#E5E0D8] hover:border-[#3B665B] p-6 flex flex-col justify-between gap-5 transition-all"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase text-[#3B665B]">
-                        {pkg.durationLabel}
-                      </span>
-                      {pkg.badge && (
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046] text-white">
-                          {pkg.badge}
+            <div className="space-y-5">
+              {/* Quick Decision Guide: Healthy vs Rehab vs Posture */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl p-4 sm:p-5">
+                <div className="md:col-span-3 text-[11px] font-bold uppercase tracking-wider text-[#2B5046]">
+                  Hangi Paketi Seçmeliyim?
+                </div>
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5 space-y-1">
+                  <div className="text-xs font-bold text-[#1E2422]">Sağlıklı Birey / Form &amp; Kuvvet</div>
+                  <p className="text-[11px] text-[#5C6763] leading-relaxed">
+                    Aktif ağrı veya doktor tanınız yoksa → <strong className="text-[#2B5046]">Fitness &amp; Sağlıklı Yaşam</strong>
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5 space-y-1">
+                  <div className="text-xs font-bold text-[#1E2422]">Ağrı / Fıtık / Ameliyat Sonrası</div>
+                  <p className="text-[11px] text-[#5C6763] leading-relaxed">
+                    MR/rapor veya aktif şikayet varsa → <strong className="text-[#2B5046]">Online Fizyoterapi &amp; Rehab</strong>
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#EAE5DC] p-3.5 space-y-1">
+                  <div className="text-xs font-bold text-[#1E2422]">Duruş &amp; Uzun Dönem</div>
+                  <p className="text-[11px] text-[#5C6763] leading-relaxed">
+                    Kifoz, skolyoz veya kalıcı omurga sağlığı için → <strong className="text-[#2B5046]">8 Haftalık / 3 Aylık Paketler</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {onlinePackages.map((pkg) => (
+                  <div
+                    key={pkg.id}
+                    className="rounded-3xl bg-[#FAF8F5] border border-[#E5E0D8] hover:border-[#3B665B] p-6 flex flex-col justify-between gap-5 transition-all"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase text-[#3B665B]">
+                          {pkg.durationLabel}
                         </span>
-                      )}
-                    </div>
-                    <h3 className="font-editorial text-2xl font-bold text-[#1E2422]">{pkg.name}</h3>
-                    {(() => {
-                      const tr = inferPackageTracking(pkg);
-                      if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
-                      return (
-                        <span
-                          className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                            tr.includesMonthlyTracking
-                              ? 'bg-[#EBF7F0] text-[#1C5C3A]'
-                              : 'bg-[#EFF6FF] text-[#1D4ED8]'
-                          }`}
-                        >
-                          {tr.includesMonthlyTracking ? 'Aylık + Haftalık Takip' : 'Haftalık Takip'}
-                        </span>
-                      );
-                    })()}
+                        {pkg.badge && (
+                          <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5046] text-white shrink-0">
+                            {pkg.badge}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-editorial text-2xl font-bold text-[#1E2422]">{pkg.name}</h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(() => {
+                          const tr = inferPackageTracking(pkg);
+                          if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
+                          return (
+                            <span
+                              className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                tr.includesMonthlyTracking
+                                  ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                  : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              }`}
+                            >
+                              {tr.includesMonthlyTracking ? 'Aylık + Haftalık Takip' : 'Haftalık Takip'}
+                            </span>
+                          );
+                        })()}
+                        {pkg.onlyForFemale && (
+                          <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#FDF0E4] text-[#8A4F2B]">
+                            Kadınlara Özel
+                          </span>
+                        )}
+                      </div>
                     <div className="font-editorial text-3xl font-bold text-[#2B5046]">
                       {pkg.price.toLocaleString('tr-TR')}{' '}
                       <span className="text-base font-sans font-semibold text-[#5C6763]">{pkg.currency}</span>
@@ -661,12 +694,23 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-2xl bg-[#FDF8F4] border border-[#E6CBB5] p-4 text-xs text-[#6E4429]">
-                <strong>Yalnızca Kadın Danışanlarımıza Özel:</strong> Ev konforunda birebir Manuel Terapi, ağrı
-                kesici TENS Elektroterapi ve profesyonel masaj tabancası ile miyofasyal gevşetme uygulamaları.
+              <div className="rounded-2xl bg-[#FDF8F4] border border-[#E6CBB5] p-4 space-y-2 text-xs text-[#6E4429]">
+                <div>
+                  <strong>Yalnızca Kadın Danışanlarımıza Özel:</strong> Ev konforunda birebir fizyoterapist desteği.
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div className="bg-white/80 border border-[#EEDACA] rounded-xl px-3 py-2 text-[11px]">
+                    <strong className="text-[#8A4F2B]">Sadece Cihaz Terapisi:</strong> TENS Elektroterapi + Perküsif Masaj{' '}
+                    <em>(Manuel Terapi Hariç)</em>
+                  </div>
+                  <div className="bg-white/80 border border-[#EEDACA] rounded-xl px-3 py-2 text-[11px]">
+                    <strong className="text-[#8A4F2B]">Kombine Tedavi:</strong> Birebir Manuel Terapi + TENS Elektroterapi + Perküsif Masaj
+                  </div>
+                </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {femaleHomePackages.map((srv) => (
@@ -840,7 +884,16 @@ export const LandingPage: React.FC = () => {
                     <label className="block text-xs font-bold text-[#4A5551] mb-1.5">Cinsiyet *</label>
                     <select
                       value={gender}
-                      onChange={(e) => setGender(e.target.value as 'Kadin' | 'Erkek')}
+                      onChange={(e) => {
+                        const next = e.target.value as 'Kadin' | 'Erkek';
+                        setGender(next);
+                        if (next === 'Erkek') {
+                          setSelectedHomeIds([]);
+                          if (focus === 'hamilelik') setFocus('ortopedik');
+                          const chosen = onlinePackages.find((p) => p.id === selectedPkgId);
+                          if (chosen?.onlyForFemale) setSelectedPkgId('');
+                        }
+                      }}
                       className="w-full px-4 py-3 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                     >
                       <option value="Kadin">Kadın</option>
