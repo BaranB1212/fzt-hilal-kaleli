@@ -50,6 +50,7 @@ import {
   getFollowUpAccessState,
   getSubscriptionStats,
   getSubscriptionTracking,
+  resolveSubscriptionDisplay,
 } from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 
@@ -1133,24 +1134,59 @@ export const PublicPatientPortalPage: React.FC = () => {
                                         : 'Başlatılacak'}
                             </span>
                           </div>
-                          <div className="font-bold text-sm text-[#1E2422]">{sub.packageName}</div>
                           {(() => {
+                            const disp = resolveSubscriptionDisplay(sub, packages);
                             const tr = getSubscriptionTracking(sub, packages);
-                            if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
                             return (
-                              <div className="flex flex-wrap gap-1">
-                                <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                    tr.includesMonthlyTracking
-                                      ? 'bg-[#EBF7F0] text-[#1C5C3A]'
-                                      : 'bg-[#EFF6FF] text-[#1D4ED8]'
-                                  }`}
-                                >
-                                  {tr.includesMonthlyTracking
-                                    ? 'Aylık + Haftalık Takip Dahil'
-                                    : 'Haftalık Takip Dahil'}
-                                </span>
-                              </div>
+                              <>
+                                <div className="font-bold text-sm text-[#1E2422]">{disp.name}</div>
+                                {disp.content && (
+                                  <p className="text-[11px] text-[#5C6763] leading-relaxed">{disp.content}</p>
+                                )}
+                                {typeof disp.finalPrice === 'number' && (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                    {disp.basePrice && disp.basePrice > disp.finalPrice ? (
+                                      <>
+                                        <span className="line-through text-[#7A8480]">
+                                          {disp.basePrice.toLocaleString('tr-TR')} {disp.currency}
+                                        </span>
+                                        <span className="font-bold text-[#1C5C3A] bg-[#EBF7F0] border border-[#A6D8BC] px-2 py-0.5 rounded-full">
+                                          {disp.finalPrice.toLocaleString('tr-TR')} {disp.currency}
+                                        </span>
+                                        {disp.discountPercent > 0 && (
+                                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+                                            %{disp.discountPercent} İskonto
+                                          </span>
+                                        )}
+                                        {disp.campaignLabel && (
+                                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FCECF0] text-[#9D2B4C]">
+                                            {disp.campaignLabel}
+                                          </span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <span className="font-bold text-[#25423B]">
+                                        {disp.finalPrice.toLocaleString('tr-TR')} {disp.currency}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {(tr.includesWeeklyTracking || tr.includesMonthlyTracking) && (
+                                  <div className="flex flex-wrap gap-1">
+                                    <span
+                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                        tr.includesMonthlyTracking
+                                          ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                          : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                      }`}
+                                    >
+                                      {tr.includesMonthlyTracking
+                                        ? 'Aylık + Haftalık Takip Dahil'
+                                        : 'Haftalık Takip Dahil'}
+                                    </span>
+                                  </div>
+                                )}
+                              </>
                             );
                           })()}
                           {st.remainingDays !== null && (

@@ -190,10 +190,86 @@ export function getFollowUpAccessState(
   };
 }
 
+export function computeDiscountedPrice(
+  basePrice: number,
+  discountPercent?: number,
+  discountAmount?: number
+): number {
+  const safeBase = Math.max(0, Number(basePrice) || 0);
+  const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+  const amt = Math.max(0, Number(discountAmount) || 0);
+  return Math.max(0, Math.round(safeBase - (safeBase * pct) / 100 - amt));
+}
+
+export interface ResolvedSubscriptionDisplay {
+  name: string;
+  content: string;
+  basePrice?: number;
+  finalPrice?: number;
+  currency: 'TL' | 'EUR' | 'USD';
+  discountPercent: number;
+  discountAmount: number;
+  campaignLabel?: string;
+  isLinkedToCatalog: boolean;
+}
+
+/**
+ * Genel katalog paket güncellemesini özelleştirilmemiş danışanlara anında yansıtır;
+ * kişiye özel fiyat / iskonto / içerik düzenlemelerini ise sadece o danışanda tutar.
+ */
+export function resolveSubscriptionDisplay(
+  sub: PatientPackageSubscription,
+  packages?: ServicePackage[]
+): ResolvedSubscriptionDisplay {
+  const catalogPkg = sub.packageId ? packages?.find((p) => p.id === sub.packageId) : undefined;
+  if (!sub.isCustomized && catalogPkg) {
+    return {
+      name: catalogPkg.name,
+      content: catalogPkg.sessionsInfo || catalogPkg.description || '',
+      basePrice: catalogPkg.price,
+      finalPrice: catalogPkg.price,
+      currency: catalogPkg.currency || 'TL',
+      discountPercent: 0,
+      discountAmount: 0,
+      campaignLabel: undefined,
+      isLinkedToCatalog: true,
+    };
+  }
+  const currency = sub.currency || catalogPkg?.currency || 'TL';
+  const basePrice =
+    typeof sub.basePrice === 'number'
+      ? sub.basePrice
+      : catalogPkg?.price ?? sub.finalPrice;
+  const finalPrice =
+    typeof sub.finalPrice === 'number'
+      ? sub.finalPrice
+      : typeof basePrice === 'number'
+        ? computeDiscountedPrice(basePrice, sub.discountPercent, sub.discountAmount)
+        : undefined;
+  const content =
+    sub.customContent?.trim() || catalogPkg?.sessionsInfo || catalogPkg?.description || '';
+  return {
+    name: sub.packageName,
+    content,
+    basePrice,
+    finalPrice,
+    currency,
+    discountPercent: sub.discountPercent || 0,
+    discountAmount: sub.discountAmount || 0,
+    campaignLabel: sub.campaignLabel,
+    isLinkedToCatalog: false,
+  };
+}
+
 export function getSubscriptionTracking(
   sub: PatientPackageSubscription,
   packages?: ServicePackage[]
 ): { includesWeeklyTracking: boolean; includesMonthlyTracking: boolean } {
+  const catalogPkg = sub.packageId ? packages?.find((p) => p.id === sub.packageId) : undefined;
+  // Özelleştirilmemiş ve genel kataloğa bağlı paketlerde güncel katalog yetkisini kullan
+  if (!sub.isCustomized && catalogPkg) {
+    return inferPackageTracking(catalogPkg);
+  }
   if (
     typeof sub.includesWeeklyTracking === 'boolean' ||
     typeof sub.includesMonthlyTracking === 'boolean'
@@ -201,7 +277,6 @@ export function getSubscriptionTracking(
     const monthly = Boolean(sub.includesMonthlyTracking);
     return { includesWeeklyTracking: Boolean(sub.includesWeeklyTracking) || monthly, includesMonthlyTracking: monthly };
   }
-  const catalogPkg = packages?.find((p) => p.id === sub.packageId);
   if (catalogPkg) return inferPackageTracking(catalogPkg);
   if (sub.category === 'evde_terapi') {
     const s = sub.totalSessions || 1;
@@ -386,6 +461,23 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
   const [overrideTotalSessions, setOverrideTotalSessions] = useState('');
   const [overrideValidityDays, setOverrideValidityDays] = useState(String(DEFAULT_SESSION_VALIDITY_DAYS));
   const initialTracking = inferPackageTracking(selectablePackages[0]);
+  const initialCatalogPkg = selectablePackages[0];
+  const [overrideName, setOverrideName] = useState(initialCatalogPkg?.name || '');
+  const [overrideBasePrice, setOverrideBasePrice] = useState(
+    initialCatalogPkg ? String(initialCatalogPkg.price) : ''
+  );
+  const [overrideDiscountPercent, setOverrideDiscountPercent] = useState('');
+  const [overrideDiscountAmount, setOverrideDiscountAmount] = useState('');
+  const [overrideFinalPrice, setOverrideFinalPrice] = useState(
+    initialCatalogPkg ? String(initialCatalogPkg.price) : ''
+  );
+  const [overrideCampaignLabel, setOverrideCampaignLabel] = useState('');
+  const [overrideContent, setOverrideContent] = useState(
+    initialCatalogPkg?.sessionsInfo || initialCatalogPkg?.description || ''
+  );
+  const [overrideCurrency, setOverrideCurrency] = useState<'TL' | 'EUR' | 'USD'>(
+    initialCatalogPkg?.currency || 'TL'
+  );
   const [overrideWeeklyTracking, setOverrideWeeklyTracking] = useState(
     initialTracking.includesWeeklyTracking
   );
@@ -421,6 +513,14 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     expiresAt: string;
     includesWeeklyTracking: boolean;
     includesMonthlyTracking: boolean;
+    basePrice: string;
+    discountPercent: string;
+    discountAmount: string;
+    finalPrice: string;
+    campaignLabel: string;
+    customContent: string;
+    currency: 'TL' | 'EUR' | 'USD';
+    isCustomized: boolean;
     status: PatientPackageSubscription['status'];
     note: string;
   } | null>(null);
@@ -447,6 +547,14 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     setSelectedPkgId(id);
     setShowCustomOverride(false);
     if (id === 'custom') {
+      setOverrideName('');
+      setOverrideBasePrice('');
+      setOverrideDiscountPercent('');
+      setOverrideDiscountAmount('');
+      setOverrideFinalPrice('');
+      setOverrideCampaignLabel('');
+      setOverrideContent('');
+      setOverrideCurrency('TL');
       setOverrideWeeklyTracking(customCategory === 'online');
       setOverrideMonthlyTracking(customCategory === 'online');
       return;
@@ -455,6 +563,14 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     if (!found) return;
     const m = inferPackageMetrics(found);
     const t = inferPackageTracking(found);
+    setOverrideName(found.name);
+    setOverrideBasePrice(String(found.price));
+    setOverrideDiscountPercent('');
+    setOverrideDiscountAmount('');
+    setOverrideFinalPrice(String(found.price));
+    setOverrideCampaignLabel('');
+    setOverrideContent(found.sessionsInfo || found.description || '');
+    setOverrideCurrency(found.currency || 'TL');
     setOverrideDurationDays(m.durationDays ? String(m.durationDays) : '');
     setOverrideTotalSessions(m.totalSessions ? String(m.totalSessions) : '');
     setOverrideValidityDays(String(m.validityDays || DEFAULT_SESSION_VALIDITY_DAYS));
@@ -462,12 +578,26 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     setOverrideMonthlyTracking(t.includesMonthlyTracking);
   };
 
+  const recalcOverrideFinal = (baseStr: string, pctStr: string, amtStr: string) => {
+    const baseNum = Number(baseStr);
+    if (!baseStr || Number.isNaN(baseNum)) {
+      setOverrideFinalPrice('');
+      return;
+    }
+    setOverrideFinalPrice(
+      String(computeDiscountedPrice(baseNum, Number(pctStr) || 0, Number(amtStr) || 0))
+    );
+  };
+
   const handleAssignPackage = async (e: React.FormEvent) => {
     e.preventDefault();
     const isCustom = selectedPkgId === 'custom';
+    const isCustomizedSub = isCustom || showCustomOverride;
     const name = isCustom
       ? customName.trim()
-      : selectedCatalogPkg?.name || 'Kişiye Özel Paket';
+      : showCustomOverride && overrideName.trim()
+        ? overrideName.trim()
+        : selectedCatalogPkg?.name || 'Kişiye Özel Paket';
     if (!name) return;
 
     const cat: 'online' | 'evde_terapi' = isCustom ? customCategory : selectedMetrics.category;
@@ -509,6 +639,17 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
         ? overrideWeeklyTracking
         : selectedTracking.includesWeeklyTracking);
 
+    const parsedBase =
+      overrideBasePrice !== '' ? Number(overrideBasePrice) : selectedCatalogPkg?.price;
+    const parsedPct = Number(overrideDiscountPercent) || 0;
+    const parsedAmt = Number(overrideDiscountAmount) || 0;
+    const parsedFinal =
+      overrideFinalPrice !== ''
+        ? Math.max(0, Number(overrideFinalPrice))
+        : typeof parsedBase === 'number'
+          ? computeDiscountedPrice(parsedBase, parsedPct, parsedAmt)
+          : undefined;
+
     const newSub: PatientPackageSubscription = {
       id: generateId('sub'),
       packageId: isCustom ? undefined : selectedCatalogPkg?.id,
@@ -522,6 +663,18 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       expiresAt,
       includesWeeklyTracking: finalWeeklyTracking,
       includesMonthlyTracking: finalMonthlyTracking,
+      isCustomized: isCustomizedSub,
+      ...(isCustomizedSub
+        ? {
+            basePrice: typeof parsedBase === 'number' && !Number.isNaN(parsedBase) ? parsedBase : undefined,
+            discountPercent: parsedPct > 0 ? parsedPct : undefined,
+            discountAmount: parsedAmt > 0 ? parsedAmt : undefined,
+            campaignLabel: overrideCampaignLabel.trim() || undefined,
+            finalPrice: typeof parsedFinal === 'number' && !Number.isNaN(parsedFinal) ? parsedFinal : undefined,
+            currency: overrideCurrency,
+            customContent: overrideContent.trim() || undefined,
+          }
+        : {}),
       sessionLogs: [],
       status: startNow ? 'aktif' : 'bekliyor',
       note: subNote.trim() || undefined,
@@ -797,9 +950,10 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
   const openEditSub = (sub: PatientPackageSubscription) => {
     const st = getSubscriptionStats(sub);
     const tr = getSubscriptionTracking(sub, packages);
+    const disp = resolveSubscriptionDisplay(sub, packages);
     setEditingSubId(sub.id);
     setEditSubForm({
-      packageName: sub.packageName,
+      packageName: disp.name,
       purchasedAt: sub.purchasedAt || todayIso(),
       startedAt: sub.startedAt || '',
       durationDays: sub.durationDays ? String(sub.durationDays) : '',
@@ -809,9 +963,53 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       expiresAt: sub.expiresAt || st.expiresAtIso || '',
       includesWeeklyTracking: tr.includesWeeklyTracking,
       includesMonthlyTracking: tr.includesMonthlyTracking,
+      basePrice: typeof disp.basePrice === 'number' ? String(disp.basePrice) : '',
+      discountPercent: disp.discountPercent > 0 ? String(disp.discountPercent) : '',
+      discountAmount: disp.discountAmount > 0 ? String(disp.discountAmount) : '',
+      finalPrice: typeof disp.finalPrice === 'number' ? String(disp.finalPrice) : '',
+      campaignLabel: disp.campaignLabel || '',
+      customContent: disp.content || '',
+      currency: disp.currency || 'TL',
+      isCustomized: Boolean(sub.isCustomized),
       status: sub.status,
       note: sub.note || '',
     });
+  };
+
+  const handleResetSubToCatalog = async (sub: PatientPackageSubscription) => {
+    const catalogPkg = sub.packageId ? packages.find((p) => p.id === sub.packageId) : undefined;
+    if (!catalogPkg) return;
+    const m = inferPackageMetrics(catalogPkg);
+    const tr = inferPackageTracking(catalogPkg);
+    const updated = subs.map((s) =>
+      s.id === sub.id
+        ? {
+            ...s,
+            packageName: catalogPkg.name,
+            durationDays: s.category === 'online' ? m.durationDays || 30 : s.durationDays,
+            totalSessions: s.category === 'evde_terapi' ? m.totalSessions || 1 : s.totalSessions,
+            validityDays: s.category === 'evde_terapi' ? m.validityDays || DEFAULT_SESSION_VALIDITY_DAYS : s.validityDays,
+            includesWeeklyTracking: tr.includesWeeklyTracking,
+            includesMonthlyTracking: tr.includesMonthlyTracking,
+            isCustomized: false,
+            basePrice: undefined,
+            discountPercent: undefined,
+            discountAmount: undefined,
+            campaignLabel: undefined,
+            finalPrice: undefined,
+            currency: undefined,
+            customContent: undefined,
+          }
+        : s
+    );
+    const next = appendActivity(
+      { ...patient, subscriptions: updated },
+      'fizyoterapist',
+      `Paket genel kataloğa sıfırlandı: ${catalogPkg.name}`
+    );
+    await onUpdatePatient(next);
+    setEditingSubId(null);
+    setEditSubForm(null);
   };
 
   const handleSaveEditedSub = async (sub: PatientPackageSubscription) => {
@@ -849,6 +1047,16 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       nextStatus = 'tamamlandi';
     }
 
+    const editBaseNum = editSubForm.basePrice !== '' ? Number(editSubForm.basePrice) : undefined;
+    const editPctNum = Number(editSubForm.discountPercent) || 0;
+    const editAmtNum = Number(editSubForm.discountAmount) || 0;
+    const editFinalNum =
+      editSubForm.finalPrice !== ''
+        ? Math.max(0, Number(editSubForm.finalPrice))
+        : typeof editBaseNum === 'number'
+          ? computeDiscountedPrice(editBaseNum, editPctNum, editAmtNum)
+          : undefined;
+
     const updated = subs.map((s) =>
       s.id === sub.id
         ? {
@@ -865,6 +1073,14 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
             includesWeeklyTracking:
               editSubForm.includesMonthlyTracking || editSubForm.includesWeeklyTracking,
             includesMonthlyTracking: editSubForm.includesMonthlyTracking,
+            isCustomized: true,
+            basePrice: typeof editBaseNum === 'number' && !Number.isNaN(editBaseNum) ? editBaseNum : undefined,
+            discountPercent: editPctNum > 0 ? editPctNum : undefined,
+            discountAmount: editAmtNum > 0 ? editAmtNum : undefined,
+            campaignLabel: editSubForm.campaignLabel.trim() || undefined,
+            finalPrice: typeof editFinalNum === 'number' && !Number.isNaN(editFinalNum) ? editFinalNum : undefined,
+            currency: editSubForm.currency,
+            customContent: editSubForm.customContent.trim() || undefined,
             status: nextStatus,
             note: editSubForm.note.trim() || undefined,
           }
@@ -1064,33 +1280,69 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
             </div>
           )}
 
-          {/* Custom Package OR Optional Override Inputs */}
+          {/* Custom Package OR Full Flexible Override Inputs (Only for THIS patient!) */}
           {(selectedPkgId === 'custom' || showCustomOverride) && (
-            <div className="space-y-2.5 bg-white border border-[#E5E0D8] rounded-xl p-3 min-w-0">
+            <div className="space-y-3 bg-white border-2 border-[#3B665B]/30 rounded-2xl p-3.5 sm:p-4 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#25423B]">
+                  Kişiye Özel Paket Ayarları (Yalnızca {patient.fullName} için geçerlidir — genel katalog değişmez)
+                </div>
+                {selectedPkgId !== 'custom' && selectedCatalogPkg && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectCatalogPkg(selectedPkgId);
+                      setShowCustomOverride(true);
+                    }}
+                    className="text-[11px] font-bold text-[#8A4F2B] hover:underline cursor-pointer"
+                  >
+                    Katalog Değerlerine Dön
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {selectedPkgId === 'custom' && (
+                {selectedPkgId === 'custom' ? (
                   <>
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Paket Adı *</label>
+                      <input
+                        value={customName}
+                        onChange={(e) => setCustomName(e.target.value)}
+                        placeholder="Örn. 6 Haftalık Özel Menisküs"
+                        required
+                        className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Kategori</label>
+                      <select
+                        value={customCategory}
+                        onChange={(e) => {
+                          const nextCat = e.target.value as 'online' | 'evde_terapi';
+                          setCustomCategory(nextCat);
+                          setOverrideWeeklyTracking(nextCat === 'online');
+                          setOverrideMonthlyTracking(nextCat === 'online');
+                        }}
+                        className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      >
+                        <option value="online">Online Süreli Paket</option>
+                        <option value="evde_terapi">Evde Hizmet / Seanslı Paket</option>
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <div className="sm:col-span-2 min-w-0">
+                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                      Kişiye Özel Paket Adı
+                    </label>
                     <input
-                      value={customName}
-                      onChange={(e) => setCustomName(e.target.value)}
-                      placeholder="Özel paket adı *"
-                      required
+                      value={overrideName}
+                      onChange={(e) => setOverrideName(e.target.value)}
+                      placeholder={selectedCatalogPkg?.name}
                       className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                     />
-                    <select
-                      value={customCategory}
-                      onChange={(e) => {
-                        const nextCat = e.target.value as 'online' | 'evde_terapi';
-                        setCustomCategory(nextCat);
-                        setOverrideWeeklyTracking(nextCat === 'online');
-                        setOverrideMonthlyTracking(nextCat === 'online');
-                      }}
-                      className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-                    >
-                      <option value="online">Online Süreli Paket</option>
-                      <option value="evde_terapi">Evde Hizmet / Seanslı Paket</option>
-                    </select>
-                  </>
+                  </div>
                 )}
 
                 {(selectedPkgId === 'custom' ? customCategory : selectedMetrics.category) === 'online' ? (
@@ -1133,6 +1385,100 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                     </div>
                   </>
                 )}
+              </div>
+
+              {/* Pricing, Discount % / Amount & Campaign */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-[#F0ECE4]">
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Ana Fiyat</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={overrideBasePrice}
+                    onChange={(e) => {
+                      setOverrideBasePrice(e.target.value);
+                      recalcOverrideFinal(e.target.value, overrideDiscountPercent, overrideDiscountAmount);
+                    }}
+                    placeholder="Örn. 4500"
+                    className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">İskonto (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={overrideDiscountPercent}
+                    onChange={(e) => {
+                      setOverrideDiscountPercent(e.target.value);
+                      recalcOverrideFinal(overrideBasePrice, e.target.value, overrideDiscountAmount);
+                    }}
+                    placeholder="Örn. 15"
+                    className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Sabit İndirim ({overrideCurrency})</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={overrideDiscountAmount}
+                    onChange={(e) => {
+                      setOverrideDiscountAmount(e.target.value);
+                      recalcOverrideFinal(overrideBasePrice, overrideDiscountPercent, e.target.value);
+                    }}
+                    placeholder="Örn. 500"
+                    className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-bold text-[#1C5C3A] mb-0.5">Net Kişiye Özel Fiyat</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={overrideFinalPrice}
+                    onChange={(e) => setOverrideFinalPrice(e.target.value)}
+                    placeholder="Net fiyat"
+                    className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#A6D8BC] bg-[#EBF7F0] text-sm font-bold text-[#1C5C3A]"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Kampanya Etiketi</label>
+                  <input
+                    value={overrideCampaignLabel}
+                    onChange={(e) => setOverrideCampaignLabel(e.target.value)}
+                    placeholder="Örn. Hoş Geldin İndirimi"
+                    className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                  />
+                </div>
+              </div>
+
+              {Number(overrideBasePrice) > 0 && Number(overrideFinalPrice) >= 0 && Number(overrideFinalPrice) < Number(overrideBasePrice) && (
+                <div className="rounded-xl bg-[#EBF7F0] border border-[#A6D8BC] px-3 py-2 text-xs text-[#1C5C3A] flex flex-wrap items-center gap-2">
+                  <span>Fiyat Önizleme:</span>
+                  <span className="line-through text-[#6C7773]">
+                    {Number(overrideBasePrice).toLocaleString('tr-TR')} {overrideCurrency}
+                  </span>
+                  <strong>→ {Number(overrideFinalPrice).toLocaleString('tr-TR')} {overrideCurrency}</strong>
+                  <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-bold">
+                    Tasarruf: {(Number(overrideBasePrice) - Number(overrideFinalPrice)).toLocaleString('tr-TR')} {overrideCurrency}
+                    {Number(overrideDiscountPercent) > 0 ? ` (%${Number(overrideDiscountPercent)} İskonto)` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className="min-w-0">
+                <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                  Kişiye Özel Paket İçeriği
+                </label>
+                <textarea
+                  rows={2}
+                  value={overrideContent}
+                  onChange={(e) => setOverrideContent(e.target.value)}
+                  placeholder="Örn. 5 Seans Manuel Terapi + TENS + Kişiye Özel Haftalık Takip..."
+                  className="w-full max-w-full min-w-0 px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
               </div>
 
               <div className="pt-2 border-t border-[#F0ECE4] flex flex-wrap items-center gap-4 text-xs">
@@ -1196,6 +1542,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
             {subs.map((sub) => {
               const st = getSubscriptionStats(sub);
               const subTr = getSubscriptionTracking(sub, packages);
+              const disp = resolveSubscriptionDisplay(sub, packages);
               const isHome = sub.category === 'evde_terapi';
               const isEditingThis = editingSubId === sub.id && editSubForm;
               const progressPct =
@@ -1280,7 +1627,49 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-bold text-base text-[#1E2422] break-words">{sub.packageName}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-base text-[#1E2422] break-words">{disp.name}</span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            disp.isLinkedToCatalog
+                              ? 'bg-[#EBF2EF] text-[#25423B]'
+                              : 'bg-[#FFF3E0] text-[#8A4F2B] border border-[#E6CBB5]'
+                          }`}
+                        >
+                          {disp.isLinkedToCatalog ? 'Genel Katalog' : 'Kişiye Özel'}
+                        </span>
+                      </div>
+                      {disp.content && (
+                        <div className="text-xs text-[#4A5551] leading-relaxed break-words">{disp.content}</div>
+                      )}
+                      {typeof disp.finalPrice === 'number' && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          {disp.basePrice && disp.basePrice > disp.finalPrice ? (
+                            <>
+                              <span className="line-through text-[#7A8480]">
+                                {disp.basePrice.toLocaleString('tr-TR')} {disp.currency}
+                              </span>
+                              <span className="font-bold text-[#1C5C3A] bg-[#EBF7F0] border border-[#A6D8BC] px-2 py-0.5 rounded-full">
+                                {disp.finalPrice.toLocaleString('tr-TR')} {disp.currency}
+                              </span>
+                              {disp.discountPercent > 0 && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+                                  %{disp.discountPercent} İskonto
+                                </span>
+                              )}
+                              {disp.campaignLabel && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FCECF0] text-[#9D2B4C]">
+                                  {disp.campaignLabel}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="font-bold text-[#25423B] bg-white border border-[#DDE7E2] px-2 py-0.5 rounded-full">
+                              {disp.finalPrice.toLocaleString('tr-TR')} {disp.currency}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="text-[11px] text-[#5C6763] flex flex-wrap gap-x-3 gap-y-0.5">
                         <span>Alım: <strong>{formatDateTr(sub.purchasedAt)}</strong></span>
                         {sub.startedAt && <span>Başlangıç: <strong>{formatDateTr(sub.startedAt)}</strong></span>}
@@ -1588,6 +1977,117 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           </select>
                         </div>
                       </div>
+                      <div className="rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] p-3 space-y-2.5 text-xs">
+                        <div className="text-[10px] font-bold uppercase text-[#25423B]">
+                          Kişiye Özel Fiyat, İskonto &amp; İçerik (Yalnızca Bu Danışanda Geçerlidir)
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                          <div className="min-w-0">
+                            <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Ana Fiyat</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editSubForm.basePrice}
+                              onChange={(e) => {
+                                const b = e.target.value;
+                                setEditSubForm({
+                                  ...editSubForm,
+                                  basePrice: b,
+                                  finalPrice: b
+                                    ? String(
+                                        computeDiscountedPrice(
+                                          Number(b),
+                                          Number(editSubForm.discountPercent) || 0,
+                                          Number(editSubForm.discountAmount) || 0
+                                        )
+                                      )
+                                    : '',
+                                });
+                              }}
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">İskonto (%)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={editSubForm.discountPercent}
+                              onChange={(e) => {
+                                const p = e.target.value;
+                                setEditSubForm({
+                                  ...editSubForm,
+                                  discountPercent: p,
+                                  finalPrice: editSubForm.basePrice
+                                    ? String(
+                                        computeDiscountedPrice(
+                                          Number(editSubForm.basePrice),
+                                          Number(p) || 0,
+                                          Number(editSubForm.discountAmount) || 0
+                                        )
+                                      )
+                                    : editSubForm.finalPrice,
+                                });
+                              }}
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Sabit İndirim ({editSubForm.currency})</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editSubForm.discountAmount}
+                              onChange={(e) => {
+                                const a = e.target.value;
+                                setEditSubForm({
+                                  ...editSubForm,
+                                  discountAmount: a,
+                                  finalPrice: editSubForm.basePrice
+                                    ? String(
+                                        computeDiscountedPrice(
+                                          Number(editSubForm.basePrice),
+                                          Number(editSubForm.discountPercent) || 0,
+                                          Number(a) || 0
+                                        )
+                                      )
+                                    : editSubForm.finalPrice,
+                                });
+                              }}
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[10px] font-bold text-[#1C5C3A] mb-0.5">Net Fiyat ({editSubForm.currency})</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editSubForm.finalPrice}
+                              onChange={(e) => setEditSubForm({ ...editSubForm, finalPrice: e.target.value })}
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#A6D8BC] bg-[#EBF7F0] font-bold text-[#1C5C3A]"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Kampanya Etiketi</label>
+                            <input
+                              value={editSubForm.campaignLabel}
+                              onChange={(e) => setEditSubForm({ ...editSubForm, campaignLabel: e.target.value })}
+                              placeholder="Kampanya adı"
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Kişiye Özel Paket İçeriği</label>
+                          <textarea
+                            rows={2}
+                            value={editSubForm.customContent}
+                            onChange={(e) => setEditSubForm({ ...editSubForm, customContent: e.target.value })}
+                            className="w-full max-w-full min-w-0 px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                          />
+                        </div>
+                      </div>
                       <div className="rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] p-3 flex flex-wrap items-center gap-4 text-xs">
                         <span className="text-[10px] font-bold uppercase text-[#5C6763]">Takip Formu Yetkileri:</span>
                         <label className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] cursor-pointer">
@@ -1626,21 +2126,32 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                       <p className="text-[11px] text-[#6C7773]">
                         Not: Buradan yapılan düzenlemeler danışan portalına sessizce yansır (bildirim gönderilmez).
                       </p>
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setEditingSubId(null)}
-                          className="px-3 py-1.5 rounded-xl border border-[#DDD6CC] text-xs font-semibold cursor-pointer"
-                        >
-                          Vazgeç
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveEditedSub(sub)}
-                          className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" /> Değişiklikleri Kaydet
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {sub.packageId && packages.some((p) => p.id === sub.packageId) ? (
+                          <button
+                            type="button"
+                            onClick={() => handleResetSubToCatalog(sub)}
+                            className="px-3 py-1.5 rounded-xl border border-[#E6CBB5] bg-[#FDF8F4] text-[#8A4F2B] text-xs font-bold cursor-pointer"
+                          >
+                            Genel Kataloga Sıfırla
+                          </button>
+                        ) : <span />}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingSubId(null)}
+                            className="px-3 py-1.5 rounded-xl border border-[#DDD6CC] text-xs font-semibold cursor-pointer"
+                          >
+                            Vazgeç
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEditedSub(sub)}
+                            className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Değişiklikleri Kaydet
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}

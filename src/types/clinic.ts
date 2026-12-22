@@ -352,6 +352,14 @@ export interface PatientPackageSubscription {
   expiresAt?: string; // YYYY-MM-DD (Son kullanım tarihi — geçerse kalan hak yanar, elle düzenlenebilir)
   includesWeeklyTracking?: boolean; // Tanımlı pakette haftalık takip formu açık mı?
   includesMonthlyTracking?: boolean; // Tanımlı pakette aylık takip formu açık mı? (haftalığı da açar)
+  isCustomized?: boolean; // true ise kişiye özeldir; genel katalog güncellemeleri üzerine yazmaz
+  basePrice?: number; // İskonto öncesi liste / katalog fiyatı
+  discountPercent?: number; // Yüzdesel iskonto oranı (örn. 10, 15, 20)
+  discountAmount?: number; // Sabit indirim tutarı (örn. 500)
+  campaignLabel?: string; // Kampanya / iskonto etiketi (örn. "Hoş Geldin İndirimi")
+  finalPrice?: number; // İskonto veya özel düzenleme sonrası net fiyat
+  currency?: 'TL' | 'EUR' | 'USD'; // Para birimi
+  customContent?: string; // Kişiye özel paket içeriği özeti
   sessionLogs: PackageSessionLog[];
   status: 'bekliyor' | 'aktif' | 'donduruldu' | 'durduruldu' | 'tamamlandi' | 'iptal';
   note?: string;

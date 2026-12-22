@@ -33,6 +33,7 @@ import {
 import { triggerFreePushNotification } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
 import { SymptomQuizCard } from '../components/SymptomQuizCard';
+import { inferPackageTracking } from '../components/PatientPackagesSection';
 
 function getInstagramHandle(raw?: string): string {
   const clean = String(raw || 'fzt.hilalkaleli')
@@ -163,13 +164,13 @@ export const LandingPage: React.FC = () => {
   const onlinePackages = useMemo(
     () =>
       packages.filter(
-        (p) => p.active && (p.category || 'online') === 'online'
+        (p) => p.active && p.showInPatientForm !== false && (p.category || 'online') === 'online'
       ),
     [packages]
   );
 
   const femaleHomePackages = useMemo(
-    () => packages.filter((p) => p.active && p.category === 'evde_terapi'),
+    () => packages.filter((p) => p.active && p.showInPatientForm !== false && p.category === 'evde_terapi'),
     [packages]
   );
 
@@ -615,6 +616,21 @@ export const LandingPage: React.FC = () => {
                       )}
                     </div>
                     <h3 className="font-editorial text-2xl font-bold text-[#1E2422]">{pkg.name}</h3>
+                    {(() => {
+                      const tr = inferPackageTracking(pkg);
+                      if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
+                      return (
+                        <span
+                          className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                            tr.includesMonthlyTracking
+                              ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                              : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          }`}
+                        >
+                          {tr.includesMonthlyTracking ? 'Aylık + Haftalık Takip' : 'Haftalık Takip'}
+                        </span>
+                      );
+                    })()}
                     <div className="font-editorial text-3xl font-bold text-[#2B5046]">
                       {pkg.price.toLocaleString('tr-TR')}{' '}
                       <span className="text-base font-sans font-semibold text-[#5C6763]">{pkg.currency}</span>
@@ -670,6 +686,21 @@ export const LandingPage: React.FC = () => {
                         )}
                       </div>
                       <h3 className="font-editorial text-xl font-bold text-[#1E2422]">{srv.name}</h3>
+                      {(() => {
+                        const tr = inferPackageTracking(srv);
+                        if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
+                        return (
+                          <span
+                            className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                              tr.includesMonthlyTracking
+                                ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                            }`}
+                          >
+                            {tr.includesMonthlyTracking ? 'Aylık + Haftalık Takip' : 'Haftalık Takip'}
+                          </span>
+                        );
+                      })()}
                       <div className="font-editorial text-3xl font-bold text-[#8A4F2B]">
                         {srv.price.toLocaleString('tr-TR')}{' '}
                         <span className="text-base font-sans font-semibold text-[#6E4429]">{srv.currency}</span>
@@ -872,7 +903,7 @@ export const LandingPage: React.FC = () => {
                             }`}
                           >
                             {active ? '✓ ' : '+ '}
-                            {srv.name} ({srv.price.toLocaleString('tr-TR')} TL)
+                            {srv.name} ({srv.price.toLocaleString('tr-TR')} {srv.currency})
                           </button>
                         );
                       })}
