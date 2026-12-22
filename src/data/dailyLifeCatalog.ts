@@ -34,6 +34,10 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
       'dl_sandalye_oturus',
       'dl_mikro_mola',
       'dl_laptop_duzeni',
+      'dl_cift_monitor_toplanti',
+      'dl_standing_desk',
+      'dl_klavye_kubital',
+      'dl_torakal_acma_nefes',
       'dl_telefon_textneck',
       'dl_uyku_yan',
     ],
@@ -65,6 +69,11 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
       'dl_utu_ergonomi',
       'dl_camasir_ergonomi',
       'dl_poset_tencere',
+      'dl_cam_dolap_silme',
+      'dl_yatak_toplama',
+      'dl_bulasik_makine',
+      'dl_banyo_temizlik',
+      'dl_hali_kova_tasima',
       'dl_yatak_kalkis',
     ],
     autoMatchKeywords: [
@@ -93,13 +102,46 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
       'dl_kuafor_saglik_boyun',
       'dl_ayakkabi_taban',
       'dl_ayakta_venoz_mola',
+      'dl_ogretmen_tahta',
+      'dl_kasiyer_banko',
+      'dl_asci_bicak_tezgah',
       'dl_uyku_sirtustu',
     ],
     autoMatchKeywords: [
       'öğretmen', 'ogretmen', 'hemşire', 'hemsire', 'doktor', 'eczacı', 'sağlık',
       'saglik', 'kuaför', 'kuafor', 'berber', 'mağaza', 'magaza', 'satış', 'satis',
       'kasiyer', 'garson', 'aşçı', 'asci', 'şef', 'tezgahtar', 'güvenlik', 'guvenlik',
-      'diş hekimi', 'dis hekimi', 'eczane',
+      'eczane',
+    ],
+  },
+  {
+    id: 'dis_hekimi_cerrah',
+    label: 'Diş Hekimi / Cerrah / Hassas El İşi & Laboratuvar',
+    shortLabel: 'Diş Hekimi / Hassas İş',
+    biomechanicalRisks: [
+      'Uzun süre öne eğik ve asimetrik dönmüş boyun ile servikal disk basıncı artışı',
+      'Dirseklerin gövdeden uzak havada kalmasıyla rotator manşet ve üst trapez yorgunluğu',
+      'İnce motor alet kavrama sırasında ön kol kaslarında aşırı gerilim ve tenisçi dirseği',
+      'Büyüteçsiz/loupessiz çalışmada görme alanına yaklaşmak için kamburlaşma',
+    ],
+    dailyMicroHabits: [
+      'Hasta/çalışma yüksekliğini gözünüzü değil dirseğinizi rahat ettirecek seviyeye alın.',
+      'Her 20–30 dakikalık işlem arasında 15 saniye geriye doğru Chin Tuck ve göğüs açma yapın.',
+      'İşlem yaparken omuzlarınızı aşağıda, dirseklerinizi gövdeye yakın tutun.',
+      'Aletleri sıkı kavramak yerine mümkün olan en hafif kontrollü baskıyla tutun.',
+    ],
+    recommendedItemIds: [
+      'dl_dis_hekimi_boyun',
+      'dl_kuafor_saglik_boyun',
+      'dl_klavye_kubital',
+      'dl_mikro_mola',
+      'dl_torakal_acma_nefes',
+      'dl_cene_bruksizm',
+      'dl_yastik_secim',
+    ],
+    autoMatchKeywords: [
+      'diş', 'dis hekimi', 'cerrah', 'laboratuvar', 'lab', 'terzi', 'kuyumcu',
+      'saatçi', 'estetisyen', 'tırnak', 'tirnak', 'protez', 'manikür', 'hassas',
     ],
   },
   {
@@ -121,6 +163,8 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
     recommendedItemIds: [
       'dl_arac_koltuk',
       'dl_uzun_yol_mola',
+      'dl_ucak_otobus_seyahat',
+      'dl_arac_bagaj_koltuk',
       'dl_yuk_donme',
       'dl_yatak_kalkis',
       'dl_uyku_yan',
@@ -148,6 +192,8 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
     ],
     recommendedItemIds: [
       'dl_agir_yuk_kaldirma',
+      'dl_damacana_valiz',
+      'dl_merdiven_agir_esya',
       'dl_yuk_donme',
       'dl_poset_tencere',
       'dl_ayakta_agirlik',
@@ -180,10 +226,12 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
     recommendedItemIds: [
       'dl_bebek_kaldirma',
       'dl_emzirme_pozisyon',
+      'dl_puset_kaldirim',
+      'dl_bebek_banyo_alt',
+      'dl_ana_kucagi_arac',
+      'dl_hamile_ayakkabi_yer',
       'dl_yatak_kalkis',
       'dl_uyku_yan',
-      'dl_poset_tencere',
-      'dl_oksurme_canta',
     ],
     autoMatchKeywords: [
       'hamile', 'gebe', 'doğum', 'dogum', 'loğusa', 'lohusa', 'emzir', 'bebek', 'yeni anne',
@@ -208,6 +256,9 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
     recommendedItemIds: [
       'dl_telefon_textneck',
       'dl_yatak_tablet',
+      'dl_kitap_ders_stand',
+      'dl_oyuncu_konsol',
+      'dl_cene_bruksizm',
       'dl_laptop_duzeni',
       'dl_sandalye_oturus',
       'dl_mikro_mola',
@@ -215,7 +266,67 @@ export const OCCUPATION_PROFILES: OccupationProfile[] = [
     ],
     autoMatchKeywords: [
       'öğrenci', 'ogrenci', 'üniversite', 'universite', 'lise', 'sınav', 'sinav',
-      'çalışan', 'akademisyen', 'araştırma', 'gamer', 'oyuncu', 'yayıncı',
+      'akademisyen', 'araştırma', 'gamer', 'oyuncu', 'yayıncı',
+    ],
+  },
+  {
+    id: 'sporcu_aktif',
+    label: 'Aktif Spor Yapan / Yürüyüş & Koşu Sever',
+    shortLabel: 'Sporcu / Aktif',
+    biomechanicalRisks: [
+      'Isınmadan yüksek tempoya çıkma sonucu kas-tendon zorlanmaları ve diz ağrısı',
+      'Tekrarlayan darbeli koşu/zıplamalarda ayakkabı ve zemin kaynaklı eklem yükü',
+      'Antrenman sonrası soğuma ve mobilite eksikliğine bağlı sertlik ve toparlanma gecikmesi',
+      'Ağır ağırlıkların set aralarında veya yerde düzensiz taşınmasında bel zorlanması',
+    ],
+    dailyMicroHabits: [
+      'Her antrenmandan önce 5 dakika dinamik ısınma ve eklem hazırlığı yapın.',
+      'Aşınmış spor ayakkabısını (500–800 km) düzenli yenileyerek dizlerinizi koruyun.',
+      'Set aralarında ekranlara kambur bakmak yerine dik durup derin nefes alın.',
+      'Yüksek eforlu günlerin ardından diz arası yastıkla kaliteli uyku ve hidrasyon sağlayın.',
+    ],
+    recommendedItemIds: [
+      'dl_ayakkabi_taban',
+      'dl_gece_bacak_kramp',
+      'dl_agir_yuk_kaldirma',
+      'dl_ayakkabi_merdiven',
+      'dl_uyku_sirtustu',
+      'dl_omuz_uyku',
+      'dl_yatak_sertlik',
+    ],
+    autoMatchKeywords: [
+      'spor', 'koşu', 'kosu', 'fitness', 'pilates', 'futbol', 'basket', 'tenis',
+      'yüzme', 'yuzme', 'antrenör', 'antrenor', 'atlet', 'bisiklet', 'yürüyüş', 'aktif',
+    ],
+  },
+  {
+    id: 'emekli_65plus',
+    label: '60+ Yaş / İleri Yaş Güvenli Günlük Yaşam & Denge',
+    shortLabel: '60+ Yaş / Denge',
+    biomechanicalRisks: [
+      'Sabah yataktan ani kalkışta tansiyon düşmesi ve denge kaybı / düşme riski',
+      'Alçak tuvalet veya sandalyeden kalkarken diz eklemi ve bel üzerine aşırı yüklenme',
+      'Sert eğilme ve ıslak banyo zemininde kayma, kalça ve el bileği kırığı riski',
+      'Uzun süreli hareketsizliğe bağlı kas kaybı (sarkopeni) ve eklem tutukluğu',
+    ],
+    dailyMicroHabits: [
+      'Yataktan kalkınca hemen yürümeyin; kenarda 10–15 saniye oturup dengenizi bekleyin.',
+      'Banyo ve mutfakta kaymaz paspas, tutunma barı ve oturma taburesi kullanın.',
+      'Ayakkabı ve çorabınızı mutlaka oturarak uzun saplı çekecek ile giyin.',
+      'Günde 2–3 kez 10 dakikalık güvenli yürüyüş ve hafif topuk yükseltme yapın.',
+    ],
+    recommendedItemIds: [
+      'dl_yatak_kalkis',
+      'dl_ayakkabi_merdiven',
+      'dl_tuvalet_ergonomi',
+      'dl_dis_fircalama_lavabo',
+      'dl_gece_bacak_kramp',
+      'dl_ayakta_venoz_mola',
+      'dl_uyku_sirtustu',
+      'dl_poset_tencere',
+    ],
+    autoMatchKeywords: [
+      'emekli', 'yaşlı', 'yasli', '65', '60', '70', 'ileri yaş', 'dede', 'nine', 'osteoporoz',
     ],
   },
 ];
@@ -249,14 +360,17 @@ export function detectOccupationProfile(
   return null;
 }
 
+const G = (id: string) => `https://static.exercisedb.dev/media/${id}.gif`;
+
 export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
-  // ================= OFİS & MASA BAŞI ERGONOMİSİ (5) =================
+  // ================= OFİS & MASA BAŞI ERGONOMİSİ (10) =================
   {
     id: 'dl_mouse_ergonomi',
     title: 'Mouse Tutuşu ve El Bileği Nötr Ergonomisi (Karpal Tünel Koruma)',
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Muhasebeci', 'Öğrenci'],
     targetRegions: ['El Bileği', 'Ön Kol', 'Omuz', 'Boyun'],
+    gifUrl: G('sU5BrfP'),
     svgAnimationType: 'nerve_glide',
     summary:
       'Mouse kullanırken el bileğini yukarı kırmak veya yan tarafa bükmek sinir sıkışmasına (Karpal Tünel) ve dirsek ağrısına yol açar. Ön kol ve el bileği aynı düz çizgide olmalıdır.',
@@ -288,6 +402,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Tasarımcı', 'Öğrenci'],
     targetRegions: ['Boyun', 'Üst Sırt', 'Omuz'],
+    gifUrl: G('oQRJYkC'),
     svgAnimationType: 'chin_tuck',
     summary:
       'Ekranın aşağıda olması başın sürekli öne eğilmesine ve boyun kaslarının aşırı gerilmesine sebep olur. Göz hizası doğru ayarlandığında boyun yükü %50’ye kadar azalır.',
@@ -319,6 +434,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Bankacı', 'Muhasebeci', 'Öğrenci'],
     targetRegions: ['Bel', 'Sırt', 'Kalça'],
+    gifUrl: G('D9qe7CM'),
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Sandalye ucuna kaykılarak oturmak bel fıtığı disk basıncını en üst seviyeye çıkarır. Bel boşluğunu desteklemek omurganın doğal "S" eğrisini korur.',
@@ -350,6 +466,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Öğrenci', 'Bankacı'],
     targetRegions: ['Boyun', 'Omuz', 'Sırt', 'Bel'],
+    gifUrl: G('FWdVhcW'),
     svgAnimationType: 'scapular_retraction',
     summary:
       'Kas yorgunluğu ve disk sıkışmasını önlemenin en etkili yolu 30–40 dakikada bir 60 saniyelik aktif mola vermektir.',
@@ -380,6 +497,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Öğrenci', 'Freelancer'],
     targetRegions: ['Boyun', 'Sırt', 'El Bileği'],
+    gifUrl: G('m0tCHqc'),
     svgAnimationType: 'wall_angel',
     summary:
       'Laptopla doğrudan masada çalışmak ekran ile klavye birbirine bağlı olduğu için boyun düzleşmesinin en sık sebebidir.',
@@ -402,14 +520,160 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['boyun_fitigi', 'kifoz_postur', 'skolyoz', 'omuz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_cift_monitor_toplanti',
+    title: 'Çift Monitör & Online Toplantıda Kamera Hizası Ergonomisi',
+    category: 'ofis_masabasi',
+    occupations: ['Ofis Çalışanı', 'Yönetici', 'Yazılımcı', 'Eğitmen'],
+    targetRegions: ['Boyun', 'Omuz', 'Üst Sırt'],
+    gifUrl: G('x2chWLO'),
+    svgAnimationType: 'chin_tuck',
+    summary:
+      'Sürekli yan monitöre bakmak boyun kaslarında tek yönlü kısalmaya ve baş ağrısına yol açar. Online toplantıda kamera göz hizasında olmalıdır.',
+    steps: [
+      'İki ekranı eşit kullanıyorsanız birleşim çizgisini tam burnunuzun karşısına getirin.',
+      'Ana ekranı çok daha fazla kullanıyorsanız onu tam karşınıza, yan ekranı 20–30° açıyla yerleştirin.',
+      'Online toplantılarda kamera hizasını göz çizginize alarak kameraya öne doğru eğilmeyin.',
+    ],
+    doList: [
+      'Yan ekrana bakarken yalnızca boyun değil sandalye de hafifçe döndürülür.',
+      'Uzun toplantılarda kulaklık kullanılır, telefon omza sıkıştırılmaz.',
+    ],
+    dontList: [
+      'Saatlerce başınızı 45° sağa veya sola dönük tutmayın.',
+      'Alçak laptop kamerasına bakmak için aşağı doğru çökmeyin.',
+    ],
+    cautions: 'Boyun fıtığı veya migren tetiklenmesi olanlarda simetrik monitör yerleşimi çok önemlidir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Gününüzün yarısı toplantıda geçiyorsa kulaklık ve göz hizası kamera şarttır.',
+    frequencyHint: 'Tüm toplantı ve çift ekran kullanımında',
+    safeFor: ['boyun_fitigi', 'kifoz_postur', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_standing_desk',
+    title: 'Ayakta Çalışma Masası (Standing Desk) Geçiş & Süre Ayarı',
+    category: 'ofis_masabasi',
+    occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Tasarımcı'],
+    targetRegions: ['Bel', 'Diz', 'Ayak', 'Boyun'],
+    gifUrl: G('cuKYxhu'),
+    svgAnimationType: 'calf_raise',
+    summary:
+      'Tüm gün ayakta durmak da tüm gün oturmak kadar yorucudur. İdeal denge oturma ile ayakta çalışmayı ritmik değiştirmektir.',
+    steps: [
+      '45 dakika oturma + 15 dakika ayakta çalışma döngüsü ile başlayın.',
+      'Masa yüksekliğini dirsekleriniz tam 90° bükülü, omuzlar gevşek kalacak seviyeye getirin.',
+      'Ayak altında yumuşak mat kullanın ve bir ayağınızı alçak bir basamakta dinlendirin.',
+    ],
+    doList: [
+      'Dizler kilitli değil hafif yumuşaktır.',
+      'Ayakta çalışırken ekran yine göz hizasında tutulur.',
+    ],
+    dontList: [
+      'İlk günden 3–4 saat kesintisiz ayakta çalışmaya geçmeyin.',
+      'Kollarınızı masaya yaslayarak tüm yükü bileklere vermeyin.',
+    ],
+    cautions: 'Varis, ödem veya plantar fasiit varsa ayakta süreyi 10–15 dakika ile sınırlayın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: "En iyi duruş bir sonraki duruştur" — değişim omurgayı canlı tutar.',
+    frequencyHint: 'Her 45–60 dakikada pozisyon değişimi',
+    safeFor: ['bel_fitigi', 'kifoz_postur', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_klavye_kubital',
+    title: 'Klavye Kullanımında Dirsek (Kubital Tünel) & Ön Kol Koruması',
+    category: 'ofis_masabasi',
+    occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Diş Hekimi', 'Öğrenci'],
+    targetRegions: ['Dirsek', 'El Bileği', 'Serçe Parmak'],
+    gifUrl: G('yRYyfdA'),
+    svgAnimationType: 'nerve_glide',
+    summary:
+      'Dirseği sert kolçağa veya masaya uzun süre yaslamak ulnar siniri sıkıştırarak yüzük ve serçe parmakta uyuşmaya neden olur.',
+    steps: [
+      'Dirseklerinizi sert masa kenarına veya plastik kolçağa doğrudan bastırmayın; yumuşak ped kullanın.',
+      'Yazı yazarken dirsek açısını 90°’den çok daraltmadan 95–110° aralığında rahat tutun.',
+      'Omuzlarınızı öne atmak yerine gövdenize yakın ve serbest bırakın.',
+    ],
+    doList: [
+      'Kısa molalarda kolları düz uzatıp parmakları açıp kapama yapılır.',
+      'Klavye tam göğüs hizasında ortalanır.',
+    ],
+    dontList: [
+      'Dirseğin iç-alt kısmını sert yüzeye bastırıp çenenizi elinize dayamayın.',
+      'Uzun süre dirsekleriniz tam bükülü pozisyonda telefon tutmayın.',
+    ],
+    cautions: 'Yüzük ve serçe parmakta gece artan uyuşma ulnar sinir sıkışması belirtisidir; değerlendirilmelidir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Düşünürken çeneyi ele yaslamak dirsek sinirini en çok sıkıştıran gizli alışkanlıktır.',
+    frequencyHint: 'Klavye ve masa başı çalışması boyunca',
+    safeFor: ['boyun_fitigi', 'omuz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_torakal_acma_nefes',
+    title: 'Sandalyede 60 Saniyelik Torakal Açma & Diyafram Nefesi',
+    category: 'ofis_masabasi',
+    occupations: ['Ofis Çalışanı', 'Öğrenci', 'Diş Hekimi'],
+    targetRegions: ['Sırt', 'Göğüs', 'Boyun'],
+    gifUrl: G('JbC2iaV'),
+    svgAnimationType: 'cat_cow',
+    summary:
+      'Saatlerce öne eğik oturmak göğüs kafesini daraltır ve nefes sığlaşır. Otururken yapılan 60 saniyelik açılma sırt ağrısını anında hafifletir.',
+    steps: [
+      'Sandalyenin ortasına dik oturun, ayaklarınızı yere tam basın.',
+      'Ellerinizi başınızın arkasında nazikçe birleştirin; nefes alırken göğsünüzü tavana doğru hafif açın.',
+      'Nefes verirken omuzlarınızı gevşetip nötr pozisyona dönün (6–8 yavaş tekrar).',
+    ],
+    doList: [
+      'Hareket boyundan değil üst sırttan (göğüs kafesinden) yapılır.',
+      'Her tekrarda yavaş ve derin burun nefesi alınır.',
+    ],
+    dontList: [
+      'Başınızı ellerinizle öne bastırıp boynunuzu zorlamayın.',
+      'Belinizi aşırı çukurlaştırmayın.',
+    ],
+    cautions: 'Omuz sıkışmasında elleri baş arkasına değil göğüs önünde çapraz koyarak uygulayın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Öğleden sonra çay/kahve molasından önce 6 tekrar yapmak zihni de açar.',
+    frequencyHint: 'Günde 3–4 kez (60 saniye)',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'boyun_fitigi', 'kifoz_postur', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_home_office_uyarlama',
+    title: 'Evden Çalışma (Home Office) İçin Pratik Masa & Koltuk Uyarlaması',
+    category: 'ofis_masabasi',
+    occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Freelancer', 'Öğrenci'],
+    targetRegions: ['Bel', 'Boyun', 'Omuz', 'Kalça'],
+    gifUrl: G('ykA5tU7'),
+    svgAnimationType: 'wall_angel',
+    summary:
+      'Özel ofis koltuğunuz olmasa bile yemek masasında birkaç basit ev eşyasıyla profesyonel ergonomi kurabilirsiniz.',
+    steps: [
+      'Sert yemek sandalyesinde oturma minderinin üzerine ince bir yastık ve bel boşluğuna rulo havlu koyun.',
+      'Laptopu 2–3 kalın kitap üzerine koyarak ekranı göz hizanıza yükseltin.',
+      'Ayaklarınız yere tam değmiyorsa küçük bir kutu veya ayak basamağı kullanın.',
+    ],
+    doList: [
+      'Çalışma alanı koltuk/yatak yerine daima sabit bir masada kurulur.',
+      'Gün ışığının ekranda yansıma yapmayacağı açı seçilir.',
+    ],
+    dontList: [
+      'Kanepede bağdaş kurup diz üstünde laptop ile çalışmayın.',
+      'Yatakta sırtüstü yastığa yaslanıp mesai yapmayın.',
+    ],
+    cautions: 'Evden çalışanlarda adım sayısı düştüğü için gün sonu 20 dakika yürüyüş eklemek omurgayı korur.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Pahalı koltuk şart değil; doğru ekran yüksekliği ve bel rulosu işin %80’idir.',
+    frequencyHint: 'Evden çalışılan tüm günlerde',
+    safeFor: ['bel_fitigi', 'boyun_fitigi', 'kifoz_postur', 'hamilelik', 'dogum_sonrasi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= EV HANIMI & EV İŞLERİ (5) =================
+  // ================= EV HANIMI & EV İŞLERİ (10) =================
   {
     id: 'dl_supurge_paspas',
     title: 'Süpürge & Paspas Tutuşunda Bel Koruma Tekniği',
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
     targetRegions: ['Bel', 'Omuz', 'Sırt'],
+    gifUrl: G('99rWm7w'),
     svgAnimationType: 'general',
     summary:
       'Süpürgeyi uzak mesafeye uzatarak ve belden eğilerek kullanmak bel fıtığı ağrısını en hızlı tetikleyen ev içi harekettir.',
@@ -440,6 +704,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Aşçı', 'Mutfak Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Diz', 'Ayak'],
+    gifUrl: G('cuKYxhu'),
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Tezgah önünde uzun süre sabit dikilmek bel çukurunun derinleşmesine ve bel ağrısına yol açar. Basit bir ayak basamağı bel yükünü anında azaltır.',
@@ -470,6 +735,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Terzi'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Boyun'],
+    gifUrl: G('FWdVhcW'),
     svgAnimationType: 'scapular_retraction',
     summary:
       'Alçak ütü masasında uzun süre eğik durmak bel ve omuz ağrısı yapar. Masa yüksekliği ve duruş açısı doğru olmalıdır.',
@@ -498,6 +764,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı'],
     targetRegions: ['Bel', 'Omuz', 'Diz'],
+    gifUrl: G('rmEukuS'),
     svgAnimationType: 'glute_bridge',
     summary:
       'Yerden ağır ıslak çamaşır sepeti kaldırmak ve baş üstüne uzanmak hem bel hem omuz eklemini zorlar.',
@@ -526,6 +793,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Ağır İş', 'Günlük Yaşam'],
     targetRegions: ['Bel', 'Omuz', 'Diz', 'El Bileği'],
+    gifUrl: G('0xDpB4L'),
     svgAnimationType: 'clamshell',
     summary:
       'Tek elde ağır poşet taşımak omurgayı yana büker. Ağırlığı iki ele bölüştürmek ve gövdeye yakın tutmak omurga dengesini korur.',
@@ -548,14 +816,160 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['bel_fitigi', 'skolyoz', 'hamilelik', 'dogum_sonrasi', 'omuz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_cam_dolap_silme',
+    title: 'Cam ve Yüksek Dolap Silmede Omuz & Boyun Koruma',
+    category: 'ev_hanimi',
+    occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
+    targetRegions: ['Omuz', 'Boyun', 'Bel'],
+    gifUrl: G('LEH9jxP'),
+    svgAnimationType: 'wall_angel',
+    summary:
+      'Baş üstü uzanarak ve boynu geriye atarak cam silmek omuz sıkışma sendromu ve boyun tutulmasının en sık ev içi sebebidir.',
+    steps: [
+      'Yüksek alanlara uzanırken sağlam ve geniş tabanlı bir basamak kullanın; parmak ucunda gerilmeyin.',
+      'Temizlenen yüzey daima göğüs–göz hizanızda olacak şekilde konumlanın.',
+      'Her 5 dakikada bir kol değiştirin veya kollarınızı indirip 20 saniye dinlendirin.',
+    ],
+    doList: [
+      'Geniş dairesel değil, küçük kontrollü hareketlerle silinir.',
+      'Uzun saplı mikrofiber cam sileceği tercih edilir.',
+    ],
+    dontList: [
+      'Kolunuzu baş üstünde 5–10 dakika kesintisiz tutmayın.',
+      'Döner tabure veya sandalye kenarına çıkıp denge kaybetmeyin.',
+    ],
+    cautions: 'Omuz rotator manşet yırtığı veya boyun fıtığında baş üstü silme işleri ertelenmeli veya destek alınmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Bir dakikalık sağlam basamak kurulumu haftalarca sürecek omuz ağrısını önler.',
+    frequencyHint: 'Yüksek cam ve dolap temizliğinde',
+    safeFor: ['omuz', 'boyun_fitigi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_yatak_toplama',
+    title: 'Yatak Toplama & Nevresim Değiştirmede Bel Koruma Tekniği',
+    category: 'ev_hanimi',
+    occupations: ['Ev Hanımı', 'Otel / Kat Hizmetleri'],
+    targetRegions: ['Bel', 'Diz', 'Sırt'],
+    gifUrl: G('tFGKm99'),
+    svgAnimationType: 'glute_bridge',
+    summary:
+      'Yatağın diğer ucuna doğru belden aşırı eğilerek çarşaf germek bel omurlarına yüksek makaslama yükü bindirir.',
+    steps: [
+      'Karşı köşeye uzanmak yerine yatağın etrafında yürüyerek her köşeyi kendi tarafınızdan düzeltin.',
+      'Çarşaf kenarlarını sıkıştırırken belinizi bükmeden tek dizinizi yatağa dayayın veya çömelin.',
+      'Yastıkları ve yorganı düzeltirken gövdenizi yatağa yakın tutup dizlerinizi yumuşak bükün.',
+    ],
+    doList: [
+      'Her köşeye ayrı adım atılır, uzanma mesafesi kısaltılır.',
+      'Ağır baza yataklarını iki kişiyle veya diz desteğiyle kaldırın.',
+    ],
+    dontList: [
+      'Tek taraftan tüm yatağı düzeltmek için belden aşırı eğilmeyin.',
+      'Yastığı fırlatırken gövdeyi sertçe burmayın.',
+    ],
+    cautions: 'Sabah uyandıktan sonraki ilk 30 dakika diskler en hassas haldedir; ağır baza kaldırmaktan kaçının.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: "Yatağın etrafında yürümek" bel fıtığı hastaları için altın kuraldır.',
+    frequencyHint: 'Her yatak toplama ve nevresim değişiminde',
+    safeFor: ['bel_fitigi', 'hamilelik', 'dogum_sonrasi', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_bulasik_makine',
+    title: 'Bulaşık Makinesi Boşaltma & Alt Raf Eğilme Ergonomisi',
+    category: 'ev_hanimi',
+    occupations: ['Ev Hanımı', 'Mutfak Çalışanı'],
+    targetRegions: ['Bel', 'Diz', 'Kalça'],
+    gifUrl: G('7WaDzyL'),
+    svgAnimationType: 'glute_bridge',
+    summary:
+      'Alt raftan her tabak için tek tek belden eğilmek yerine gövdeyi alçaltıp topluca aktarmak omurgayı korur.',
+    steps: [
+      'Makine kapağının yanına geçin; bir ayağınızı hafif öne alıp yarım çömelme (lunge) pozisyonuyla inin.',
+      'Tabakları tek tek dönerek dolaba koymak yerine önce tezgahın üzerine toplayın.',
+      'Doğrulduktan sonra ayaklarınızla dönerek üst dolaplara yerleştirin.',
+    ],
+    doList: [
+      'Diz ve kalçadan alçalma ile bel nötr kalır.',
+      'Önce tezgaha toplama, sonra dolaba yerleştirme adımı kullanılır.',
+    ],
+    dontList: [
+      'Elinizde tabak varken ayaklar sabitken belden burularak üst rafa dönmeyin.',
+      'Dizler tamamen düz halde alt sepete eğilmeyin.',
+    ],
+    cautions: 'Diz menisküs hassasiyeti varsa çömelmek yerine alçak bir mutfak taburesine oturarak boşaltın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Günde 1–2 kez tekrarlanan bu küçük değişiklik yılda binlerce eğilmeyi önler.',
+    frequencyHint: 'Her makine boşaltma ve yerleştirmede',
+    safeFor: ['bel_fitigi', 'hamilelik', 'dogum_sonrasi', 'diz_meniskus', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_banyo_temizlik',
+    title: 'Banyo & Küvet Temizliğinde Diz-Bel Koruma ve Kayma Güvenliği',
+    category: 'ev_hanimi',
+    occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
+    targetRegions: ['Bel', 'Diz', 'Omuz', 'El Bileği'],
+    gifUrl: G('QFmz6ch'),
+    svgAnimationType: 'cat_cow',
+    summary:
+      'Küvet ve fayansları kısa süngerle belden bükülerek ovmak hem bel hem el bileği ağrısı yapar; ıslak zeminde kayma riski de yüksektir.',
+    steps: [
+      'Fayans ve küvet için teleskopik uzun saplı fırça/paspas kullanarak ayakta dik kalın.',
+      'Alçak noktaları temizlerken dizlerinizin altına kalın köpük dizlik veya katlı havlu koyun.',
+      'Mutlaka kaymaz tabanlı terlik giyin ve temizliği 15 dakikalık kısa aralıklarla bölün.',
+    ],
+    doList: [
+      'Uzun saplı temizlik fırçası tercih edilir.',
+      'Banyo kapısı hafif aralık bırakılarak temizlik buharı azaltılır.',
+    ],
+    dontList: [
+      'Küvet kenarından sarkıp belinizi askıda tutmayın.',
+      'Sert zeminde dizliksiz uzun süre diz çökmeyin.',
+    ],
+    cautions: 'Menisküs veya diz protezi öyküsü olanlar diz çökme yerine uzun saplı aparatlar kullanmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Küvet temizliğinde köpük dizlik ve uzun saplı fırça en iyi iki yardımcınızdır.',
+    frequencyHint: 'Tüm banyo ve ıslak zemin temizliğinde',
+    safeFor: ['bel_fitigi', 'diz_meniskus', 'hamilelik', 'dogum_sonrasi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_hali_kova_tasima',
+    title: 'Temizlik Kovası, Halı ve Ağır Ev Eşyası Taşıma Kuralları',
+    category: 'ev_hanimi',
+    occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
+    targetRegions: ['Bel', 'Omuz', 'Kalça'],
+    gifUrl: G('bbLR7fB'),
+    svgAnimationType: 'glute_bridge',
+    summary:
+      'Ağzına kadar dolu temizlik kovası 10–15 kg’a ulaşabilir. Tek elde taşımak omurgada ciddi asimetrik yük oluşturur.',
+    steps: [
+      'Kovayı en fazla yarıya kadar doldurun veya tekerlekli kova sistemi kullanın.',
+      'Tek elde ağır kova taşırken diğer kolunuzu hafif yana açarak denge sağlayın ve kısa mesafe gidin.',
+      'Ağır koltuk veya halı kaydırırken belinizle kaldırmak yerine alttan iterek veya yardım isteyerek taşıyın.',
+    ],
+    doList: [
+      'Ağır halı veya koltuklar mutlaka iki kişiyle taşınır.',
+      'İtme hareketi çekmekten ve kaldırmaktan daha güvenlidir.',
+    ],
+    dontList: [
+      'Tekerleksiz dolu kovayı belden eğilerek tek hamlede kaldırmayın.',
+      'Mobilya altından halı çekerken sertçe asılmayın.',
+    ],
+    cautions: 'Hamilelik ve akut bel fıtığında dolu kova veya mobilya taşımak kesinlikle önerilmez.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Tekerlekli paspas kovası veya hafif sprey mop ev hanımlarında bel ağrısını azaltır.',
+    frequencyHint: 'Temizlik ve eşya düzenleme sırasında',
+    safeFor: ['bel_fitigi', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= AYAKTA UZUN SÜRE ÇALIŞANLAR (4) =================
+  // ================= AYAKTA UZUN SÜRE ÇALIŞANLAR (8) =================
   {
     id: 'dl_ayakta_agirlik',
     title: 'Ayakta Uzun Süre Çalışmada Ağırlık Aktarma & Diz Kilitlememe',
     category: 'ayakta_calisan',
     occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Kuaför'],
     targetRegions: ['Bel', 'Diz', 'Kalça', 'Ayak'],
+    gifUrl: G('QY39eBr'),
     svgAnimationType: 'calf_raise',
     summary:
       'Dizleri tam arkaya kilitleyip hareketsiz beklemek bel omurlarını sıkıştırır ve kan dolaşımını yavaşlatır.',
@@ -585,6 +999,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Kuaför', 'Diş Hekimi', 'Hemşire', 'Eczacı', 'Aşçı'],
     targetRegions: ['Boyun', 'Omuz', 'Üst Sırt'],
+    gifUrl: G('oQRJYkC'),
     svgAnimationType: 'chin_tuck',
     summary:
       'Kolların omuz hizasında uzun süre havada kalması ve başın aşağı eğilmesi rotator manşet yıpranması ve boyun fıtığı riskini artırır.',
@@ -611,8 +1026,9 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     id: 'dl_ayakkabi_taban',
     title: 'Ayak Tabanı, Topuk ve Ortopedik Ayakkabı Seçimi',
     category: 'ayakta_calisan',
-    occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Garson'],
+    occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Garson', 'Sporcu'],
     targetRegions: ['Ayak', 'Diz', 'Bel'],
+    gifUrl: G('sVQCCeG'),
     svgAnimationType: 'calf_raise',
     summary:
       'Dümdüz sert tabanlı veya 5 cm üzeri topuklu ayakkabılar yerden gelen şoku doğrudan dizlere ve bel omurlarına iletir.',
@@ -639,8 +1055,9 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     id: 'dl_ayakta_venoz_mola',
     title: 'Ayakta Çalışanlar İçin 2 Dakikalık Dolaşım & Bel Rahatlatma',
     category: 'ayakta_calisan',
-    occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Kuaför'],
+    occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Kuaför', '60+ Yaş'],
     targetRegions: ['Baldır', 'Bel', 'Ayak'],
+    gifUrl: G('QY39eBr'),
     svgAnimationType: 'calf_raise',
     summary:
       'Gün boyu ayakta kalmaya bağlı bacak ağırlığı, ödem ve bel sertliğini teneffüs/molalarda 2 dakikada hafifletin.',
@@ -662,14 +1079,131 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_ogretmen_tahta',
+    title: 'Öğretmenlerde Tahta Yazma, Omuz & Teneffüs Ergonomisi',
+    category: 'ayakta_calisan',
+    occupations: ['Öğretmen', 'Eğitmen', 'Akademisyen'],
+    targetRegions: ['Omuz', 'Boyun', 'Bel', 'Ses/Nefes'],
+    gifUrl: G('m0tCHqc'),
+    svgAnimationType: 'wall_angel',
+    summary:
+      'Tahtanın en üst köşesine uzanarak yazmak ve tüm ders boyunca ayakta anlatım yapmak omuz ve boyun yorgunluğunun başlıca nedenidir.',
+    steps: [
+      'Tahta yazılarınızı omuz ve göz hizanızın orta bandında tutmaya özen gösterin.',
+      'Sınıfa dönerek konuşurken gövdenizi burmak yerine ayaklarınızı sınıfa çevirin.',
+      'Her teneffüste en az 5 dakika oturarak bacak ve bel yükünü boşaltın.',
+    ],
+    doList: [
+      'Defter/laptop çantası tek omuz yerine tekerlekli veya çift askılı taşınır.',
+      'Ders aralarında su içilerek boyun-omuz gerilimi azaltılır.',
+    ],
+    dontList: [
+      'Ders boyu topuklu ayakkabı ile sert zeminde dolaşmayın.',
+      'Akıllı tahtaya bakarken başınızı uzun süre geriye atmayın.',
+    ],
+    cautions: 'Omuz kireçlenmesi veya sıkışma sendromu varsa yazı alanını omuz hizasının altında tutun.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Teneffüste 2 dakikalık kürek kemiği geriye çekme gün sonu sırt yanmasını bitirir.',
+    frequencyHint: 'Her ders ve teneffüs arasında',
+    safeFor: ['omuz', 'boyun_fitigi', 'bel_fitigi', 'kifoz_postur', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_kasiyer_banko',
+    title: 'Kasiyer & Banko Çalışanlarında Dönme ve Bilek Koruma',
+    category: 'ayakta_calisan',
+    occupations: ['Kasiyer', 'Banko Görevlisi', 'Resepsiyonist', 'Mağaza'],
+    targetRegions: ['El Bileği', 'Bel', 'Omuz', 'Boyun'],
+    gifUrl: G('sU5BrfP'),
+    svgAnimationType: 'nerve_glide',
+    summary:
+      'Ürün okuturken sürekli aynı yöne burulmak ve bileği tekrarlayan şekilde bükmek karpal tünel ve bel ağrısı riskini artırır.',
+    steps: [
+      'Ağır ürünleri kaldırmak yerine bant üzerinde kaydırarak okutun veya el barkod okuyucu kullanın.',
+      'Müşteriye veya ekrana dönerken belden değil ayak/döner tabure ile tüm gövdeyle dönün.',
+      'İmkanınız varsa vardiya boyunca oturma ve ayakta durmayı sırayla değiştirin.',
+    ],
+    doList: [
+      'Ağır eşyalarda bilek yerine iki el ve ön kol birlikte kullanılır.',
+      'Barkod okuyucu gövdeye yakın mesafede tutulur.',
+    ],
+    dontList: [
+      'Tek kolla ağır poşet/ürün çekip uzatmayın.',
+      'Tüm gün tek tarafa dönük kalarak çalışmayın.',
+    ],
+    cautions: 'Parmaklarda gece uyuşması varsa erken dönemde bilek ateli ve ergonomi değerlendirmesi gerekir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Kaydırarak okutma alışkanlığı bilek tendinitlerini büyük ölçüde engeller.',
+    frequencyHint: 'Vardiya boyunca sürekli',
+    safeFor: ['bel_fitigi', 'omuz', 'boyun_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_dis_hekimi_boyun',
+    title: 'Diş Hekimi, Cerrah & Hassas El İşlerinde Boyun-Sırt Koruması',
+    category: 'ayakta_calisan',
+    occupations: ['Diş Hekimi', 'Cerrah', 'Laboratuvar', 'Terzi', 'Kuyumcu'],
+    targetRegions: ['Boyun', 'Üst Sırt', 'Omuz', 'El Bileği'],
+    gifUrl: G('FWdVhcW'),
+    svgAnimationType: 'chin_tuck',
+    summary:
+      'Başın 30–45° öne eğik sabit kaldığı hassas işlemler boyun ve sırt kaslarında hızla kramp ve fıtık yükü oluşturur.',
+    steps: [
+      'Mümkünse büyüteç/loupes veya ayna desteği kullanarak baş eğme açısını 20°’nin altında tutun.',
+      'Otururken kalça açısını 105–115°’ye çıkararak (eyersel/saddle tabure) belin doğal kavisini koruyun.',
+      'Her iki işlem arasında 3 kez çene geriye çekme (Chin Tuck) ve kürek kemiği açma yapın.',
+    ],
+    doList: [
+      'Aydınlatma güçlü tutularak öne eğilme ihtiyacı azaltılır.',
+      'Dirsekler gövdeye yakın, bilek nötr hizada tutulur.',
+    ],
+    dontList: [
+      'Tek omuzu havaya kaldırıp saatlerce asimetrik eğik kalmayın.',
+      'Aletleri sıkı yumruk baskısıyla kavramayın.',
+    ],
+    cautions: 'Kola veya parmaklara yayılan uyuşma/kuvvet kaybı olursa vakit kaybetmeden klinik değerlendirme yapın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Küçük 20 saniyelik geriye açılma molaları meslek ömrünüzü ve boynunuzu korur.',
+    frequencyHint: 'Her 20–30 dakikalık işlem arasında',
+    safeFor: ['boyun_fitigi', 'kifoz_postur', 'omuz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_asci_bicak_tezgah',
+    title: 'Aşçı & Şefler İçin Bıçak, Tezgah ve Omuz Ergonomisi',
+    category: 'ayakta_calisan',
+    occupations: ['Aşçı', 'Şef', 'Mutfak Çalışanı', 'Ev Hanımı'],
+    targetRegions: ['Bel', 'El Bileği', 'Omuz', 'Boyun'],
+    gifUrl: G('yRYyfdA'),
+    svgAnimationType: 'pelvic_tilt',
+    summary:
+      'Keskin olmayan bıçak ve alçak tezgah bilek-dirsek ağrısını, saatlerce sabit doğrama ise boyun-bel yorgunluğunu hızlandırır.',
+    steps: [
+      'Kesme tahtasının altına kaymaz bez koyun ve yüksekliğini dirsekten 5–10 cm aşağıda ayarlayın.',
+      'Bıçağı sıkı sıkmadan dengeli kavrayın ve keskin tutarak bileğe binen baskıyı azaltın.',
+      'Ağır kazanları ocaktan alırken iki elle ve gövdenize yakın tutarak bacaklarınızdan destek alın.',
+    ],
+    doList: [
+      'Doğrama sırasında bir ayak alçak basamakta dinlendirilir.',
+      'Uzun vardiyalarda ortopedik kaymaz mutfak ayakkabısı giyilir.',
+    ],
+    dontList: [
+      'Omzu yukarı kaldırarak sert sebzeleri zorlamayın.',
+      'Yanan ocak karşısında belden öne sarkarak uzun süre karıştırmayın.',
+    ],
+    cautions: 'Dirsek dış yüzünde yanıcı ağrı (tenisçi dirseği) artarsa bilek baskısını hafifletin.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Keskin bıçak ve doğru tahta yüksekliği mutfak çalışanlarının en iyi korumasıdır.',
+    frequencyHint: 'Tüm hazırlık ve pişirme süresince',
+    safeFor: ['bel_fitigi', 'omuz', 'boyun_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= AĞIR İŞ & ŞOFÖR / UZUN YOL (4) =================
+  // ================= AĞIR İŞ & ŞOFÖR / UZUN YOL (8) =================
   {
     id: 'dl_agir_yuk_kaldirma',
     title: 'Yerden Ağır Yük Kaldırma (Kalçadan Menteşe / Hip Hinge)',
     category: 'agir_is_sofor',
-    occupations: ['Depo Çalışanı', 'Teknisyen', 'Ağır İş', 'Ev Hanımı'],
+    occupations: ['Depo Çalışanı', 'Teknisyen', 'Ağır İş', 'Ev Hanımı', 'Sporcu'],
     targetRegions: ['Bel', 'Kalça', 'Diz'],
+    gifUrl: G('rmEukuS'),
     svgAnimationType: 'glute_bridge',
     summary:
       'Bel düz iken kalçayı geriye itip dizleri bükerek kaldırmak, lomber disklere binen yükü katbekat düşürür.',
@@ -699,6 +1233,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Depo Çalışanı', 'Kargo', 'Teknisyen', 'Şoför'],
     targetRegions: ['Bel', 'Sırt', 'Kalça'],
+    gifUrl: G('5VXmnV5'),
     svgAnimationType: 'thoracic_rotation',
     summary:
       'Disk yaralanmalarının en büyük kısmı "öne eğilme + gövdeyi burma" hareketinin aynı anda yapıldığı anda oluşur.',
@@ -727,6 +1262,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Şoför', 'Saha Çalışanı', 'Günlük Sürücü'],
     targetRegions: ['Bel', 'Boyun', 'Omuz', 'Diz'],
+    gifUrl: G('oQRJYkC'),
     svgAnimationType: 'chin_tuck',
     summary:
       'Yanlış ayarlanmış araç koltuğu kısa şehir içi sürüşlerde bile siyatik ve boyun tutulmasını tetikleyebilir.',
@@ -756,6 +1292,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Şoför', 'Uzun Yol Sürücüsü', 'Saha Satış'],
     targetRegions: ['Bel', 'Boyun', 'Kalça', 'Baldır'],
+    gifUrl: G('JbC2iaV'),
     svgAnimationType: 'cat_cow',
     summary:
       'Araç içi titreşim disklerin sıvı kaybını hızlandırır. Düzenli mola verip omurgayı açmak bel ağrısını önler.',
@@ -779,14 +1316,131 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['bel_fitigi', 'boyun_fitigi', 'skolyoz', 'hamilelik', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_damacana_valiz',
+    title: 'Damacana, Valiz ve Büyük Koli Kaldırma Tekniği (İki Aşamalı)',
+    category: 'agir_is_sofor',
+    occupations: ['Depo Çalışanı', 'Kargo', 'Ev Hanımı', 'Seyahat Edenler'],
+    targetRegions: ['Bel', 'Omuz', 'Diz', 'Kalça'],
+    gifUrl: G('iny3m5y'),
+    svgAnimationType: 'glute_bridge',
+    summary:
+      '19 kg damacana veya dolu valiz tek hamlede yerden kaldırıldığında ani bel kilitlenmesine yol açabilir. İki aşamalı kaldırma omurgayı korur.',
+    steps: [
+      'Yükü önce yere yakın bir tabure/diz hizasına çıkarın; gerekirse tek diz üstünde durarak uyluğa yaslayın.',
+      'Nefes alıp karnınızı hafif destekleyin, yükü göğsünüze yapıştırarak bacaklardan güçle doğrulun.',
+      'Valizlerde tekerlekli modeli tercih edin; kaldırmanız gerektiğinde iki kolla değil gövdeye yakın tutun.',
+    ],
+    doList: [
+      'Damacana pompası veya alt dolaplı sebil tercih edilir.',
+      'Büyük valizler tekerlek üzerinde itilerek/çekilerek taşınır.',
+    ],
+    dontList: [
+      'Damacanayı belden öne bükülüp tek hamlede sebile oturtmaya çalışmayın.',
+      'Arkanızdan valiz çekerken omzunuzu geriye burmayın.',
+    ],
+    cautions: 'Bel fıtığı veya ameliyat geçmişi olanlarda damacana kaldırmak kesinlikle önerilmez; yardım alın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Klinikte en sık gördüğüm akut bel tutulma sebeplerinden biri damacana kaldırmaktır.',
+    frequencyHint: 'Her ağır damacana/valiz kaldırmada',
+    safeFor: ['bel_fitigi', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_merdiven_agir_esya',
+    title: 'Merdivenden Ağır Eşya Taşırken Denge & Omurga Koruması',
+    category: 'agir_is_sofor',
+    occupations: ['Depo Çalışanı', 'Kargo', 'Nakliye', 'Ev Hanımı'],
+    targetRegions: ['Bel', 'Diz', 'Ayak Bileği'],
+    gifUrl: G('tFGKm99'),
+    svgAnimationType: 'general',
+    summary:
+      'Merdivende ağır yük taşırken görüş açısının kapanması ve öne eğilme hem bel hem düşme riskini ciddi artırır.',
+    steps: [
+      'Yükü iki eşit parçaya bölebiliyorsanız bölün; görüş açınızı kapatmayın.',
+      'İnişte yükü gövdenize yakın tutup adım adım, acele etmeden ve mümkünse iki el yerine bir el tırabzanda inin.',
+      'Çok ağır eşyaları tek başınıza taşımayın; iki kişi alt-üst pozisyonunda koordine hareket edin.',
+    ],
+    doList: [
+      'Her adımda ayak tabanı basamağa tam bastırılır.',
+      'Gövde dik tutulup karın hafif sıkılır.',
+    ],
+    dontList: [
+      'Merdivende ağır yükle koşar adım inip çıkmayın.',
+      'Görüşü engelleyen dev kutuyla tek başına merdiven kullanmayın.',
+    ],
+    cautions: 'Diz menisküs ağrısı olanlar merdivende yük taşımaktan kaçınmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Yükü ikiye bölmek 2 dakika sürer ama aylarca sürecek bel tedavisinden kurtarır.',
+    frequencyHint: 'Merdivenle eşya taşınırken',
+    safeFor: ['bel_fitigi', 'diz_meniskus', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_ucak_otobus_seyahat',
+    title: 'Uçak, Otobüs & Tren Seyahatlerinde Boyun-Bel ve Dolaşım Koruması',
+    category: 'agir_is_sofor',
+    occupations: ['Saha Çalışanı', 'Şoför', 'Tüm Bireyler'],
+    targetRegions: ['Bel', 'Boyun', 'Baldır'],
+    gifUrl: G('QY39eBr'),
+    svgAnimationType: 'calf_raise',
+    summary:
+      'Dar koltuklarda saatlerce sabit oturmak hem boyun düşmesine hem bacakta kan göllenmesine (ödem/kramp) neden olur.',
+    steps: [
+      'Bel boşluğunuza katlanmış hırka veya şişme seyahat yastığı koyun.',
+      'Uyumadan önce C-şeklinde boyun yastığı kullanarak başınızın yana devrilmesini önleyin.',
+      'Oturduğunuz yerde her 30 dakikada bir 20 kez ayak bileği pompalama (parmak ucu-topuk) yapın.',
+    ],
+    doList: [
+      '2 saati aşan yolculuklarda koridorda 2–3 dakika yürünür.',
+      'Bol su içilip aşırı tuzlu atıştırmalıklar azaltılır.',
+    ],
+    dontList: [
+      'Başınızı cam kenarına yaslayıp boynunuzu yamuk tutarak uyumayın.',
+      'Yolculuk boyunca bacak bacak üstüne atıp dolaşımı sıkıştırmayın.',
+    ],
+    cautions: 'Uzun uçuşlarda pıhtı (DVT) riski için düzenli ayak bileği hareketi hayati önem taşır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Küçük bir boyun yastığı ve hırka rulosu yolculuğun tüm yorgunluğunu alır.',
+    frequencyHint: '1 saati aşan tüm seyahatlerde',
+    safeFor: ['bel_fitigi', 'boyun_fitigi', 'hamilelik', 'dogum_sonrasi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_arac_bagaj_koltuk',
+    title: 'Araç Bagajından Eşya Alma & İniş-Biniş Bel Koruması',
+    category: 'agir_is_sofor',
+    occupations: ['Günlük Sürücü', 'Şoför', 'Ebeveyn', 'Ev Hanımı'],
+    targetRegions: ['Bel', 'Kalça', 'Diz'],
+    gifUrl: G('0xDpB4L'),
+    svgAnimationType: 'general',
+    summary:
+      'Bagajdaki eşyayı tampon üzerinden uzanarak çekmek omurgaya en zorlayıcı kaldıraç yükünü bindirir.',
+    steps: [
+      'Bagajdaki ağır eşyayı kaldırmadan önce kendinize (tampon kenarına) doğru kaydırın.',
+      'Gerekirse bir elinizle veya dizinizle tampona hafif destek verip belinizi düz tutarak kaldırın.',
+      'Araca binerken önce sırtınızı koltuğa dönüp oturun, sonra iki bacağınızı birlikte içeri alın.',
+    ],
+    doList: [
+      'İniş ve binişlerde iki bacak birlikte çevrilir.',
+      'Ağır eşyalar bagajın ön (erişilebilir) kısmında taşınır.',
+    ],
+    dontList: [
+      'Bagajın derinindeki ağır poşete belden bükülüp tek elle uzanmayın.',
+      'Tek bacağı dışarı atıp gövdeyi burarak araçtan inmeyin.',
+    ],
+    cautions: 'Siyatik ve bel fıtığı hastaları araçtan inerken ani kalkıştan kaçınmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Önce otur, sonra bacakları içeri al — bu kadar basit ama etkisi çok büyük.',
+    frequencyHint: 'Her araç iniş-biniş ve bagaj kullanımında',
+    safeFor: ['bel_fitigi', 'hamilelik', 'dogum_sonrasi', 'diz_meniskus', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= UYKU & YATAK ERGONOMİSİ (4) =================
+  // ================= UYKU & YATAK ERGONOMİSİ (8) =================
   {
     id: 'dl_uyku_sirtustu',
     title: 'Sırtüstü Yatışta Diz Altı Yastık ile Bel Boşluğu Rahatlatma',
     category: 'uyku_yatak',
     occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Ofis Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Kalça'],
+    gifUrl: G('D9qe7CM'),
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Sırtüstü bacaklar düz yatarken kalça fleksörleri beli yukarı çekerek boşluğu artırır. Diz altına konulan yastık beli anında rahatlatır.',
@@ -815,6 +1469,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Tüm Bireyler', 'Hamileler', 'Bel & Kalça Ağrısı'],
     targetRegions: ['Bel', 'Kalça', 'Diz', 'Boyun'],
+    gifUrl: G('WL4EmxJ'),
     svgAnimationType: 'clamshell',
     summary:
       'Yan yatarken üstteki bacağın öne düşmesi leğen kemiğini ve bel omurlarını gece boyunca burkar. Diz arası yastık bu burkulmayı sıfırlar.',
@@ -842,8 +1497,9 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     id: 'dl_yastik_secim',
     title: 'Boyun Fıtığı ve Düzleşmesinde Doğru Yastık Yüksekliği',
     category: 'uyku_yatak',
-    occupations: ['Boyun Ağrısı', 'Ofis Çalışanı', 'Tüm Bireyler'],
+    occupations: ['Boyun Ağrısı', 'Ofis Çalışanı', 'Diş Hekimi', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Omuz'],
+    gifUrl: G('oQRJYkC'),
     svgAnimationType: 'chin_tuck',
     summary:
       'Boynu havada bırakan veya çeneyi göğse bastıran yastıklar gece boyunca boyun kaslarının kasılmasına ve sabah baş ağrısına yol açar.',
@@ -870,8 +1526,9 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     id: 'dl_yatak_kalkis',
     title: 'Bel/Boyun Ağrısında Yataktan Güvenli (Log-Roll) Kalkış Tekniği',
     category: 'uyku_yatak',
-    occupations: ['Bel Fıtığı', 'Hamileler', 'Doğum Sonrası', 'Tüm Bireyler'],
+    occupations: ['Bel Fıtığı', 'Hamileler', 'Doğum Sonrası', '60+ Yaş'],
     targetRegions: ['Bel', 'Boyun', 'Karın'],
+    gifUrl: G('c8f5cSY'),
     svgAnimationType: 'general',
     summary:
       'Sabah yataktan doğrudan mekik çeker gibi kalkmak disk içi basıncı aniden yükseltir. "Kütük gibi yuvarlanma" (Log-Roll) tekniği en güvenli kalkıştır.',
@@ -895,14 +1552,130 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['bel_fitigi', 'boyun_fitigi', 'hamilelik', 'dogum_sonrasi', 'skolyoz', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_yuzustu_birakma',
+    title: 'Yüzüstü Uyumayı Bırakma & Yastık Bariyeri Yöntemi',
+    category: 'uyku_yatak',
+    occupations: ['Boyun Fıtığı', 'Bel Ağrısı', 'Tüm Bireyler'],
+    targetRegions: ['Boyun', 'Bel', 'Omuz'],
+    gifUrl: G('DIVyqrU'),
+    svgAnimationType: 'general',
+    summary:
+      'Yüzüstü yatmak boynu 90° dönüşte kilitler ve bel çukurunu derinleştirir. Basit bir yastık bariyeri ile 2 haftada yan yatışa geçebilirsiniz.',
+    steps: [
+      'Yan yattığınızda göğsünüzün hemen önüne uzun bir yastık (vücut yastığı) sarılın.',
+      'İstemsiz yüzüstü dönmeyi önlemek için yanınızda ince bir destek yastığı tutun.',
+      'Alışma sürecinde yüzüstü kalırsanız göbeğinizin altına mutlaka ince bir yastık koyarak bel çukurunu azaltın.',
+    ],
+    doList: [
+      'Kademeli olarak her gece yan yatış süresi artırılır.',
+      'Sabah boyun tutulması 1–2 hafta içinde hafifler.',
+    ],
+    dontList: [
+      'Yüksek yastıkla yüzüstü uyuyarak boynunuzu geriye katlamayın.',
+    ],
+    cautions: 'Hamilelikte yüzüstü yatış zaten önerilmez; sol yan yatış desteklenmelidir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Bir vücut yastığına sarılmak yüzüstü alışkanlığını bırakmanın en konforlu yoludur.',
+    frequencyHint: 'Uyku alışkanlığı düzenlerken',
+    safeFor: ['boyun_fitigi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_yatak_sertlik',
+    title: 'Bel & Sırt Sağlığına Uygun Yatak Sertliği Seçimi',
+    category: 'uyku_yatak',
+    occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Sporcu'],
+    targetRegions: ['Bel', 'Sırt', 'Kalça', 'Omuz'],
+    gifUrl: G('QFmz6ch'),
+    svgAnimationType: 'pelvic_tilt',
+    summary:
+      'Ne taş gibi sert ne de içine gömülen yumuşak yatak omurgaya iyi gelir. İdeal yatak vücut kıvrımlarını destekleyen orta-sert yataktır.',
+    steps: [
+      'Sırtüstü yattığınızda bel boşluğunuz ile yatak arasında eliniz zorlanmadan geçebilmeli (ne büyük boşluk ne aşırı ezilme).',
+      'Yan yattığınızda omuz ve kalça hafifçe yatağa gömülerek omurganız düz çizgide kalmalıdır.',
+      'Mevcut yatağınızı 6 ayda bir baş-ayak yönünde çevirerek çökme oluşmasını önleyin.',
+    ],
+    doList: [
+      'Orta-sert (medium-firm) paket yaylı veya hibrit visko yataklar omurgayı destekler.',
+      'Çökmüş ve 8–10 yılı aşmış yataklar yenilenir.',
+    ],
+    dontList: [
+      'Bel ağrısı için yerde veya tahta üzerinde uyumayın.',
+      'Aşırı yumuşak sünger yatakta leğen kemiğinin gömülmesine izin vermeyin.',
+    ],
+    cautions: 'Düşük kilolu bireylerde çok sert yatak omuz ve kalçada baskı ağrısı yapabilir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Yeni yatak almadan önce mağazada mutlaka yan ve sırtüstü 10 dakika deneyin.',
+    frequencyHint: 'Yatak seçimi ve 6 aylık bakım',
+    safeFor: ['bel_fitigi', 'boyun_fitigi', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_gece_bacak_kramp',
+    title: 'Gece Bacak Krampları İçin Yatmadan 2 Dakikalık Rutin',
+    category: 'uyku_yatak',
+    occupations: ['Hamileler', 'Ayakta Çalışan', 'Sporcu', '60+ Yaş'],
+    targetRegions: ['Baldır', 'Ayak Bileği', 'Hamstring'],
+    gifUrl: G('QY39eBr'),
+    svgAnimationType: 'calf_raise',
+    summary:
+      'Gece uykuda gelen baldır krampları dolaşım yavaşlığı, kas yorgunluğu ve gün içi yetersiz sıvı alımıyla ilişkilidir.',
+    steps: [
+      'Yatmadan önce duvara yaslanıp her iki baldırınızı 20–25 saniye yumuşakça esnetin.',
+      'Yatağa uzandıktan sonra 15 kez ayak bileğinizi kendinize çekip ileri uzatarak pompalayın.',
+      'Gece kramp girerse paniklemeden ayak parmaklarınızı kendinize doğru nazikçe çekin.',
+    ],
+    doList: [
+      'Gün boyu düzenli su tüketilir.',
+      'Yorgan ayak ucunu aşırı sıkıştırmayacak şekilde gevşek bırakılır.',
+    ],
+    dontList: [
+      'Kramp anında ayağı daha fazla ileri uzatıp germeyin.',
+      'Aşırı sert masajla kas lifini zorlamayın.',
+    ],
+    cautions: 'Tek bacakta şişlik, kızarıklık veya ısı artışı varsa hemen hekime başvurulmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Yatmadan 2 dakikalık esneme gece kramplarının sıklığını hızla düşürür.',
+    frequencyHint: 'Her gece yatmadan önce',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'diz_meniskus', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_omuz_uyku',
+    title: 'Omuz Ağrısında Güvenli Uyku Pozisyonu & Kol Desteği',
+    category: 'uyku_yatak',
+    occupations: ['Omuz Ağrısı', 'Sporcu', 'Ofis Çalışanı', 'Tüm Bireyler'],
+    targetRegions: ['Omuz', 'Kürek Kemiği', 'Boyun'],
+    gifUrl: G('bmBf7LN'),
+    svgAnimationType: 'scapular_retraction',
+    summary:
+      'Ağrılı omzun üzerine yatmak gece tendon kanlanmasını azaltır ve sabah uyanılan omuz ağrısını şiddetlendirir.',
+    steps: [
+      'Sağlam omzunuzun üzerine yan yatın; ağrılı üst kolunuzun altına ve göğsünüzün önüne kalın bir yastık koyun.',
+      'Sırtüstü yatmayı seviyorsanız ağrılı omzunuzun dirseğinin altına ince bir yastık yerleştirin.',
+      'Kolunuzu başınızın altına veya baş üstüne alarak uyumaktan kaçının.',
+    ],
+    doList: [
+      'Kol gövde hizasında yastıkla tam desteklenir.',
+      'Omuz eklemi açık ve gevşek pozisyonda uyunur.',
+    ],
+    dontList: [
+      'Gece boyu ağrılı omzun üzerine baskı yaparak yatmayın.',
+      'Kol baş üstünde uyuşuk pozisyonda bırakılmamalıdır.',
+    ],
+    cautions: 'Gece uykudan uyandıran keskin omuz ağrısı rotator manşet veya donuk omuz belirtisi olabilir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: "Ağrılı kola yastık sarılma" yöntemi ilk geceden rahatlama sağlar.',
+    frequencyHint: 'Omuz hassasiyeti olan her gece',
+    safeFor: ['omuz', 'boyun_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= TELEFON & EKRAN KULLANIMI (2) =================
+  // ================= TELEFON & EKRAN KULLANIMI (5) =================
   {
     id: 'dl_telefon_textneck',
     title: 'Telefon Kullanımında "Text Neck" (Cep Boynu) Önleme & Göz Hizası Tutuşu',
     category: 'telefon_ekran',
     occupations: ['Tüm Bireyler', 'Öğrenci', 'Ofis Çalışanı'],
     targetRegions: ['Boyun', 'Üst Sırt', 'El Bileği', 'Başparmak'],
+    gifUrl: G('oQRJYkC'),
     svgAnimationType: 'chin_tuck',
     summary:
       'Baş 60° öne eğildiğinde boyun omurlarına yaklaşık 27 kg (8 yaşındaki bir çocuğun ağırlığı kadar) ek yük biner.',
@@ -931,6 +1704,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Öğrenci', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Bel', 'Üst Sırt'],
+    gifUrl: G('m0tCHqc'),
     svgAnimationType: 'wall_angel',
     summary:
       'Yatakta boynun altına çift yastık koyup eğik şekilde dizi/video izlemek hem boyun fıtığı hem bel ağrısının en gizli sebeplerindendir.',
@@ -953,14 +1727,102 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['boyun_fitigi', 'bel_fitigi', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_cene_bruksizm',
+    title: 'Ekran Başında Çene Sıkma (Bruksizm) & Boyun Gevşetme',
+    category: 'telefon_ekran',
+    occupations: ['Ofis Çalışanı', 'Öğrenci', 'Diş Hekimi', 'Tüm Bireyler'],
+    targetRegions: ['Çene (TME)', 'Boyun', 'Şakak'],
+    gifUrl: G('oQRJYkC'),
+    svgAnimationType: 'chin_tuck',
+    summary:
+      'Yoğun odaklanma ve stres altında dişleri sıkmak çene eklemi ağrısına, şakak baş ağrısına ve derin boyun gerginliğine yol açar.',
+    steps: [
+      'Dil ucunuzu üst ön dişlerin hemen arkasındaki damağa nazikçe değdirin; dişlerinizin arasında 2–3 mm boşluk bırakın.',
+      'Dudaklarınızı kapalı ama çenenizi tamamen gevşek tutarak yavaşça burnunuzdan nefes verin.',
+      'Masa başında çalışırken her saat başı "çene gevşek mi?" kontrolü yapın.',
+    ],
+    doList: [
+      'Dişler yalnızca yemek yerken temas eder.',
+      'Şakak ve çene kaslarına hafif parmak ucu gevşetme yapılır.',
+    ],
+    dontList: [
+      'Stresli anlarda çenenizi kilitleyip başınızı öne uzatmayın.',
+      'Tek tarafla uzun süre sakız çiğnemeyin.',
+    ],
+    cautions: 'Çene kilitlenmesi veya kulak önünde keskin ağrı varsa TME fizyoterapisi ve diş hekimi kontrolü önerilir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Çene ve boyun doğrudan bağlıdır; çene gevşediğinde boyun ağrısı da hafifler.',
+    frequencyHint: 'Ekran başında saatte 1 kontrol',
+    safeFor: ['boyun_fitigi', 'hamilelik', 'dogum_sonrasi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_oyuncu_konsol',
+    title: 'Oyuncu (Gamer) & Konsol Kullanımında Bilek, Başparmak ve Sırt Ergonomisi',
+    category: 'telefon_ekran',
+    occupations: ['Öğrenci', 'Oyuncu / Gamer', 'Gençler'],
+    targetRegions: ['El Bileği', 'Başparmak', 'Boyun', 'Bel'],
+    gifUrl: G('sU5BrfP'),
+    svgAnimationType: 'nerve_glide',
+    summary:
+      'Saatlerce oyun kolu (gamepad) veya klavye-mouse ile kambur oturmak genç yaşta boyun düzleşmesi ve başparmak tendiniti yapar.',
+    steps: [
+      'Oyun kolunu kucağınızda aşağıda tutmak yerine ön kollarınızı kolçak/yastık üzerinde destekleyip göğüs hizasına alın.',
+      'Her maç/bölüm sonunda (40–50 dakikada bir) ayağa kalkıp 1 dakika gerinin.',
+      'Başparmak ve bilekleri açıp kapatarak 15 saniye kan dolaşımını yenileyin.',
+    ],
+    doList: [
+      'Ekran göz hizasında, bel yastıkla desteklidir.',
+      'Göz kuruluğunu önlemek için 20-20-20 kuralı uygulanır.',
+    ],
+    dontList: [
+      'Heyecanlı anlarda koltuğun ucuna kayıp başı ekrana yaklaştırmayın.',
+      'Ağrıya rağmen 3–4 saat aralıksız oynamaya devam etmeyin.',
+    ],
+    cautions: 'Başparmak kökünde veya dirsekte batma hissedilirse ara verilip esnetme yapılmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Küçük bir yastıkla ön kolu desteklemek uzun seanslarda bileği çok rahatlatır.',
+    frequencyHint: 'Her oyun/bölüm arasında mola',
+    safeFor: ['boyun_fitigi', 'kifoz_postur', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_kitap_ders_stand',
+    title: 'Kitap Okuma & Ders Çalışma İçin Eğimli Stand ve Duruş Düzeni',
+    category: 'telefon_ekran',
+    occupations: ['Öğrenci', 'Akademisyen', 'Tüm Bireyler'],
+    targetRegions: ['Boyun', 'Üst Sırt', 'Bel'],
+    gifUrl: G('m0tCHqc'),
+    svgAnimationType: 'wall_angel',
+    summary:
+      'Düz masaya serilmiş kitaba veya deftere saatlerce eğilmek boyun fıtığı ve skolyoz ilerlemesinde önemli bir tetikleyicidir.',
+    steps: [
+      'Okuma yaparken kitabı düz masa yerine 25–35° eğimli kitap tutucu/okuma standına yerleştirin.',
+      'Sırtınızı dik tutup kalçanızı sandalyeye tam yaslayın; ışığın sol üstten (sağ el kullananlar için) gelmesini sağlayın.',
+      'Her 40 dakikalık ders bloğunda (Pomodoro arası) ayağa kalkıp 3 kez omuz geriye açma yapın.',
+    ],
+    doList: [
+      'Kitap ve tablet okuma açısı boynu koruyacak şekilde yükseltilir.',
+      'Yazı yazarken iki ön kol masada dengeli durur.',
+    ],
+    dontList: [
+      'Defter üzerine kapanıp çeneyi masaya yaklaştırmayın.',
+      'Sürekli aynı dirseğe yan yaslanarak test çözmeyin.',
+    ],
+    cautions: 'Skolyozu olan öğrencilerde simetrik oturma ve eğimli çalışma yüzeyi özellikle faydalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Sınav dönemlerinde basit bir kitap standı boyun ve baş ağrılarını dramatik azaltır.',
+    frequencyHint: 'Tüm ders ve okuma saatlerinde',
+    safeFor: ['boyun_fitigi', 'skolyoz', 'kifoz_postur', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= HAMİLELİK & YENİ ANNE BAKIMI (2 — Kadınlara Özel) =================
+  // ================= HAMİLELİK & YENİ ANNE BAKIMI (6 — Kadınlara Özel) =================
   {
     id: 'dl_bebek_kaldirma',
     title: 'Bebeği Beşikten ve Yerden Bel Koruyarak Kucağa Alma',
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Hamile / Doğum Sonrası'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Pelvis'],
+    gifUrl: G('rmEukuS'),
     svgAnimationType: 'glute_bridge',
     onlyForFemale: true,
     summary:
@@ -991,6 +1853,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Doğum Sonrası'],
     targetRegions: ['Boyun', 'Üst Sırt', 'El Bileği', 'Bel'],
+    gifUrl: G('FWdVhcW'),
     svgAnimationType: 'scapular_retraction',
     onlyForFemale: true,
     summary:
@@ -1015,14 +1878,135 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     safeFor: ['hamilelik', 'dogum_sonrasi', 'boyun_fitigi', 'kifoz_postur', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
+  {
+    id: 'dl_puset_kaldirim',
+    title: 'Bebek Arabası (Puset) İtme & Kaldırım İnme-Çıkma Ergonomisi',
+    category: 'hamilelik_anne',
+    occupations: ['Yeni Anne', 'Hamile / Doğum Sonrası'],
+    targetRegions: ['Bel', 'Omuz', 'El Bileği'],
+    gifUrl: G('LEH9jxP'),
+    svgAnimationType: 'general',
+    onlyForFemale: true,
+    summary:
+      'Alçak puset koluyla öne eğilerek yürümek doğum sonrası bel ve bilek yorgunluğunu hızlandırır.',
+    steps: [
+      'Puset tutma kolunu dirsekleriniz rahat 90° bükülü, sırtınız dik kalacak yüksekliğe ayarlayın.',
+      'Kaldırıma çıkarken puseti belden çekmek yerine ayak freni/alt arka çubuğa ayağınızla hafif basıp ön tekerleri kaldırın.',
+      'Bebeği arabada iterken omuzlarınızı geriye alıp gövdenizi pusete yakın tutun.',
+    ],
+    doList: [
+      'İki elle simetrik ve bilek nötr pozisyonda tutulur.',
+      'Pusetin altına ağır pazar poşetleri asılarak denge bozulmaz.',
+    ],
+    dontList: [
+      'Dolu puseti merdivenden tek başınıza belden kaldırarak çıkarmayın.',
+      'Tek elle itip diğer elde telefon/poşet taşımayın.',
+    ],
+    cautions: 'Sezaryen sonrası ilk 6 haftada ağır bebek arabası katlayıp bagaja kaldırmaktan kaçının.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Puset yürüyüşü harika bir doğum sonrası kardiyodur; doğru kol yüksekliğiyle keyfini çıkarın.',
+    frequencyHint: 'Her puset yürüyüşünde',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_bebek_banyo_alt',
+    title: 'Bebek Banyosu & Alt Değiştirme Masası Yüksekliği',
+    category: 'hamilelik_anne',
+    occupations: ['Yeni Anne', 'Doğum Sonrası'],
+    targetRegions: ['Bel', 'Omuz', 'Boyun', 'Diz'],
+    gifUrl: G('cuKYxhu'),
+    svgAnimationType: 'pelvic_tilt',
+    onlyForFemale: true,
+    summary:
+      'Alçak yatakta veya yerde eğilerek günde 8–10 kez alt değiştirmek ve bebek yıkamak doğum sonrası bel ağrısının en gizli nedenidir.',
+    steps: [
+      'Alt değiştirmeyi mümkünse bel/kalça hizasında bir şifonyer veya yüksek masa üzerinde yapın.',
+      'Bebek küvetini yere koymak yerine ayaklı küvet standı veya sağlam bir masa üzerine yerleştirin.',
+      'Yerde değiştirmeniz gerekiyorsa dizlerinizin altına kalın yastık koyun veya tek diz üstünde çömelin.',
+    ],
+    doList: [
+      'Malzemeler (bez, krem, mendil) tek el uzanma mesafesinde hazır tutulur.',
+      'Bebek banyosunda iki kişi varsa daha güvenli ve bel dostudur.',
+    ],
+    dontList: [
+      'Yatak kenarında belden 60° öne eğilip uzun süre alt değiştirmeyin.',
+      'Su dolu ağır bebek küvetini tek başınıza boşaltıp kaldırmayın.',
+    ],
+    cautions: 'Bebeğin güvenliği için yüksekte alt değiştirirken bir el her zaman bebeğin üzerinde olmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Doğru yükseklikte bir alt değiştirme köşesi annenize günde 10 kez bel koruması sağlar.',
+    frequencyHint: 'Her banyo ve alt değiştirmede',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_ana_kucagi_arac',
+    title: 'Ana Kucağı & Oto Koltuğunu Bel ve Bilek Koruyarak Taşıma',
+    category: 'hamilelik_anne',
+    occupations: ['Yeni Anne', 'Doğum Sonrası'],
+    targetRegions: ['Bel', 'Omuz', 'El Bileği'],
+    gifUrl: G('0xDpB4L'),
+    svgAnimationType: 'clamshell',
+    onlyForFemale: true,
+    summary:
+      'Bebek + ana kucağı toplamda 8–12 kg’a ulaşabilir; tek kolda dirsek bükülü taşımak omuz ve bel dengesini hızla bozar.',
+    steps: [
+      'Ana kucağını tek kolda yan taşımak yerine mümkünse iki elle gövdenizin önünde dengeli taşıyın.',
+      'Araca yerleştirirken kapıya tam yaklaşın; gerekirse bir dizinizi koltuk kenarına destek verip belden burulmayın.',
+      'Uzun yürüyüşlerde ana kucağını elde taşımak yerine puset şasesine takarak itin.',
+    ],
+    doList: [
+      'Ön kolunuzu sapın altından geçirerek ağırlığı bilekten omuza aktarın.',
+      'Sırtınızı dik tutup karın kaslarınızı nefesle destekleyin.',
+    ],
+    dontList: [
+      'Ağır ana kucağını hep aynı kolda ve karşı tarafa eğilerek taşımayın.',
+      'Arka koltuğa uzanıp belden dönerek sertçe yerleştirmeyin.',
+    ],
+    cautions: 'Pelvik taban hassasiyeti veya sezaryen sonrası ilk haftalarda ana kucağını tek başına taşımayın.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: İki el taşıma alışkanlığı tek taraflı bel ve anne bileği ağrısını önler.',
+    frequencyHint: 'Her araç içi transferde',
+    safeFor: ['dogum_sonrasi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_hamile_ayakkabi_yer',
+    title: 'Hamilelikte Ayakkabı Giyme & Yerden Eşya Alma Güvenliği',
+    category: 'hamilelik_anne',
+    occupations: ['Hamile', 'Doğum Sonrası'],
+    targetRegions: ['Bel', 'Pelvis', 'Kalça', 'Ayak'],
+    gifUrl: G('tFGKm99'),
+    svgAnimationType: 'general',
+    onlyForFemale: true,
+    summary:
+      'Büyüyen karınla birlikte öne eğilmek hem denge kaybı hem sakroiliak/bel ağrısı riskini artırır.',
+    steps: [
+      'Bağcıksız, geniş ve kaymaz tabanlı rahat ayakkabılar tercih edin; oturarak uzun saplı çekecek kullanın.',
+      'Yerden küçük bir eşya alırken bacaklarınızı geniş açıp dizlerinizi bükerek alçalın (sumo çömelme).',
+      'Gerekirse yakındaki masa/sandalyeden bir elinizle destek alarak doğrulun.',
+    ],
+    doList: [
+      'Her eğilmede ayaklar omuzdan biraz daha geniş açılarak karına yer açılır.',
+      'Ayak şişmesine karşı gün sonunda ayaklar 10–15 dk yükseltilir.',
+    ],
+    dontList: [
+      'Ayakta bacaklar düzken öne eğilip ayakkabı bağlamayın.',
+      'Yüksek topuklu veya tamamen düz babetlerle uzun yürümeyin.',
+    ],
+    cautions: 'Simfizis pubis (kasık önü) ağrısı varsa bacakları çok geniş açmak yerine tek diz yere koyarak inin.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: "Önce otur, sonra giy" kuralı hamilelikte hem sizi hem bebeğinizi korur.',
+    frequencyHint: 'Tüm gebelik boyunca günlük',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
 
-  // ================= GÜNLÜK HAREKET ALIŞKANLIKLARI (2) =================
+  // ================= GÜNLÜK HAREKET ALIŞKANLIKLARI (5) =================
   {
     id: 'dl_ayakkabi_merdiven',
     title: 'Ayakkabı/Çorap Giyme ve Merdiven İnip Çıkmada Diz-Bel Koruma',
     category: 'gunluk_alis',
-    occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Diz Menisküs'],
+    occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Diz Menisküs', '60+ Yaş'],
     targetRegions: ['Bel', 'Diz', 'Kalça'],
+    gifUrl: G('sVQCCeG'),
     svgAnimationType: 'general',
     summary:
       'Sabah ayakkabı bağlamak için eğilmek ve merdivende dizi içe kaçırmak günlük hayatın en sık ağrı tetikleyicilerindendir.',
@@ -1051,6 +2035,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', 'Öğrenci', 'Ofis Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Omuz'],
+    gifUrl: G('D9qe7CM'),
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Öne eğik halde hapşırmak ani disk fıtıklaşmalarının sürpriz sebebidir. Tek omuz çanta ise omurga eğriliğini ve omuz ağrısını artırır.',
@@ -1071,6 +2056,91 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     clinicianNote: 'Fzt. Hilal Kaleli Notu: "Hapşırırken duvara/yukarı bak" alışkanlığı ani bel tutulmalarını önler.',
     frequencyHint: 'Günlük yaşamın her anında',
     safeFor: ['bel_fitigi', 'boyun_fitigi', 'skolyoz', 'kifoz_postur', 'hamilelik', 'dogum_sonrasi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_dis_fircalama_lavabo',
+    title: 'Diş Fırçalama & Yüz Yıkamada Lavabo Başı Bel Koruması',
+    category: 'gunluk_alis',
+    occupations: ['Tüm Bireyler', 'Bel Fıtığı', '60+ Yaş'],
+    targetRegions: ['Bel', 'Boyun'],
+    gifUrl: G('cuKYxhu'),
+    svgAnimationType: 'pelvic_tilt',
+    summary:
+      'Sabah disklerin suyla dolu ve en hassas olduğu anda lavabo üzerinde 30–40° öne eğik durmak ani bel batmasına neden olabilir.',
+    steps: [
+      'Sabah diş fırçalarken ve yüz yıkarken bir elinizi lavabo kenarına veya tezgaha yaslayıp yükün yarısını kolunuza verin.',
+      'Alternatif olarak dizlerinizi hafif büküp kalçanızı geriye alın; belinizi kambur yapmayın.',
+      'Ağzınızı çalkalarken su sıçramasından kaçınmak için başınızı hafifçe eğmek yerine dizlerden alçalın.',
+    ],
+    doList: [
+      'Sabah ilk 15 dakikada öne eğilme yükü daima elle desteklenir.',
+      'Ayaklar lavaboya mümkün olduğunca yakın durur.',
+    ],
+    dontList: [
+      'Uyandıktan hemen sonra desteksiz şekilde lavaboya sarkmayın.',
+    ],
+    cautions: 'Sabahları bel ağrısıyla uyananlar için en hızlı koruyucu alışkanlıklardan biridir.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Boşta kalan eli lavabo kenarına koymak bile bel yükünü %40 azaltır.',
+    frequencyHint: 'Her sabah ve akşam lavabo kullanımında',
+    safeFor: ['bel_fitigi', 'hamilelik', 'dogum_sonrasi', 'skolyoz', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_tuvalet_ergonomi',
+    title: 'Tuvalet Ergonomisi & Ayak Basamağı ile Pelvik Taban Rahatlatma',
+    category: 'gunluk_alis',
+    occupations: ['Tüm Bireyler', 'Hamileler', '60+ Yaş'],
+    targetRegions: ['Pelvik Taban', 'Bel', 'Kalça'],
+    gifUrl: G('D9qe7CM'),
+    svgAnimationType: 'general',
+    summary:
+      'Klozette 90° oturmak pelvik taban kasını bükülü tutar. Küçük bir ayak basamağı ile dizleri kalçanın üzerine kaldırmak ıkınma ve bel yükünü azaltır.',
+    steps: [
+      'Klozet önüne 15–20 cm yüksekliğinde kaymaz bir ayak basamağı yerleştirin.',
+      'Ayaklarınızı basamağa koyup gövdenizi sırtınız düz şekilde hafifçe öne eğin; ön kollarınızı uyluklara yaslayın.',
+      'Nefesinizi tutup ıkınmak yerine dudaklarınızı büzüp yavaşça üfleyerek gevşeyin.',
+    ],
+    doList: [
+      'Tuvalette telefonla uzun süre (10+ dk) oturulmaz.',
+      '60+ yaş ve diz protezinde gerekirse yükseltici kapak + tutunma barı kullanılır.',
+    ],
+    dontList: [
+      'Nefesinizi tutup aşırı ıkınarak pelvik taban ve disklere basınç bindirmeyin.',
+    ],
+    cautions: 'İleri kalça protezi olan kişiler hekimin izin verdiği diz-kalça açısını aşmamalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Basit bir ayak basamağı hem pelvik tabanı hem bel fıtığını korumaya yardımcı olur.',
+    frequencyHint: 'Günlük tuvalet kullanımında',
+    safeFor: ['hamilelik', 'dogum_sonrasi', 'bel_fitigi', 'eklem_dostu'],
+    source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
+  },
+  {
+    id: 'dl_bahce_evcil_tasma',
+    title: 'Bahçe İşleri & Evcil Hayvan Tasma Tutuşunda Omurga Koruması',
+    category: 'gunluk_alis',
+    occupations: ['Tüm Bireyler', '60+ Yaş', 'Evcil Hayvan Sahipleri'],
+    targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Diz'],
+    gifUrl: G('tFGKm99'),
+    svgAnimationType: 'general',
+    summary:
+      'Çiçek dikerken uzun süre çömelmek veya köpek yürüyüşünde ani çekilmeler omuz ve bel yaralanmasına yol açabilir.',
+    steps: [
+      'Bahçe ve saksı işlerinde alçak bir oturma taburesi veya kalın köpük dizlik kullanın; belden sarkmayın.',
+      'Köpek yürüyüşünde ani çekilme riskine karşı tasmayı kolunuz düz ileride değil, dirseğiniz hafif bükülü gövdenize yakın tutun.',
+      'Yürüyüşte büyük köpekler için göğüs tasması (harness) veya bele takılan esnek yürüyüş kemeri tercih edin.',
+    ],
+    doList: [
+      'Bahçe işlerinde her 20 dakikada ayağa kalkılıp bel gevşetilir.',
+      'Ağır saksılar itilerek veya küçük arabayla taşınır.',
+    ],
+    dontList: [
+      'Köpeğin tasmasını bileğinize sarıp çekilmesine izin vermeyin.',
+      'Balkonda saksılara uzun süre belden eğik şekilde bakım yapmayın.',
+    ],
+    cautions: 'Omuz veya bel fıtığı akut dönemindeyken büyük köpek yürüyüşünde destek alınmalıdır.',
+    clinicianNote: 'Fzt. Hilal Kaleli Notu: Tasmayı bileğe sarmamak parmak ve omuz çıkığı riskini önler.',
+    frequencyHint: 'Bahçe bakımı ve yürüyüşlerde',
+    safeFor: ['bel_fitigi', 'omuz', 'diz_meniskus', 'eklem_dostu'],
     source: 'Fzt. Hilal Kaleli Klinik • Ergonomi Kütüphanesi',
   },
 ];

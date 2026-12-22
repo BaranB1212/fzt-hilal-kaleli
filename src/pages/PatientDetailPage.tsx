@@ -186,8 +186,42 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   );
 
   // Program editor state (Taslak / Draft Modu: Kaydet = taslak olarak sakla, Gönder = danışana yayınla & bildirim gönder!)
+  const canonicalizeProgramForCompare = (prg?: ExerciseProgram): string => {
+    if (!prg) return '';
+    return JSON.stringify({
+      title: prg.title || '',
+      phase: prg.phase || '',
+      validWeeks: prg.validWeeks ?? 4,
+      generalNotes: prg.generalNotes || '',
+      warnings: prg.warnings || '',
+      exercises: (prg.exercises || []).map((r) => ({
+        id: r.id,
+        exerciseId: r.exerciseId,
+        exerciseName: r.exerciseName || '',
+        region: r.region || '',
+        block: r.block || 'ana',
+        sets: r.sets || '',
+        reps: r.reps || '',
+        holdSeconds: r.holdSeconds || '',
+        restSeconds: r.restSeconds || '',
+        frequency: r.frequency || '',
+        tempo: r.tempo || '',
+        rpe: r.rpe || '',
+        daysOfWeek: Array.isArray(r.daysOfWeek) ? r.daysOfWeek : [],
+        instructions: Array.isArray(r.instructions) ? r.instructions : [],
+        cautions: r.cautions || '',
+        customNote: r.customNote || '',
+      })),
+    });
+  };
+
   const liveProgram = patient.programs[0];
   const savedReferenceProgram = patient.draftProgram || liveProgram;
+  const savedRefCanon = useMemo(
+    () => canonicalizeProgramForCompare(savedReferenceProgram),
+    [savedReferenceProgram]
+  );
+  const prevSavedRef = React.useRef<string>(savedRefCanon);
   const [draftProgram, setDraftProgram] = useState<ExerciseProgram | undefined>(savedReferenceProgram);
   const [programSaving, setProgramSaving] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
@@ -242,7 +276,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   // Danışan değiştiğinde taslak programı ve lokal alanları senkronla
   useEffect(() => {
-    setDraftProgram(patient.draftProgram || patient.programs[0]);
+    const nextRef = patient.draftProgram || patient.programs[0];
+    setDraftProgram(nextRef);
+    prevSavedRef.current = canonicalizeProgramForCompare(nextRef);
     setDraftSavedNotice(null);
     setLastPublishedChanges(null);
     setQuickNote(patient.quickClinicianNote || '');
@@ -250,6 +286,18 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     setCredUser(patient.username || '');
     setCredPass(patient.password || '');
   }, [patient.id]);
+
+  // Bulut / Realtime / healPatientMedia / completedDates güncellemelerinde kullanıcı yerel düzenleme yapmıyorsa sessizce senkronla
+  useEffect(() => {
+    if (savedRefCanon === prevSavedRef.current) return;
+    const localCanon = canonicalizeProgramForCompare(draftProgram);
+    if (localCanon === prevSavedRef.current) {
+      setDraftProgram(savedReferenceProgram);
+      prevSavedRef.current = savedRefCanon;
+    } else if (localCanon === savedRefCanon) {
+      prevSavedRef.current = savedRefCanon;
+    }
+  }, [savedRefCanon, savedReferenceProgram, draftProgram]);
 
   // Canlı program ile taslak program arasındaki farkları çıkar
   const programDiffs = useMemo<string[]>(() => {
@@ -270,10 +318,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     if (draftProgram.phase !== liveProgram.phase) {
       changes.push(`Program fazı güncellendi: "${draftProgram.phase}"`);
     }
-    if (draftProgram.generalNotes !== liveProgram.generalNotes) {
+    if ((draftProgram.validWeeks ?? 4) !== (liveProgram.validWeeks ?? 4)) {
+      changes.push(`Program süresi güncellendi: ${draftProgram.validWeeks ?? 4} hafta`);
+    }
+    if ((draftProgram.generalNotes || '') !== (liveProgram.generalNotes || '')) {
       changes.push('Genel uygulama notları güncellendi.');
     }
-    if (draftProgram.warnings !== liveProgram.warnings) {
+    if ((draftProgram.warnings || '') !== (liveProgram.warnings || '')) {
       changes.push('Önemli güvenlik uyarıları ve kısıtlar güncellendi.');
     }
     const prevMap = new Map(liveProgram.exercises.map((r) => [r.id, r]));
@@ -285,10 +336,19 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       } else {
         const parts: string[] = [];
         if (old.sets !== r.sets || old.reps !== r.reps) parts.push(`${r.sets} set × ${r.reps} tekrar`);
-        if (old.holdSeconds !== r.holdSeconds) parts.push(`tutma: ${r.holdSeconds}`);
-        if (old.restSeconds !== r.restSeconds) parts.push(`dinlenme: ${r.restSeconds}`);
-        if (old.frequency !== r.frequency) parts.push(r.frequency);
-        if (old.customNote !== r.customNote) parts.push('özel not güncellendi');
+        if ((old.holdSeconds || '') !== (r.holdSeconds || '')) parts.push(`tutma: ${r.holdSeconds || '—'}`);
+        if ((old.restSeconds || '') !== (r.restSeconds || '')) parts.push(`dinlenme: ${r.restSeconds || '—'}`);
+        if ((old.frequency || '') !== (r.frequency || '')) parts.push(r.frequency || 'sıklık güncellendi');
+        if ((old.tempo || '') !== (r.tempo || '')) parts.push(`tempo: ${r.tempo || '—'}`);
+        if ((old.rpe || '') !== (r.rpe || '')) parts.push(`RPE: ${r.rpe || '—'}`);
+        if (JSON.stringify(old.daysOfWeek || []) !== JSON.stringify(r.daysOfWeek || [])) {
+          parts.push('günler güncellendi');
+        }
+        if (JSON.stringify(old.instructions || []) !== JSON.stringify(r.instructions || [])) {
+          parts.push('yapılış adımları güncellendi');
+        }
+        if ((old.cautions || '') !== (r.cautions || '')) parts.push('dikkat uyarısı güncellendi');
+        if ((old.customNote || '') !== (r.customNote || '')) parts.push('özel not güncellendi');
         if ((old.block || 'ana') !== (r.block || 'ana')) parts.push('bölüm değiştirildi');
         if (parts.length > 0) {
           changes.push(`✎ Güncellendi: ${r.exerciseName} (${parts.join(', ')})`);
@@ -313,13 +373,10 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const hasLocalUnsavedEdits = useMemo(() => {
     if (!draftProgram && !savedReferenceProgram) return false;
     if (!draftProgram || !savedReferenceProgram) return true;
-    try {
-      return JSON.stringify(draftProgram) !== JSON.stringify(savedReferenceProgram);
-    } catch {
-      return true;
-    }
-  }, [draftProgram, savedReferenceProgram]);
-  const isProgramDirty = programDiffs.length > 0 || hasLocalUnsavedEdits || hasPersistedDraft;
+    return canonicalizeProgramForCompare(draftProgram) !== savedRefCanon;
+  }, [draftProgram, savedReferenceProgram, savedRefCanon]);
+  const hasRealChangesVsLive = programDiffs.length > 0;
+  const isProgramDirty = hasRealChangesVsLive || hasLocalUnsavedEdits || hasPersistedDraft;
   const activeProgram = draftProgram;
 
   // Follow-up clinician add state
@@ -529,6 +586,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         return;
       }
       setDraftProgram(stamped);
+      prevSavedRef.current = canonicalizeProgramForCompare(stamped);
       setDraftSavedNotice('Program taslak olarak kaydedildi. Danışana henüz gönderilmedi.');
       setLastPublishedChanges(null);
     } finally {
@@ -600,6 +658,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         tag: notif.id,
       });
       setDraftProgram(stamped);
+      prevSavedRef.current = canonicalizeProgramForCompare(stamped);
       setDraftSavedNotice(null);
       setProgramError(null);
       setLastPublishedChanges(effectiveChanges);
@@ -610,6 +669,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   const discardDraftProgram = async () => {
     setDraftProgram(liveProgram);
+    prevSavedRef.current = canonicalizeProgramForCompare(liveProgram);
     setDraftSavedNotice(null);
     setProgramError(null);
     setProgramNotice(null);
@@ -1874,7 +1934,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   <div className="flex items-center gap-2 text-sm font-extrabold text-[#7C3E00]">
                     <AlertTriangle className="w-4 h-4 text-[#D9822B]" />
                     {hasLocalUnsavedEdits
-                      ? `Kaydedilmemiş Taslak Değişiklikleri (${programDiffs.length})`
+                      ? programDiffs.length > 0
+                        ? `Kaydedilmemiş Taslak Değişiklikleri (${programDiffs.length})`
+                        : 'Kaydedilmemiş Taslak Değişiklikleri'
                       : 'Taslak Kaydedildi — Danışana Gönderilmeye Hazır'}
                   </div>
                   <p className="text-xs text-[#8A5A2B]">

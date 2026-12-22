@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -88,6 +88,13 @@ export const PatientDailyLifeTab: React.FC<PatientDailyLifeTabProps> = ({
 
   const [plan, setPlan] = useState<DailyLifePlan>(basePlan);
   const [dirty, setDirty] = useState(false);
+
+  // Bulut / danışan "Okudum" güncellemelerinde yerel düzenleme yoksa sessizce senkronla
+  useEffect(() => {
+    if (!dirty) {
+      setPlan(basePlan);
+    }
+  }, [basePlan, dirty]);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [selectedOccId, setSelectedOccId] = useState<string>(
