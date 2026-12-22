@@ -17,6 +17,10 @@ export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
   adminPassword: '', // Sunucu tarafında SHA-256 hash ile doğrulanır (açık şifre tutulmaz)
   adminPasscode: '',
   showPackagesInAnamnesis: true,
+  pdfShowPhone: true,
+  pdfShowEmail: true,
+  pdfShowInstagram: true,
+  pdfShowWebsite: false,
   ntfyTopic: '',
 };
 

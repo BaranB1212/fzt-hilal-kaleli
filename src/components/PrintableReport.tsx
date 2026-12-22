@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Loader2, Pencil, Printer, Save, X } from 'lucide-react';
+import { Download, Loader2, Pencil, Printer, RotateCcw, Save, X } from 'lucide-react';
 import { ClinicSettings, ExerciseItem, ExerciseProgram, Patient } from '../types/clinic';
 import { BrandLogo } from './BrandLogo';
-import { BodyMap, describePainAreas } from './BodyMap';
+import { BodyMap } from './BodyMap';
 import { ExerciseVisual } from './ExerciseVisual';
 import { PHYSIO_EXERCISES } from '../data/physioExercises';
-import { formatDateTr } from '../lib/storage';
-import { downloadReportPdf } from '../lib/pdfGenerator';
+import {
+  buildEditablePdfDocument,
+  downloadReportPdf,
+  EditablePdfBlock,
+  EditablePdfDocument,
+} from '../lib/pdfGenerator';
 
 export type ReportMode = 'anamnez_dolu' | 'anamnez_bos' | 'egzersiz_programi' | 'aylik_rapor';
 
@@ -21,19 +25,51 @@ interface PrintableReportProps {
   onClose: () => void;
 }
 
-const RECENCY_LABELS: Record<string, string> = {
-  son_3_ay: 'Son 3 ay içinde (Güncel)',
-  '3_6_ay': '3 – 6 ay önce',
-  '6_12_ay': '6 – 12 ay önce',
-  '1_yildan_eski': '1 yıldan eski',
-  cekilmedi: 'Çekilmedi',
-};
+interface EditableTextProps {
+  value: string;
+  onChange: (next: string) => void;
+  editable: boolean;
+  multiline?: boolean;
+  className?: string;
+  placeholder?: string;
+}
 
-const SURGERY_LABELS: Record<string, string> = {
-  hayir: 'Ameliyat önerilmedi',
-  evet_onerildi: 'Doktor ameliyat önerdi',
-  ameliyat_oldu: 'Ameliyat geçirdi',
-  takip: 'Takip / Konservatif izlem',
+const EditableText: React.FC<EditableTextProps> = ({
+  value,
+  onChange,
+  editable,
+  multiline = false,
+  className = '',
+  placeholder = 'Metin girin...',
+}) => {
+  if (!editable) {
+    return <span className={multiline ? `whitespace-pre-line ${className}` : className}>{value}</span>;
+  }
+  return (
+    <span
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-multiline={multiline}
+      data-placeholder={placeholder}
+      onBlur={(e) => {
+        const next = (multiline ? e.currentTarget.innerText : e.currentTarget.textContent) ?? '';
+        if (next !== value) onChange(next);
+      }}
+      onKeyDown={(e) => {
+        if (!multiline && e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      title="Düzenlemek için tıklayın"
+      className={`cursor-text rounded px-0.5 -mx-0.5 outline-none transition-colors hover:bg-[#3B665B]/10 hover:ring-1 hover:ring-dashed hover:ring-[#3B665B]/40 focus:bg-[#FFFBEB] focus:ring-2 focus:ring-[#3B665B]/50 focus:text-[#1E2422] print:hover:bg-transparent print:ring-0 print:px-0 print:mx-0 ${
+        multiline ? 'whitespace-pre-line block' : 'inline-block min-w-[20px]'
+      } ${className}`}
+    >
+      {value}
+    </span>
+  );
 };
 
 export const PrintableReport: React.FC<PrintableReportProps> = ({
@@ -48,15 +84,19 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
   const [downloading, setDownloading] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState('');
   const [downloadErr, setDownloadErr] = useState('');
-  const [editing, setEditing] = useState(false);
-  const [editReport, setEditReport] = useState(patient?.clinicianReport || '');
-  const [editSummary, setEditSummary] = useState(patient?.quickClinicianNote || '');
-  const [savingEdit, setSavingEdit] = useState(false);
+  const [editMode, setEditMode] = useState(true);
+  const [makePdfFieldsEditable, setMakePdfFieldsEditable] = useState(true);
+  const [savingToPatient, setSavingToPatient] = useState(false);
+
+  const initialDoc = useMemo(
+    () => buildEditablePdfDocument({ mode, patient, program, exercises, settings }),
+    [mode, patient?.id, program?.id]
+  );
+  const [docState, setDocState] = useState<EditablePdfDocument>(initialDoc);
 
   useEffect(() => {
-    setEditReport(patient?.clinicianReport || '');
-    setEditSummary(patient?.quickClinicianNote || '');
-  }, [patient?.id, patient?.clinicianReport, patient?.quickClinicianNote]);
+    setDocState(buildEditablePdfDocument({ mode, patient, program, exercises, settings }));
+  }, [mode, patient?.id, program?.id]);
 
   // Isolate print output so window.print() NEVER prints the background admin/portal page
   useEffect(() => {
@@ -77,6 +117,27 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
     };
   }, [mode, patient?.fullName]);
 
+  const updateHeader = (patch: Partial<EditablePdfDocument['header']>) => {
+    setDocState((prev) => ({ ...prev, header: { ...prev.header, ...patch } }));
+  };
+
+  const updateTitleStrip = (patch: Partial<EditablePdfDocument['titleStrip']>) => {
+    setDocState((prev) => ({ ...prev, titleStrip: { ...prev.titleStrip, ...patch } }));
+  };
+
+  const updateBlock = (id: string, patch: Partial<EditablePdfBlock>) => {
+    setDocState((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+    }));
+  };
+
+  const handleResetEdits = () => {
+    setDocState(buildEditablePdfDocument({ mode, patient, program, exercises, settings }));
+    setDownloadMsg('Tüm metinler orijinal haline sıfırlandı.');
+    window.setTimeout(() => setDownloadMsg(''), 3000);
+  };
+
   const handleDownloadPdf = async () => {
     setDownloading(true);
     setDownloadErr('');
@@ -88,6 +149,8 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
         program,
         exercises,
         settings,
+        editableDoc: docState,
+        makePdfFieldsEditable,
       });
       setDownloadMsg(`İndirildi: ${filename}`);
       window.setTimeout(() => setDownloadMsg(''), 5000);
@@ -98,27 +161,24 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
     }
   };
 
-  const handleSaveInlineEdit = async () => {
+  const handleSaveReportNoteToPatient = async () => {
     if (!patient || !onUpdatePatient) return;
-    setSavingEdit(true);
+    const reportCard = docState.blocks.find((b) => b.title?.includes('Klinik Değerlendirmesi'));
+    const summaryCard = docState.blocks.find((b) => b.title === 'Klinik Değerlendirme Özeti');
+    setSavingToPatient(true);
     try {
       await onUpdatePatient({
         ...patient,
-        clinicianReport: editReport,
-        quickClinicianNote: editSummary,
+        ...(reportCard?.lines ? { clinicianReport: reportCard.lines.join('\n') } : {}),
+        ...(summaryCard?.lines ? { quickClinicianNote: summaryCard.lines.join('\n') } : {}),
         lastClinicianTouchAt: new Date().toISOString(),
       });
-      setEditing(false);
-      setDownloadMsg('Rapor içeriği kaydedildi ve önizleme güncellendi.');
+      setDownloadMsg('Klinik değerlendirme değişiklikleri danışan kaydına da işlendi.');
       window.setTimeout(() => setDownloadMsg(''), 4000);
     } finally {
-      setSavingEdit(false);
+      setSavingToPatient(false);
     }
   };
-
-  const canEditContent = Boolean(
-    patient && onUpdatePatient && (mode === 'aylik_rapor' || mode === 'egzersiz_programi')
-  );
 
   const catalogLookup = useMemo(() => {
     const map = new Map<string, ExerciseItem>();
@@ -129,14 +189,14 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
     return map;
   }, [exercises]);
 
-  const titleMap: Record<ReportMode, string> = {
-    anamnez_dolu: 'Fizyoterapi Danışan Anamnez & Değerlendirme Raporu',
-    anamnez_bos: 'Fizyoterapi Online Danışan Anamnez Formu',
-    egzersiz_programi: program?.title || 'Kişiye Özel Egzersiz Reçetesi',
-    aylik_rapor: 'Dönemsel Gelişim & Değerlendirme Raporu',
-  };
-
   const anm = patient?.anamnesis;
+  const h = docState.header;
+  const secTitle = (idx: number, fallback: string) =>
+    docState.blocks.filter((b) => b.type === 'section_title')[idx];
+
+  const canSaveToPatient = Boolean(
+    patient && onUpdatePatient && (mode === 'aylik_rapor' || mode === 'egzersiz_programi')
+  );
 
   return createPortal(
     <div
@@ -147,22 +207,43 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
       <div className="no-print max-w-[210mm] mx-auto mb-3 sm:mb-4 bg-[#1E2422] text-white px-4 sm:px-5 py-3 rounded-2xl shadow-lg space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold">Fzt. Hilal Kaleli — Standart A4 PDF &amp; Çıktı</div>
+            <div className="text-sm font-semibold">Fzt. Hilal Kaleli — Düzenlenebilir A4 PDF &amp; Çıktı</div>
             <div className="text-xs text-[#D7E4DF]">
-              {mode === 'anamnez_bos'
-                ? 'Danışanın bilgisayardan veya telefondan doğrudan yazıp işaretleyebileceği doldurulabilir PDF olarak indirilir.'
-                : 'Tek tıkla temiz PDF indirin veya yalnızca bu belgeyi yazdırın.'}
+              {editMode
+                ? 'A4 üzerindeki herhangi bir yazıya tıklayarak anında düzeltebilir, ardından düzenlenmiş halini PDF indirebilirsiniz.'
+                : 'Önizleme modu aktif. Yazıları değiştirmek için "Düzenleme Modu"nu açın.'}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canEditContent && (
+            <button
+              type="button"
+              onClick={() => setEditMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                editMode
+                  ? 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              {editMode ? 'Düzenleme Açık' : 'Düzenleme Modu'}
+            </button>
+            <button
+              type="button"
+              onClick={handleResetEdits}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium cursor-pointer"
+              title="Tüm metinleri orijinal haline döndür"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Sıfırla
+            </button>
+            {canSaveToPatient && (
               <button
                 type="button"
-                onClick={() => setEditing((e) => !e)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                disabled={savingToPatient}
+                onClick={handleSaveReportNoteToPatient}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                {editing ? 'Düzenlemeyi Kapat' : 'İçeriği Düzenle'}
+                <Save className="w-3.5 h-3.5" />
+                {savingToPatient ? 'Kaydediliyor...' : 'Danışana Kaydet'}
               </button>
             )}
             <button
@@ -181,19 +262,58 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Yazdır
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" /> Kapat
             </button>
           </div>
         </div>
+
+        {/* Quick Contact Visibility & Editable PDF Options */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#CBD5E1] font-semibold mr-1">Üst Bilgide Göster:</span>
+            {[
+              { key: 'showPhone' as const, label: 'Telefon' },
+              { key: 'showEmail' as const, label: 'E-Posta' },
+              { key: 'showInstagram' as const, label: 'Instagram' },
+              { key: 'showWebsite' as const, label: 'Web' },
+            ].map((item) => {
+              const active = h[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => updateHeader({ [item.key]: !active })}
+                  className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#4A7C6F] text-white'
+                      : 'bg-white/10 text-[#94A3B8] line-through'
+                  }`}
+                >
+                  {active ? '✓ ' : ''}{item.label}
+                </button>
+              );
+            })}
+          </div>
+          <label className="flex items-center gap-1.5 text-[#E2E8F0] font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={makePdfFieldsEditable}
+              onChange={(e) => setMakePdfFieldsEditable(e.target.checked)}
+              className="accent-[#4A7C6F]"
+            />
+            İndirilen PDF içi tüm yazılar düzenlenebilir olsun
+          </label>
+        </div>
+
         {downloadMsg && (
           <div className="text-xs font-semibold text-[#BBF7D0] bg-[#14532D]/60 px-3 py-1.5 rounded-xl">
             ✓ {downloadMsg}
@@ -206,537 +326,286 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
         )}
       </div>
 
-      {/* Inline Report Content Editor (hidden when printing) */}
-      {editing && canEditContent && (
-        <div className="no-print max-w-[210mm] mx-auto mb-4 bg-white rounded-2xl border border-[#3B665B]/40 shadow-xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-editorial text-lg font-bold text-[#1E2422]">
-              Rapor İçeriğini Düzenle ({patient?.fullName})
-            </h3>
-            <span className="text-[11px] text-[#5C6763]">Değişiklikler anında PDF ve önizlemeye yansır</span>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-[#3B665B]">
-              Fzt. Hilal Kaleli Klinik Değerlendirmesi (Uzun Metin)
-            </label>
-            <textarea
-              rows={6}
-              value={editReport}
-              onChange={(e) => setEditReport(e.target.value)}
-              placeholder="Danışana özel klinik değerlendirme, yol haritası ve önerilerinizi buraya yazabilirsiniz..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm text-[#1E2422] focus:outline-none focus:border-[#3B665B]"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-[#3B665B]">
-              Kısa Klinik Değerlendirme Özeti
-            </label>
-            <textarea
-              rows={2}
-              value={editSummary}
-              onChange={(e) => setEditSummary(e.target.value)}
-              placeholder="Kısa özet / takip notu..."
-              className="w-full px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm text-[#1E2422] focus:outline-none focus:border-[#3B665B]"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD6CC] text-xs font-semibold text-[#5C6763] cursor-pointer"
-            >
-              İptal
-            </button>
-            <button
-              type="button"
-              disabled={savingEdit}
-              onClick={handleSaveInlineEdit}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {savingEdit ? 'Kaydediliyor...' : 'Kaydet & Güncelle'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* A4 Document Sheet */}
       <div className="printable-sheet max-w-[210mm] mx-auto bg-white shadow-2xl print:shadow-none rounded-2xl print:rounded-none overflow-hidden border border-[#E5E0D8] print:border-0">
         {/* Unified Brand Header */}
-        <div className="bg-[#3B665B] text-white px-8 py-6 flex items-center justify-between gap-4">
-          <BrandLogo
-            size="md"
-            light
-            subtitle={settings.clinicianTitle}
-          />
+        <div className="bg-[#3B665B] text-white px-8 py-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogo size="md" light subtitle="" />
+            <div className="min-w-0">
+              <div className="font-editorial text-lg font-bold text-white leading-tight">
+                <EditableText
+                  value={h.clinicianName}
+                  onChange={(v) => updateHeader({ clinicianName: v })}
+                  editable={editMode}
+                />
+              </div>
+              <div className="text-xs text-[#E4EEEB]">
+                <EditableText
+                  value={h.clinicianTitle}
+                  onChange={(v) => updateHeader({ clinicianTitle: v })}
+                  editable={editMode}
+                />
+              </div>
+            </div>
+          </div>
           <div className="text-right text-xs text-[#E4EEEB] space-y-0.5">
-            <div className="font-semibold text-white">{settings.phone}</div>
-            <div>{settings.email}</div>
-            {settings.instagram && <div>Instagram: {settings.instagram}</div>}
+            {h.showPhone && (
+              <div className="font-semibold text-white">
+                <EditableText
+                  value={h.phone || 'Telefon girin'}
+                  onChange={(v) => updateHeader({ phone: v })}
+                  editable={editMode}
+                />
+              </div>
+            )}
+            {h.showEmail && (
+              <div>
+                <EditableText
+                  value={h.email || 'E-posta girin'}
+                  onChange={(v) => updateHeader({ email: v })}
+                  editable={editMode}
+                />
+              </div>
+            )}
+            {h.showInstagram && (
+              <div>
+                <EditableText
+                  value={h.instagram || '@instagram'}
+                  onChange={(v) => updateHeader({ instagram: v })}
+                  editable={editMode}
+                />
+              </div>
+            )}
+            {h.showWebsite && (
+              <div>
+                <EditableText
+                  value={h.website || 'https://'}
+                  onChange={(v) => updateHeader({ website: v })}
+                  editable={editMode}
+                />
+              </div>
+            )}
           </div>
         </div>
 
         {/* Document Title Strip */}
         <div className="bg-[#F3F7F5] border-b border-[#DDE7E2] px-8 py-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="text-[11px] uppercase tracking-widest font-semibold text-[#3B665B]">
-              {settings.brandSubtitle}
+              <EditableText
+                value={h.brandSubtitle}
+                onChange={(v) => updateHeader({ brandSubtitle: v })}
+                editable={editMode}
+              />
             </div>
             <h1 className="font-editorial text-2xl font-bold text-[#1E2422] mt-0.5">
-              {titleMap[mode]}
+              <EditableText
+                value={docState.titleStrip.docTitle}
+                onChange={(v) => updateTitleStrip({ docTitle: v })}
+                editable={editMode}
+              />
             </h1>
           </div>
-          <div className="text-right text-xs text-[#5C6763]">
-            <div>Tarih: <strong className="text-[#1E2422]">{formatDateTr(new Date().toISOString())}</strong></div>
-            {patient && (
-              <div>Danışan: <strong className="text-[#1E2422]">{patient.fullName}</strong></div>
+          <div className="text-right text-xs text-[#5C6763] space-y-0.5">
+            <div>
+              <EditableText
+                value={docState.titleStrip.dateLabel}
+                onChange={(v) => updateTitleStrip({ dateLabel: v })}
+                editable={editMode}
+              />
+            </div>
+            {docState.titleStrip.patientNameLabel && (
+              <div className="font-semibold text-[#1E2422]">
+                <EditableText
+                  value={docState.titleStrip.patientNameLabel}
+                  onChange={(v) => updateTitleStrip({ patientNameLabel: v })}
+                  editable={editMode}
+                />
+              </div>
             )}
           </div>
         </div>
 
         {/* Body Content */}
-        <div className="px-8 py-6 space-y-6 text-sm text-[#1E2422]">
-          {/* Patient Info Strip */}
-          {patient && mode !== 'anamnez_bos' && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-4">
-              <div>
-                <div className="text-[10px] uppercase text-[#5C6763] font-semibold">Ad Soyad</div>
-                <div className="font-semibold">{patient.fullName}</div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase text-[#5C6763] font-semibold">Telefon</div>
-                <div className="font-medium">{patient.phone || '—'}</div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase text-[#5C6763] font-semibold">Boy / Kilo / BKİ</div>
-                <div className="font-medium">
-                  {anm ? `${anm.heightCm} cm / ${anm.weightKg} kg (${anm.bmi})` : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase text-[#5C6763] font-semibold">Doğum Yılı / Meslek</div>
-                <div className="font-medium">
-                  {anm ? `${anm.birthYear || '—'} • ${anm.occupation || '—'}` : '—'}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================= MODE 1: DOLDURULMUŞ ANAMNEZ ================= */}
-          {mode === 'anamnez_dolu' && anm && (
-            <div className="space-y-5">
-              <section className="print-break-inside-avoid">
-                <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                  1. Ana Şikayet, Ağrı Skoru ve Bölge Haritası
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="md:col-span-2 space-y-2">
-                    <p><strong>Ana Şikayet:</strong> {anm.chiefComplaint || '—'}</p>
-                    <p><strong>Süre:</strong> {anm.symptomDuration || '—'}</p>
-                    <p>
-                      <strong>VAS Ağrı Skoru:</strong> İstirahatte <strong>{anm.vasPainRest}/10</strong> • Aktivitede{' '}
-                      <strong>{anm.vasPainActivity}/10</strong>
-                    </p>
-                    <p><strong>Ağrı Karakteri:</strong> {anm.painCharacter.join(', ') || '—'}</p>
-                    <p><strong>Artıran Durumlar:</strong> {anm.aggravatingFactors || '—'}</p>
-                    <p><strong>Azaltan Durumlar:</strong> {anm.relievingFactors || '—'}</p>
-                    <p><strong>Ağrılı Bölgeler:</strong> {describePainAreas(anm.painAreas, anm.painIntensity) || (anm.noPainDeclared ? 'Ağrı bildirilmedi' : '—')}</p>
-                  </div>
-                  <div className="flex justify-center">
-                    <BodyMap selected={anm.painAreas} intensities={anm.painIntensity} gender={anm.gender} readOnly compact />
-                  </div>
-                </div>
-              </section>
-
-              <section className="print-break-inside-avoid">
-                <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                  2. Görüntüleme (MR / Röntgen) &amp; Hekim Görüşü
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#FAF8F5] p-4 rounded-xl border border-[#E5E0D8]">
-                  <div>
-                    <div className="text-xs font-bold text-[#3B665B]">MR Görüntüleme</div>
-                    <div>Durum: {anm.imaging.hasMR ? 'Mevcut' : 'Yok'} ({RECENCY_LABELS[anm.imaging.mrRecency]})</div>
-                    {anm.imaging.mrDate && <div>Çekim Tarihi: {anm.imaging.mrDate}</div>}
-                    {anm.imaging.mrRegion && <div>Bölge: {anm.imaging.mrRegion}</div>}
-                    {anm.imaging.mrSummary && <div className="mt-1 text-xs text-[#4A5551]">{anm.imaging.mrSummary}</div>}
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#3B665B]">Röntgen / Diğer</div>
-                    <div>Röntgen: {anm.imaging.hasXray ? 'Mevcut' : 'Yok'} ({RECENCY_LABELS[anm.imaging.xrayRecency]})</div>
-                    {anm.imaging.xrayDate && <div>Çekim Tarihi: {anm.imaging.xrayDate}</div>}
-                    {anm.imaging.xraySummary && <div className="mt-1 text-xs text-[#4A5551]">{anm.imaging.xraySummary}</div>}
-                  </div>
-                </div>
-                <div className="mt-3 space-y-1.5">
-                  <p><strong>Doktor Tanısı:</strong> {anm.doctorDiagnosis || '—'}</p>
-                  <p><strong>Ameliyat Durumu:</strong> {SURGERY_LABELS[anm.surgeryRecommended]} {anm.surgeryDetails ? `— ${anm.surgeryDetails}` : ''}</p>
-                  <p className="text-[#9E3223]">
-                    <strong>Doktorun Sakıncalı / Yasak Gördüğü Durumlar:</strong> {anm.doctorRestrictions || 'Belirtilmedi'}
-                  </p>
-                  <p><strong>Doktorun Önerdiği Aktiviteler:</strong> {anm.doctorRecommendedActivities || '—'}</p>
-                </div>
-              </section>
-
-              <section className="print-break-inside-avoid">
-                <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                  3. Tıbbi Geçmiş, Aile Öyküsü ve Kırmızı Bayraklar
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <p><strong>Kronik Hastalıklar:</strong> {anm.chronicDiseases.join(', ') || 'Yok'}</p>
-                  <p><strong>Geçirilmiş Ameliyatlar:</strong> {anm.pastSurgeries || 'Yok'}</p>
-                  <p><strong>Düzenli İlaçlar:</strong> {anm.medications || 'Yok'}</p>
-                  <p><strong>Aile Öyküsü:</strong> {anm.familyHistory || 'Yok'}</p>
-                  <p><strong>Günlük Oturma:</strong> {anm.dailySittingHours} saat • <strong>Uyku:</strong> {anm.sleepQuality}</p>
-                  <p><strong>Önceki Fizyoterapi:</strong> {anm.previousPhysio || 'Yok'}</p>
-                </div>
-              </section>
-
-              {anm.pregnancy.isApplicable && (
-                <section className="print-break-inside-avoid bg-[#FDF8F4] border border-[#EEDACA] rounded-xl p-4">
-                  <h2 className="font-editorial text-lg font-bold text-[#8A4F2B] mb-2">
-                    Hamilelik / Doğum Sonrası Değerlendirmesi
-                  </h2>
-                  <p>
-                    <strong>Durum:</strong> {anm.pregnancy.status === 'hamile' ? `${anm.pregnancy.gestationalWeek}. Gebelik Haftası` : `Doğum Sonrası (${anm.pregnancy.postpartumMonths} ay)`} •{' '}
-                    <strong>Hekim Egzersiz Onayı:</strong> {anm.pregnancy.doctorApproval.toUpperCase()}
-                  </p>
-                  {anm.pregnancy.pregnancyNotes && <p className="mt-1">{anm.pregnancy.pregnancyNotes}</p>}
-                </section>
-              )}
-
-              {anm.additionalNotes && (
-                <section className="print-break-inside-avoid">
-                  <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-2">
-                    4. Danışanın Ek Notları
-                  </h2>
-                  <p className="bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E5E0D8]">{anm.additionalNotes}</p>
-                </section>
-              )}
-            </div>
-          )}
-
-          {/* ================= MODE 2: BOŞ ANAMNEZ FORMU (DANIŞANA GÖNDERMELİK) ================= */}
-          {mode === 'anamnez_bos' && (
+        <div className="px-8 py-6 space-y-4 text-sm text-[#1E2422]">
+          {mode === 'anamnez_bos' ? (
             <div className="space-y-5 text-xs">
-              <p className="text-[#4A5551] bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E5E0D8]">
-                Merhaba, size en güvenli ve etkili fizyoterapi / egzersiz programını hazırlayabilmem için lütfen aşağıdaki bilgileri eksiksiz doldurunuz.
-              </p>
-
-              <section className="space-y-2">
-                <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
-                  1. Kişisel Bilgiler &amp; Yaşam Tarzı
-                </h2>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Ad Soyad:</div>
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Doğum Yılı / Cinsiyet:</div>
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Boy (cm) / Kilo (kg):</div>
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Meslek / Günlük Oturma Süresi:</div>
-                </div>
-              </section>
-
-              <section className="space-y-2">
-                <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
-                  2. Ana Şikayet &amp; Ağrı Değerlendirmesi
-                </h2>
-                <div className="border border-[#DDD6CC] rounded-lg h-14 p-2 text-[#8A9490]">
-                  Başlıca şikayetiniz, ne zaman başladığı ve günlük yaşamınızı nasıl etkilediği:
-                </div>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>İstirahat Ağrı Skoru (0–10): ____ / 10</div>
-                  <div>Aktivite Ağrı Skoru (0–10): ____ / 10</div>
-                  <div>Ağrıyı Artıran Hareketler: ______________________</div>
-                  <div>Ağrıyı Azaltan Durumlar: _______________________</div>
-                </div>
-              </section>
-
-              <section className="space-y-2">
-                <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
-                  3. Güncel MR / Röntgen &amp; Doktor Görüşü
-                </h2>
-                <div className="space-y-1.5">
-                  <div>
-                    <strong>MR Çekildi mi?</strong> [ ] Evet &nbsp; [ ] Hayır &nbsp;|&nbsp;
-                    <strong>Ne zaman?</strong> [ ] Son 3 ay &nbsp; [ ] 3–6 ay &nbsp; [ ] 6–12 ay &nbsp; [ ] 1+ yıl
-                  </div>
-                  <div>
-                    <strong>Röntgen Çekildi mi?</strong> [ ] Evet &nbsp; [ ] Hayır &nbsp;|&nbsp;
-                    <strong>Tarih:</strong> ____ / ____ / ______
-                  </div>
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Doktor Tanısı &amp; Rapor Özeti:</div>
-                  <div>
-                    <strong>Ameliyat Durumu:</strong> [ ] Önerilmedi &nbsp; [ ] Önerildi &nbsp; [ ] Ameliyat oldum &nbsp; [ ] Takip
-                  </div>
-                  <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">
-                    Doktorun Yasakladığı / Sakıncalı Gördüğü Hareketler:
-                  </div>
-                </div>
-              </section>
-
-              <section className="space-y-2">
-                <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
-                  4. Tıbbi Geçmiş, Aile Öyküsü &amp; Kırmızı Bayraklar
-                </h2>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>[ ] Gece uyandıran şiddetli ağrı</div>
-                  <div>[ ] Kol/bacakta uyuşma veya karıncalanma</div>
-                  <div>[ ] Ani güç kaybı / ayak düşmesi</div>
-                  <div>[ ] Denge kaybı / baş dönmesi</div>
-                </div>
-                <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Kronik Hastalıklar &amp; Düzenli İlaçlar:</div>
-                <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Aile Öyküsü (fıtık, romatizma, osteoporoz vb.):</div>
-                <div className="border-b border-dashed border-[#C7C0B5] pb-1.5">Hamilelik / Doğum Sonrası Varsa (Hafta &amp; Hekim Onayı):</div>
-              </section>
-
-              <section className="space-y-2">
-                <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
-                  5. Ek Olarak Bildirmek İstedikleriniz
-                </h2>
-                <div className="border border-[#DDD6CC] rounded-lg h-16 p-2 text-[#8A9490]">
-                  Eklemek istediğiniz notlar, hedefleriniz veya sorularınız:
-                </div>
-              </section>
-            </div>
-          )}
-
-          {/* ================= MODE 3: KİŞİYE ÖZEL EGZERSİZ REÇETESİ ================= */}
-          {mode === 'egzersiz_programi' && program && (
-            <div className="space-y-5">
-              {patient?.clinicianReport && (
-                <div className="print-break-inside-avoid bg-[#FAF8F5] border border-[#DDE7E2] rounded-xl p-5 space-y-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#3B665B]">
-                    Fizyoterapist Değerlendirmesi &amp; Kişiye Özel Yol Haritası
-                  </div>
-                  <div className="text-xs text-[#1E2422] leading-relaxed whitespace-pre-line">
-                    {patient.clinicianReport}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-xl p-4">
-                  <div className="text-xs font-bold uppercase text-[#3B665B] mb-1">Program Fazı &amp; Genel Notlar</div>
-                  <div className="font-semibold text-[#1E2422] mb-1">{program.phase} ({program.validWeeks} Hafta)</div>
-                  <p className="text-xs text-[#4A5551]">{program.generalNotes}</p>
-                </div>
-                <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-xl p-4">
-                  <div className="text-xs font-bold uppercase text-[#9E3223] mb-1">Önemli Uyarılar &amp; Kısıtlar</div>
-                  <p className="text-xs text-[#6E261C]">{program.warnings || 'Hareketler ağrısız aralıkta yapılmalıdır.'}</p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {program.exercises.map((ex, idx) => {
-                  const catEx = ex.exerciseId ? catalogLookup.get(ex.exerciseId) : undefined;
-                  const resolvedName = ex.exerciseName || catEx?.name || `Egzersiz ${idx + 1}`;
-                  const resolvedRegion = ex.region || catEx?.region || '';
-                  const resolvedVideoUrl = ex.videoUrl || catEx?.videoUrl;
-                  const resolvedGifUrl =
-                    (ex.gifUrl && !ex.gifUrl.includes('cdn.jsdelivr.net') ? ex.gifUrl : undefined) ||
-                    catEx?.gifUrl;
-                  const resolvedPhotoFrames =
-                    ex.photoFrames && ex.photoFrames.length > 0 ? ex.photoFrames : catEx?.photoFrames;
-                  const blockLabel =
-                    ex.block === 'isinma' ? 'Isınma' : ex.block === 'soguma' ? 'Soğuma' : 'Ana Egzersiz';
-                  const hasEnglish = (txt: string) =>
-                    /\b(stand|sit|lie|place|hold|keep|lower|raise|push|pull|bend|extend|return|starting|position|shoulder|knees|feet|hands|arms|back|chest|repeat|slowly|inhale|exhale)\b/i.test(
-                      txt
-                    );
-                  const resolvedInstructions =
-                    ex.instructions && ex.instructions.length > 0 && !hasEnglish(ex.instructions.join(' '))
-                      ? ex.instructions
-                      : catEx?.instructions || ex.instructions || [];
-                  const resolvedCautions =
-                    ex.cautions && !hasEnglish(ex.cautions) ? ex.cautions : catEx?.cautions || ex.cautions || '';
-                  const resolvedClinicianNote =
-                    ex.customNote && !hasEnglish(ex.customNote)
-                      ? ex.customNote
-                      : catEx?.clinicianNote || ex.customNote || '';
-                  return (
-                  <div
-                    key={ex.id}
-                    className="print-break-inside-avoid flex flex-col sm:flex-row gap-4 border border-[#E5E0D8] rounded-xl p-4 bg-white"
-                  >
-                    <ExerciseVisual
-                      exerciseId={ex.exerciseId}
-                      videoUrl={resolvedVideoUrl}
-                      gifUrl={resolvedGifUrl}
-                      photoFrames={resolvedPhotoFrames}
-                      svgAnimationType={ex.svgAnimationType || catEx?.svgAnimationType}
-                      name={resolvedName}
-                      className="w-32 h-32 rounded-xl border border-[#EAE5DC] bg-[#FAF8F5] shrink-0"
+              {docState.blocks.find((b) => b.type === 'info_card') && (
+                <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-xl p-4 space-y-1">
+                  <div className="font-bold text-[#25423B]">
+                    <EditableText
+                      value={docState.blocks.find((b) => b.type === 'info_card')?.title || ''}
+                      onChange={(v) => {
+                        const card = docState.blocks.find((b) => b.type === 'info_card');
+                        if (card) updateBlock(card.id, { title: v });
+                      }}
+                      editable={editMode}
                     />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-bold text-base text-[#1E2422]">
-                          {idx + 1}. {resolvedName}
-                        </h3>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#DDE7E2] text-[#25423B] font-semibold">
-                            {blockLabel}
-                          </span>
-                          {resolvedRegion && (
-                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EBF2EF] text-[#3B665B] font-semibold">
-                              {resolvedRegion}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#3B665B]">
-                        <span>Set: {ex.sets}</span>
-                        <span>• Tekrar: {ex.reps}</span>
-                        {ex.holdSeconds && <span>• Tutma: {ex.holdSeconds}</span>}
-                        {ex.restSeconds && <span>• Dinlenme: {ex.restSeconds}</span>}
-                        {ex.tempo && <span>• Tempo: {ex.tempo}</span>}
-                        {ex.rpe && <span>• {ex.rpe}</span>}
-                        <span>• Sıklık: {ex.frequency}</span>
-                        {ex.daysOfWeek && ex.daysOfWeek.length > 0 && (
-                          <span>• Günler: {ex.daysOfWeek.join(', ')}</span>
-                        )}
-                      </div>
-                      {resolvedInstructions.length > 0 && (
-                        <ol className="list-decimal list-inside text-[11px] text-[#384742] space-y-0.5 pt-1">
-                          {resolvedInstructions.map((st, sIdx) => (
-                            <li key={sIdx}>{st}</li>
-                          ))}
-                        </ol>
-                      )}
-                      {resolvedCautions && (
-                        <p className="text-[11px] text-[#8E2A1D] bg-[#FDF4F2] p-2 rounded-lg border border-[#F2CFC9]">
-                          <strong>Dikkat Edilmesi Gerekenler:</strong> {resolvedCautions}
-                        </p>
-                      )}
-                      {resolvedClinicianNote && (
-                        <p className="text-xs text-[#25423B] bg-[#F3F7F5] p-2.5 rounded-lg border border-[#DDE7E2]">
-                          <strong>Fzt. Hilal Kaleli Notu:</strong> {resolvedClinicianNote}
-                        </p>
-                      )}
-                    </div>
                   </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* ================= MODE 4: AYLIK DEĞERLENDİRME & GELİŞİM RAPORU ================= */}
-          {mode === 'aylik_rapor' && patient && (
-            <div className="space-y-5">
-              {patient.clinicianReport && (
-                <div className="print-break-inside-avoid bg-[#FAF8F5] border border-[#DDE7E2] rounded-xl p-5 space-y-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#3B665B]">
-                    Fzt. Hilal Kaleli Klinik Değerlendirmesi
-                  </div>
-                  <div className="text-xs text-[#1E2422] leading-relaxed whitespace-pre-line">
-                    {patient.clinicianReport}
+                  <div className="text-[#3A4340]">
+                    <EditableText
+                      value={(docState.blocks.find((b) => b.type === 'info_card')?.lines || []).join('\n')}
+                      onChange={(v) => {
+                        const card = docState.blocks.find((b) => b.type === 'info_card');
+                        if (card) updateBlock(card.id, { lines: v.split('\n') });
+                      }}
+                      editable={editMode}
+                      multiline
+                    />
                   </div>
                 </div>
               )}
-              <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-xl p-4">
-                <div className="text-xs font-bold uppercase text-[#3B665B] mb-1">Klinik Değerlendirme Özeti</div>
-                <p className="text-sm text-[#1E2422]">{patient.quickClinicianNote || 'Genel takip notu girilmedi.'}</p>
-              </div>
 
-              {/* Son 30 Gün Egzersiz Takibi Özeti */}
-              {(() => {
-                const cutoff30 = Date.now() - 30 * 86400000;
-                const recent = (patient.workoutLogs || []).filter(
-                  (w) => new Date(w.completedAt).getTime() >= cutoff30
-                );
-                const totalMin = recent.reduce((a, w) => a + (w.durationMinutes || 0), 0);
-                const pains = recent
-                  .map((w) => w.overallPainAfter)
-                  .filter((v): v is number => typeof v === 'number');
-                const avgPain = pains.length
-                  ? (pains.reduce((a, b) => a + b, 0) / pains.length).toFixed(1)
-                  : '—';
+              {[
+                { idx: 0, fallback: '1. Kişisel Bilgiler & Yaşam Tarzı', lines: ['Ad Soyad', 'WhatsApp / Telefon', 'Doğum Yılı / Cinsiyet', 'Boy / Kilo', 'Meslek / Oturma Süresi', 'Uyku / Sigara'] },
+                { idx: 1, fallback: '2. Ana Şikayet & Ağrı Değerlendirmesi', lines: ['Başlıca şikayet ve ağrılı bölgeler', 'İstirahat Ağrı Skoru (0–10)', 'Aktivite Ağrı Skoru (0–10)', 'Artıran / Azaltan durumlar'] },
+                { idx: 2, fallback: '3. Güncel MR / Röntgen & Hekim Görüşü', lines: ['MR çekildi mi? / Ne zaman?', 'Röntgen / USG durumu', 'Doktor tanısı ve ameliyat durumu', 'Sakıncalı / yasak hareketler'] },
+                { idx: 3, fallback: '4. Tıbbi Geçmiş, Aile Öyküsü & Kırmızı Bayraklar', lines: ['Gece ağrısı / Uyuşma / Güç kaybı / Denge', 'Kronik hastalıklar & düzenli ilaçlar', 'Aile öyküsü / Hamilelik durumu'] },
+                { idx: 4, fallback: '5. Ek Bildirmek İstedikleriniz & Onay', lines: ['Ek notlar, hedefler veya sorular', '☐ Paylaştığım sağlık bilgilerinin doğru olduğunu onaylıyorum.'] },
+              ].map((sec) => {
+                const block = secTitle(sec.idx, sec.fallback);
                 return (
-                  <section className="print-break-inside-avoid">
-                    <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                      Son 30 Gün Egzersiz Takibi ({recent.length} Seans)
+                  <section key={sec.idx} className="space-y-2">
+                    <h2 className="font-editorial text-base font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1">
+                      <EditableText
+                        value={block?.text || sec.fallback}
+                        onChange={(v) => block && updateBlock(block.id, { text: v })}
+                        editable={editMode}
+                      />
                     </h2>
-                    {recent.length === 0 ? (
-                      <p className="text-xs text-[#5C6763]">Son 30 günde kayıtlı egzersiz seansı bulunmuyor.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="text-xs font-semibold text-[#1E2422] bg-[#FAF8F5] border border-[#E5E0D8] rounded-lg px-3 py-2">
-                          Toplam Süre: <strong>{totalMin} dk</strong> • Ortalama Seans Sonrası Ağrı: <strong>{avgPain}/10</strong>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {sec.lines.map((lbl, i) => (
+                        <div key={i} className="border border-[#CFC7BB] rounded-lg px-3 py-2 bg-[#FAF8F5] text-[#5C6763]">
+                          {lbl}
                         </div>
-                        <div className="space-y-1.5">
-                          {recent.slice(0, 10).map((w) => {
-                            const done = w.items.filter((i) => i.status === 'yaptim').length;
-                            const hard = w.items.filter((i) => i.status === 'zorlandim').length;
-                            const skip = w.items.filter((i) => i.status === 'yapamadim').length;
-                            return (
-                              <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 text-xs border border-[#EAE5DC] rounded-lg px-3 py-1.5">
-                                <span className="font-semibold text-[#3B665B]">{formatDateTr(w.completedAt)} — {w.durationMinutes} dk</span>
-                                <span className="text-[#4A5551]">
-                                  Yaptı: {done} • Zorlandı: {hard} • Yapamadı: {skip}
-                                  {typeof w.overallPainAfter === 'number' ? ` • Ağrı: ${w.overallPainAfter}/10` : ''}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                      ))}
+                    </div>
                   </section>
                 );
-              })()}
-
-              {/* Klinik Ölçek Skorları */}
-              {patient.scaleResults && patient.scaleResults.length > 0 && (
-                <section className="print-break-inside-avoid">
-                  <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                    Klinik Ölçek Skorları ({patient.scaleResults.length} Kayıt)
-                  </h2>
-                  <div className="space-y-1.5">
-                    {patient.scaleResults.map((sc) => (
-                      <div key={sc.id} className="flex items-center justify-between text-xs border border-[#EAE5DC] rounded-lg px-3 py-2">
-                        <span className="font-semibold text-[#1E2422]">{formatDateTr(sc.date)} — {sc.scaleName}</span>
-                        <span className="font-bold text-[#3B665B]">%{sc.scorePercent} ({sc.severityLabel})</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {/* Visual BodyMap preview on filled anamnesis */}
+              {mode === 'anamnez_dolu' && anm && (
+                <div className="flex justify-center py-2 bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl">
+                  <BodyMap
+                    selected={anm.painAreas}
+                    intensities={anm.painIntensity}
+                    gender={anm.gender}
+                    readOnly
+                    compact
+                  />
+                </div>
               )}
 
-              <section>
-                <h2 className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 mb-3">
-                  Haftalık / Aylık Kontrol Geçmişi ({patient.followUps.length} Kayıt)
-                </h2>
-                {patient.followUps.length === 0 ? (
-                  <p className="text-xs text-[#5C6763]">Henüz takip kaydı bulunmuyor.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {patient.followUps.map((fu) => (
-                      <div key={fu.id} className="print-break-inside-avoid border border-[#E5E0D8] rounded-xl p-3.5">
-                        <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-                          <span className="text-[#3B665B]">
-                            {formatDateTr(fu.date)} — {fu.type === 'aylik' ? 'Aylık Değerlendirme' : 'Haftalık Kontrol'}
-                          </span>
-                          <span>
-                            Ağrı: <strong>{fu.vasPainCurrent}/10</strong> • Uyum: <strong>%{fu.adherencePercent}</strong>
-                          </span>
+              {docState.blocks.map((block) => {
+                if (block.type === 'section_title') {
+                  return (
+                    <h2
+                      key={block.id}
+                      className="font-editorial text-lg font-bold text-[#3B665B] border-b border-[#DDE7E2] pb-1 pt-2"
+                    >
+                      <EditableText
+                        value={block.text || ''}
+                        onChange={(v) => updateBlock(block.id, { text: v })}
+                        editable={editMode}
+                      />
+                    </h2>
+                  );
+                }
+
+                if (block.type === 'paragraph') {
+                  return (
+                    <p
+                      key={block.id}
+                      className={`text-[13px] leading-relaxed ${
+                        block.danger ? 'text-[#9E3223]' : 'text-[#1E2422]'
+                      } ${block.bold ? 'font-bold' : ''}`}
+                    >
+                      <EditableText
+                        value={block.text || ''}
+                        onChange={(v) => updateBlock(block.id, { text: v })}
+                        editable={editMode}
+                        multiline
+                      />
+                    </p>
+                  );
+                }
+
+                const toneClass =
+                  block.tone === 'sage'
+                    ? 'bg-[#EBF2EF] border-[#BFD6CC]'
+                    : block.tone === 'danger'
+                      ? 'bg-[#FDF4F2] border-[#F2CFC9]'
+                      : block.tone === 'white'
+                        ? 'bg-white border-[#DDD6CC]'
+                        : 'bg-[#FAF8F5] border-[#E5E0D8]';
+                const titleClass =
+                  block.tone === 'danger'
+                    ? 'text-[#9E3223]'
+                    : block.tone === 'sage'
+                      ? 'text-[#1C352E]'
+                      : 'text-[#3B665B]';
+                const catEx = block.exerciseId ? catalogLookup.get(block.exerciseId) : undefined;
+
+                return (
+                  <div
+                    key={block.id}
+                    className={`rounded-xl border p-4 space-y-2 print-break-inside-avoid ${toneClass}`}
+                  >
+                    <div className="flex flex-col sm:flex-row gap-3 items-start">
+                      {catEx && (
+                        <div className="w-28 h-20 rounded-lg overflow-hidden shrink-0 border border-[#E5E0D8] bg-white">
+                          <ExerciseVisual
+                            exerciseId={catEx.id}
+                            videoUrl={catEx.videoUrl}
+                            gifUrl={catEx.gifUrl}
+                            svgAnimationType={catEx.svgAnimationType}
+                            name={catEx.name}
+                            className="w-full h-full"
+                          />
                         </div>
-                        {fu.patientFeedback && <p className="text-xs mb-1"><strong>Danışan Geri Bildirimi:</strong> {fu.patientFeedback}</p>}
-                        {fu.clinicianEvaluation && (
-                          <p className="text-xs text-[#3B665B]"><strong>Fzt. Hilal Kaleli Değerlendirmesi:</strong> {fu.clinicianEvaluation}</p>
+                      )}
+                      <div className="flex-1 min-w-0 space-y-1.5 w-full">
+                        {block.title !== undefined && (
+                          <div className={`text-sm font-bold ${titleClass}`}>
+                            <EditableText
+                              value={block.title}
+                              onChange={(v) => updateBlock(block.id, { title: v })}
+                              editable={editMode}
+                            />
+                          </div>
                         )}
+                        <div className={`text-xs leading-relaxed ${block.tone === 'danger' ? 'text-[#6B271D]' : 'text-[#2D3633]'}`}>
+                          <EditableText
+                            value={(block.lines || []).join('\n')}
+                            onChange={(v) => updateBlock(block.id, { lines: v.split('\n') })}
+                            editable={editMode}
+                            multiline
+                          />
+                        </div>
                       </div>
-                    ))}
+                    </div>
                   </div>
-                )}
-              </section>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Unified Brand Footer */}
-        <div className="border-t border-[#E5E0D8] bg-[#FAF8F5] px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-[#5C6763]">
-          <p className="max-w-xl">{settings.footerNote}</p>
-          <div className="font-editorial font-bold text-sm text-[#3B665B] shrink-0">
-            {settings.clinicianName}
+        {/* Footer */}
+        <div className="px-8 py-4 border-t border-[#E5E0D8] bg-[#FAF8F5] text-[10.5px] text-[#5C6763] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex-1 min-w-0">
+            <EditableText
+              value={docState.footerNote}
+              onChange={(v) => setDocState((prev) => ({ ...prev, footerNote: v }))}
+              editable={editMode}
+              multiline
+            />
           </div>
+          <span className="font-bold text-[#3B665B] shrink-0">Sayfa 1</span>
         </div>
       </div>
     </div>,

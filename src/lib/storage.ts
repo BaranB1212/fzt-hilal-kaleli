@@ -237,11 +237,12 @@ export async function saveSettings(settings: ClinicSettings): Promise<void> {
       adminPassword: '',
       adminPasscode: '',
     };
-    await sb.from('clinic_settings').upsert({
+    const { error } = await sb.from('clinic_settings').upsert({
       id: 'default',
       data: publicSafeSettings,
       updated_at: new Date().toISOString(),
     });
+    if (error) console.warn('Supabase settings sync error:', error);
   } catch (e) {
     console.warn('Supabase settings sync error:', e);
   }

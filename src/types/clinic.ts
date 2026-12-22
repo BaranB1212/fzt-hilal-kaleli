@@ -592,6 +592,10 @@ export interface ClinicSettings {
   adminPassword: string;
   adminPasscode: string;
   showPackagesInAnamnesis: boolean;
+  pdfShowPhone?: boolean;
+  pdfShowEmail?: boolean;
+  pdfShowInstagram?: boolean;
+  pdfShowWebsite?: boolean;
   ntfyTopic?: string; // Ücretsiz iPad/iPhone anlık bildirim kanalı (ntfy.sh)
   driveWebhookUrl?: string; // Ücretsiz Google Apps Script Web App URL (Google Drive yedekleme)
   driveWebhookSecret?: string; // İsteğe bağlı güvenlik anahtarı

@@ -6,11 +6,53 @@ import { formatDateTr } from './storage';
 
 export type PdfReportMode = 'anamnez_dolu' | 'anamnez_bos' | 'egzersiz_programi' | 'aylik_rapor';
 
+export interface EditablePdfHeader {
+  clinicianName: string;
+  clinicianTitle: string;
+  brandSubtitle: string;
+  phone: string;
+  email: string;
+  instagram: string;
+  website: string;
+  showPhone: boolean;
+  showEmail: boolean;
+  showInstagram: boolean;
+  showWebsite: boolean;
+}
+
+export interface EditablePdfTitleStrip {
+  docTitle: string;
+  dateLabel: string;
+  patientNameLabel: string;
+}
+
+export type EditablePdfBlockTone = 'default' | 'sage' | 'danger' | 'white';
+
+export interface EditablePdfBlock {
+  id: string;
+  type: 'section_title' | 'paragraph' | 'info_card';
+  title?: string;
+  text?: string;
+  lines?: string[];
+  tone?: EditablePdfBlockTone;
+  bold?: boolean;
+  danger?: boolean;
+  exerciseId?: string;
+}
+
+export interface EditablePdfDocument {
+  mode: PdfReportMode;
+  header: EditablePdfHeader;
+  titleStrip: EditablePdfTitleStrip;
+  footerNote: string;
+  blocks: EditablePdfBlock[];
+}
+
 const A4_W = 595.28;
 const A4_H = 841.89;
 const MARGIN = 36;
 const CONTENT_W = A4_W - MARGIN * 2;
-const HEADER_H = 68;
+const HEADER_H = 74;
 const FOOTER_H = 38;
 
 const RECENCY_LABELS: Record<string, string> = {
@@ -77,7 +119,6 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
         current = candidate;
       } else {
         if (current) lines.push(current);
-        // Break overly long words if needed
         if (font.widthOfTextAtSize(word, size) > maxWidth) {
           let chunk = '';
           for (const ch of word) {
@@ -99,6 +140,361 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
   return lines;
 }
 
+export function buildEditablePdfDocument(opts: {
+  mode: PdfReportMode;
+  patient?: Patient;
+  program?: ExerciseProgram;
+  exercises?: ExerciseItem[];
+  settings: ClinicSettings;
+}): EditablePdfDocument {
+  const { mode, patient, program, exercises, settings } = opts;
+  const titleMap: Record<PdfReportMode, string> = {
+    anamnez_dolu: 'Fizyoterapi Danışan Anamnez & Değerlendirme Raporu',
+    anamnez_bos: 'Fizyoterapi Online Danışan Anamnez Formu',
+    egzersiz_programi: program?.title || 'Kişiye Özel Egzersiz Reçetesi',
+    aylik_rapor: 'Dönemsel Gelişim & Değerlendirme Raporu',
+  };
+
+  const blocks: EditablePdfBlock[] = [];
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}_${++seq}`;
+
+  if (mode === 'anamnez_bos') {
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'sage',
+      title: 'Doldurulabilir Dijital Anamnez Formu',
+      lines: [
+        'Merhaba, size en güvenli ve etkili fizyoterapi / egzersiz programını hazırlayabilmem için lütfen aşağıdaki kutucukları doğrudan bilgisayar, tablet veya telefonunuzdan doldurarak bana geri gönderiniz.',
+      ],
+    });
+    blocks.push({ id: nextId('sec'), type: 'section_title', text: '1. Kişisel Bilgiler & Yaşam Tarzı' });
+    blocks.push({ id: nextId('sec'), type: 'section_title', text: '2. Ana Şikayet & Ağrı Değerlendirmesi' });
+    blocks.push({ id: nextId('sec'), type: 'section_title', text: '3. Güncel MR / Röntgen & Hekim Görüşü' });
+    blocks.push({ id: nextId('sec'), type: 'section_title', text: '4. Tıbbi Geçmiş, Aile Öyküsü & Kırmızı Bayraklar' });
+    blocks.push({ id: nextId('sec'), type: 'section_title', text: '5. Ek Bildirmek İstedikleriniz & Onay' });
+  } else if (mode === 'anamnez_dolu' && patient) {
+    const anm = patient.anamnesis;
+    if (!anm) {
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: 'Bu danışana ait doldurulmuş anamnez formu henüz bulunmuyor.',
+      });
+    } else {
+      blocks.push({
+        id: nextId('card'),
+        type: 'info_card',
+        tone: 'default',
+        title: 'Danışan Özeti',
+        lines: [
+          `Ad Soyad: ${patient.fullName}   |   Telefon: ${patient.phone || '—'}`,
+          `Boy / Kilo / BKİ: ${anm.heightCm} cm / ${anm.weightKg} kg (BKİ: ${anm.bmi})   |   Doğum Yılı: ${anm.birthYear || '—'}   |   Meslek: ${anm.occupation || '—'}`,
+        ],
+      });
+      blocks.push({ id: nextId('sec'), type: 'section_title', text: '1. Ana Şikayet, Ağrı Skoru ve Bölge Haritası' });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Ana Şikayet: ${anm.chiefComplaint || '—'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Süre: ${anm.symptomDuration || '—'}` });
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        bold: true,
+        text: `VAS Ağrı Skoru: İstirahatte ${anm.vasPainRest}/10  •  Aktivitede ${anm.vasPainActivity}/10`,
+      });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Ağrı Karakteri: ${anm.painCharacter?.join(', ') || '—'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Artıran Durumlar: ${anm.aggravatingFactors || '—'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Azaltan Durumlar: ${anm.relievingFactors || '—'}` });
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: `Ağrılı Bölgeler: ${describePainAreas(anm.painAreas || [], anm.painIntensity) || (anm.noPainDeclared ? 'Ağrı bildirilmedi' : '—')}`,
+      });
+
+      blocks.push({ id: nextId('sec'), type: 'section_title', text: '2. Görüntüleme (MR / Röntgen) & Hekim Görüşü' });
+      blocks.push({
+        id: nextId('card'),
+        type: 'info_card',
+        tone: 'default',
+        title: 'Görüntüleme Özeti',
+        lines: [
+          `MR: ${anm.imaging.hasMR ? 'Mevcut' : 'Yok'} (${RECENCY_LABELS[anm.imaging.mrRecency] || anm.imaging.mrRecency})${anm.imaging.mrDate ? ` • Tarih: ${anm.imaging.mrDate}` : ''}${anm.imaging.mrRegion ? ` • Bölge: ${anm.imaging.mrRegion}` : ''}`,
+          ...(anm.imaging.mrSummary ? [`MR Özeti: ${anm.imaging.mrSummary}`] : []),
+          `Röntgen: ${anm.imaging.hasXray ? 'Mevcut' : 'Yok'} (${RECENCY_LABELS[anm.imaging.xrayRecency] || anm.imaging.xrayRecency})${anm.imaging.xrayDate ? ` • Tarih: ${anm.imaging.xrayDate}` : ''}`,
+          ...(anm.imaging.xraySummary ? [`Röntgen Özeti: ${anm.imaging.xraySummary}`] : []),
+        ],
+      });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Doktor Tanısı: ${anm.doctorDiagnosis || '—'}` });
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: `Ameliyat Durumu: ${SURGERY_LABELS[anm.surgeryRecommended] || anm.surgeryRecommended}${anm.surgeryDetails ? ` — ${anm.surgeryDetails}` : ''}`,
+      });
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        bold: true,
+        danger: true,
+        text: `Doktorun Sakıncalı / Yasak Gördüğü Durumlar: ${anm.doctorRestrictions || 'Belirtilmedi'}`,
+      });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Doktorun Önerdiği Aktiviteler: ${anm.doctorRecommendedActivities || '—'}` });
+
+      blocks.push({ id: nextId('sec'), type: 'section_title', text: '3. Tıbbi Geçmiş, Aile Öyküsü ve Yaşam Tarzı' });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Kronik Hastalıklar: ${anm.chronicDiseases?.join(', ') || 'Yok'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Geçirilmiş Ameliyatlar: ${anm.pastSurgeries || 'Yok'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Düzenli İlaçlar: ${anm.medications || 'Yok'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Alerjiler: ${anm.allergies || 'Yok'}` });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Aile Öyküsü: ${anm.familyHistory || 'Yok'}` });
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: `Günlük Oturma: ${anm.dailySittingHours} saat  •  Uyku: ${anm.sleepQuality}`,
+      });
+      blocks.push({ id: nextId('p'), type: 'paragraph', text: `Önceki Fizyoterapi: ${anm.previousPhysio || 'Yok'}` });
+
+      if (anm.pregnancy?.isApplicable) {
+        blocks.push({
+          id: nextId('card'),
+          type: 'info_card',
+          tone: 'default',
+          title: 'Hamilelik / Doğum Sonrası Değerlendirmesi',
+          lines: [
+            `Durum: ${anm.pregnancy.status === 'hamile' ? `${anm.pregnancy.gestationalWeek}. Gebelik Haftası` : `Doğum Sonrası (${anm.pregnancy.postpartumMonths} ay)`}`,
+            `Hekim Egzersiz Onayı: ${anm.pregnancy.doctorApproval.toUpperCase()}`,
+            ...(anm.pregnancy.pregnancyNotes ? [anm.pregnancy.pregnancyNotes] : []),
+          ],
+        });
+      }
+
+      if (anm.additionalNotes) {
+        blocks.push({ id: nextId('sec'), type: 'section_title', text: '4. Danışanın Ek Notları' });
+        blocks.push({
+          id: nextId('card'),
+          type: 'info_card',
+          tone: 'default',
+          lines: [anm.additionalNotes],
+        });
+      }
+    }
+  } else if (mode === 'egzersiz_programi' && program) {
+    const catalog = new Map<string, ExerciseItem>();
+    for (const ex of PHYSIO_EXERCISES) catalog.set(ex.id, ex);
+    if (Array.isArray(exercises)) {
+      for (const ex of exercises) catalog.set(ex.id, ex);
+    }
+
+    if (patient?.clinicianReport) {
+      blocks.push({
+        id: nextId('card'),
+        type: 'info_card',
+        tone: 'default',
+        title: 'Fizyoterapist Değerlendirmesi & Kişiye Özel Yol Haritası',
+        lines: [patient.clinicianReport],
+      });
+    }
+
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'sage',
+      title: 'Program Fazı & Genel Notlar',
+      lines: [
+        `Faz: ${program.phase} (${program.validWeeks} Hafta)`,
+        program.generalNotes || '',
+      ].filter(Boolean),
+    });
+
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'danger',
+      title: 'Önemli Uyarılar & Kısıtlar',
+      lines: [program.warnings || 'Hareketler ağrısız aralıkta yapılmalıdır.'],
+    });
+
+    blocks.push({
+      id: nextId('sec'),
+      type: 'section_title',
+      text: `Egzersiz Reçetesi (${program.exercises.length} Hareket)`,
+    });
+
+    program.exercises.forEach((ex, idx) => {
+      const catEx = ex.exerciseId ? catalog.get(ex.exerciseId) : undefined;
+      const name = ex.exerciseName || catEx?.name || `Egzersiz ${idx + 1}`;
+      const region = ex.region || catEx?.region || '';
+      const blockLabel = ex.block === 'isinma' ? 'Isınma' : ex.block === 'soguma' ? 'Soğuma' : 'Ana Egzersiz';
+      const metaParts = [
+        `Set: ${ex.sets}`,
+        `Tekrar: ${ex.reps}`,
+        ex.holdSeconds ? `Tutma: ${ex.holdSeconds}` : '',
+        ex.restSeconds ? `Dinlenme: ${ex.restSeconds}` : '',
+        ex.tempo ? `Tempo: ${ex.tempo}` : '',
+        ex.rpe || '',
+        `Sıklık: ${ex.frequency}`,
+        ex.daysOfWeek?.length ? `Günler: ${ex.daysOfWeek.join(', ')}` : '',
+      ].filter(Boolean);
+
+      const instructions = ex.instructions?.length ? ex.instructions : catEx?.instructions || [];
+      const cautions = ex.cautions || catEx?.cautions || '';
+      const note = ex.customNote || catEx?.clinicianNote || '';
+
+      const lines = [
+        metaParts.join('  •  '),
+        ...instructions.map((s, i) => `${i + 1}) ${s}`),
+        ...(cautions ? [`Dikkat: ${cautions}`] : []),
+        ...(note ? [`Fzt. Hilal Kaleli Notu: ${note}`] : []),
+      ];
+
+      blocks.push({
+        id: nextId('ex'),
+        type: 'info_card',
+        tone: 'white',
+        title: `${idx + 1}. ${name}  [${blockLabel}${region ? ` • ${region}` : ''}]`,
+        lines,
+        exerciseId: ex.exerciseId,
+      });
+    });
+  } else if (mode === 'aylik_rapor' && patient) {
+    const anm = patient.anamnesis;
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'default',
+      title: 'Danışan Profili',
+      lines: [
+        `Ad Soyad: ${patient.fullName}   |   Telefon: ${patient.phone || '—'}`,
+        `Boy / Kilo: ${anm ? `${anm.heightCm} cm / ${anm.weightKg} kg (BKİ: ${anm.bmi})` : '—'}   |   Durum: ${patient.status.toUpperCase()}`,
+      ],
+    });
+
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'default',
+      title: 'Fzt. Hilal Kaleli Klinik Değerlendirmesi',
+      lines: [patient.clinicianReport || 'Danışana özel klinik değerlendirme ve yol haritası notunuzu buraya yazabilirsiniz.'],
+    });
+
+    blocks.push({
+      id: nextId('card'),
+      type: 'info_card',
+      tone: 'sage',
+      title: 'Klinik Değerlendirme Özeti',
+      lines: [patient.quickClinicianNote || 'Genel takip notu girilmedi.'],
+    });
+
+    const cutoff30 = Date.now() - 30 * 86400000;
+    const recentWorkouts = (patient.workoutLogs || []).filter(
+      (w) => new Date(w.completedAt).getTime() >= cutoff30
+    );
+    blocks.push({
+      id: nextId('sec'),
+      type: 'section_title',
+      text: `Son 30 Gün Egzersiz Takibi (${recentWorkouts.length} Seans)`,
+    });
+    if (recentWorkouts.length === 0) {
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: 'Son 30 günde kayıtlı egzersiz seansı bulunmuyor.',
+      });
+    } else {
+      const totalMin = recentWorkouts.reduce((acc, w) => acc + (w.durationMinutes || 0), 0);
+      const painVals = recentWorkouts
+        .map((w) => w.overallPainAfter)
+        .filter((v): v is number => typeof v === 'number');
+      const avgPain = painVals.length
+        ? (painVals.reduce((a, b) => a + b, 0) / painVals.length).toFixed(1)
+        : '—';
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        bold: true,
+        text: `Toplam Süre: ${totalMin} dk  •  Ortalama Seans Sonrası Ağrı: ${avgPain}/10`,
+      });
+      for (const w of recentWorkouts.slice(0, 12)) {
+        const done = w.items.filter((i) => i.status === 'yaptim').length;
+        const hard = w.items.filter((i) => i.status === 'zorlandim').length;
+        const skip = w.items.filter((i) => i.status === 'yapamadim').length;
+        blocks.push({
+          id: nextId('p'),
+          type: 'paragraph',
+          text: `• ${formatDateTr(w.completedAt)} — ${w.durationMinutes} dk | Yaptı: ${done}, Zorlandı: ${hard}, Yapamadı: ${skip}${
+            typeof w.overallPainAfter === 'number' ? ` | Ağrı: ${w.overallPainAfter}/10` : ''
+          }`,
+        });
+      }
+    }
+
+    if (patient.scaleResults && patient.scaleResults.length > 0) {
+      blocks.push({
+        id: nextId('sec'),
+        type: 'section_title',
+        text: `Klinik Ölçek Skorları (${patient.scaleResults.length} Kayıt)`,
+      });
+      for (const sc of patient.scaleResults) {
+        blocks.push({
+          id: nextId('p'),
+          type: 'paragraph',
+          text: `• ${formatDateTr(sc.date)} — ${sc.scaleName}: %${sc.scorePercent} (${sc.severityLabel})`,
+        });
+      }
+    }
+
+    blocks.push({
+      id: nextId('sec'),
+      type: 'section_title',
+      text: `Haftalık / Aylık Kontrol Geçmişi (${patient.followUps.length} Kayıt)`,
+    });
+    if (patient.followUps.length === 0) {
+      blocks.push({
+        id: nextId('p'),
+        type: 'paragraph',
+        text: 'Henüz takip kaydı bulunmuyor.',
+      });
+    } else {
+      for (const fu of patient.followUps) {
+        blocks.push({
+          id: nextId('fu'),
+          type: 'info_card',
+          tone: 'white',
+          title: `${formatDateTr(fu.date)} — ${fu.type === 'aylik' ? 'Aylık Değerlendirme' : 'Haftalık Kontrol'}`,
+          lines: [
+            `Ağrı: ${fu.vasPainCurrent}/10  •  Uyum: %${fu.adherencePercent}  •  Enerji: ${fu.energyLevel}/5`,
+            ...(fu.difficultExercises ? [`Zorlayan Hareketler: ${fu.difficultExercises}`] : []),
+            ...(fu.patientFeedback ? [`Danışan Geri Bildirimi: ${fu.patientFeedback}`] : []),
+            ...(fu.clinicianEvaluation ? [`Fzt. Hilal Kaleli Değerlendirmesi: ${fu.clinicianEvaluation}`] : []),
+          ],
+        });
+      }
+    }
+  }
+
+  return {
+    mode,
+    header: {
+      clinicianName: settings.clinicianName || 'Fzt. Hilal Kaleli',
+      clinicianTitle: settings.clinicianTitle || 'Fizyoterapist & Online Danışmanlık',
+      brandSubtitle: settings.brandSubtitle || 'Ortopedik Rehabilitasyon • Postür • Hamilelik • Sağlıklı Yaşam',
+      phone: settings.phone || '',
+      email: settings.email || '',
+      instagram: settings.instagram || '',
+      website: settings.website || '',
+      showPhone: settings.pdfShowPhone ?? true,
+      showEmail: settings.pdfShowEmail ?? true,
+      showInstagram: settings.pdfShowInstagram ?? true,
+      showWebsite: settings.pdfShowWebsite ?? false,
+    },
+    titleStrip: {
+      docTitle: titleMap[mode],
+      dateLabel: `Tarih: ${formatDateTr(new Date().toISOString())}`,
+      patientNameLabel: mode !== 'anamnez_bos' && patient?.fullName ? `Danışan: ${patient.fullName}` : '',
+    },
+    footerNote: settings.footerNote || 'Bu belge bilgilendirme ve kişiye özel takip amaçlıdır.',
+    blocks,
+  };
+}
+
 interface PdfContext {
   doc: PDFDocument;
   page: PDFPage;
@@ -106,8 +502,10 @@ interface PdfContext {
   pageNumber: number;
   font: PDFFont;
   bold: PDFFont;
-  settings: ClinicSettings;
-  docTitle: string;
+  editableDoc: EditablePdfDocument;
+  makeEditable: boolean;
+  fieldSeq: number;
+  boldFields: Set<string>;
   sage: RGB;
   sageDark: RGB;
   sageLight: RGB;
@@ -119,10 +517,25 @@ interface PdfContext {
   dangerBg: RGB;
   white: RGB;
   rgbFn: (r: number, g: number, b: number) => RGB;
+  drawEditableText: (
+    page: PDFPage,
+    text: string,
+    opts: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      size: number;
+      bold?: boolean;
+      color: RGB;
+      multiline?: boolean;
+      fieldPrefix?: string;
+    }
+  ) => void;
   newPage: () => void;
   ensureSpace: (h: number) => void;
   drawSectionTitle: (text: string) => void;
-  drawParagraph: (text: string, opts?: { size?: number; bold?: boolean; color?: RGB; lineGap?: number; maxWidth?: number; x?: number }) => void;
+  drawParagraph: (text: string, opts?: { size?: number; bold?: boolean; color?: RGB; lineGap?: number }) => void;
   drawInfoCard: (lines: string[], opts?: { bg?: RGB; borderColor?: RGB; title?: string; titleColor?: RGB; textColor?: RGB }) => void;
 }
 
@@ -130,21 +543,23 @@ function createPdfContext(
   doc: PDFDocument,
   font: PDFFont,
   bold: PDFFont,
-  settings: ClinicSettings,
-  docTitle: string,
-  rgbFn: (r: number, g: number, b: number) => RGB,
-  patientName?: string
+  editableDoc: EditablePdfDocument,
+  makeEditable: boolean,
+  rgbFn: (r: number, g: number, b: number) => RGB
 ): PdfContext {
-  const sage = rgbFn(0.231, 0.4, 0.357);       // #3B665B
-  const sageDark = rgbFn(0.11, 0.208, 0.18);   // #1C352E
-  const sageLight = rgbFn(0.922, 0.949, 0.937);// #EBF2EF
-  const cream = rgbFn(0.98, 0.973, 0.961);     // #FAF8F5
-  const border = rgbFn(0.867, 0.839, 0.8);     // #DDD6CC
-  const ink = rgbFn(0.118, 0.141, 0.133);      // #1E2422
-  const muted = rgbFn(0.361, 0.404, 0.388);    // #5C6763
-  const danger = rgbFn(0.62, 0.196, 0.137);    // #9E3223
-  const dangerBg = rgbFn(0.992, 0.957, 0.949); // #FDF4F2
+  const sage = rgbFn(0.231, 0.4, 0.357);        // #3B665B
+  const sageDark = rgbFn(0.11, 0.208, 0.18);    // #1C352E
+  const sageLight = rgbFn(0.922, 0.949, 0.937); // #EBF2EF
+  const cream = rgbFn(0.98, 0.973, 0.961);      // #FAF8F5
+  const border = rgbFn(0.867, 0.839, 0.8);      // #DDD6CC
+  const ink = rgbFn(0.118, 0.141, 0.133);       // #1E2422
+  const muted = rgbFn(0.361, 0.404, 0.388);     // #5C6763
+  const danger = rgbFn(0.62, 0.196, 0.137);     // #9E3223
+  const dangerBg = rgbFn(0.992, 0.957, 0.949);  // #FDF4F2
   const white = rgbFn(1, 1, 1);
+
+  const form = doc.getForm();
+  const boldFields = new Set<string>();
 
   const ctx: PdfContext = {
     doc,
@@ -153,8 +568,10 @@ function createPdfContext(
     pageNumber: 0,
     font,
     bold,
-    settings,
-    docTitle,
+    editableDoc,
+    makeEditable,
+    fieldSeq: 0,
+    boldFields,
     sage,
     sageDark,
     sageLight,
@@ -166,6 +583,7 @@ function createPdfContext(
     dangerBg,
     white,
     rgbFn,
+    drawEditableText: () => {},
     newPage: () => {},
     ensureSpace: () => {},
     drawSectionTitle: () => {},
@@ -173,82 +591,157 @@ function createPdfContext(
     drawInfoCard: () => {},
   };
 
+  ctx.drawEditableText = (page, text, opts) => {
+    const clean = (text || '').replace(/\r/g, '');
+    if (!ctx.makeEditable) {
+      if (opts.multiline) {
+        const lines = wrapText(clean, opts.bold ? bold : font, opts.size, opts.w);
+        const lineGap = opts.size + 3.5;
+        let ly = opts.y + opts.h - opts.size - 2;
+        for (const line of lines) {
+          if (line) page.drawText(line, { x: opts.x, y: ly, size: opts.size, font: opts.bold ? bold : font, color: opts.color });
+          ly -= lineGap;
+        }
+      } else if (clean) {
+        page.drawText(clean, { x: opts.x, y: opts.y, size: opts.size, font: opts.bold ? bold : font, color: opts.color });
+      }
+      return;
+    }
+
+    const name = `${opts.fieldPrefix || 'edit'}_${++ctx.fieldSeq}`;
+    const tf = form.createTextField(name);
+    tf.setText(clean);
+    tf.setFontSize(opts.size);
+    if (opts.multiline) tf.enableMultiline();
+    tf.addToPage(page, {
+      x: opts.x,
+      y: opts.y,
+      width: Math.max(opts.w, 24),
+      height: Math.max(opts.h, opts.size + 5),
+      borderWidth: 0,
+      textColor: opts.color,
+    });
+    if (opts.bold) boldFields.add(name);
+  };
+
   const paintChrome = (page: PDFPage, isFirst: boolean) => {
-    // Header bar
+    const h = editableDoc.header;
     const hHeight = isFirst ? HEADER_H : 40;
     page.drawRectangle({ x: 0, y: A4_H - hHeight, width: A4_W, height: hHeight, color: sage });
 
     if (isFirst) {
-      page.drawText(settings.clinicianName || 'Fzt. Hilal Kaleli', {
+      ctx.drawEditableText(page, h.clinicianName, {
         x: MARGIN,
-        y: A4_H - 28,
-        size: 16,
-        font: bold,
+        y: A4_H - 34,
+        w: 280,
+        h: 22,
+        size: 15,
+        bold: true,
         color: white,
+        fieldPrefix: 'hdr_name',
       });
-      page.drawText(settings.clinicianTitle || 'Fizyoterapist & Online Danışmanlık', {
+      ctx.drawEditableText(page, h.clinicianTitle, {
         x: MARGIN,
-        y: A4_H - 44,
+        y: A4_H - 50,
+        w: 290,
+        h: 14,
         size: 8.5,
-        font,
         color: rgbFn(0.89, 0.93, 0.91),
+        fieldPrefix: 'hdr_title',
       });
-      const contactLines = [settings.phone, settings.email, settings.instagram ? `Instagram: ${settings.instagram}` : '']
-        .filter(Boolean);
-      contactLines.forEach((line, i) => {
-        const w = font.widthOfTextAtSize(line, 8);
-        page.drawText(line, {
-          x: A4_W - MARGIN - w,
-          y: A4_H - 22 - i * 11,
-          size: 8,
-          font,
-          color: white,
+      if (h.brandSubtitle) {
+        ctx.drawEditableText(page, h.brandSubtitle, {
+          x: MARGIN,
+          y: A4_H - 64,
+          w: 310,
+          h: 12,
+          size: 7,
+          color: rgbFn(0.82, 0.89, 0.86),
+          fieldPrefix: 'hdr_sub',
         });
+      }
+
+      const contactLines = [
+        h.showPhone && h.phone ? h.phone : '',
+        h.showEmail && h.email ? h.email : '',
+        h.showInstagram && h.instagram ? `Instagram: ${h.instagram}` : '',
+        h.showWebsite && h.website ? h.website : '',
+      ].filter(Boolean);
+
+      contactLines.forEach((line, i) => {
+        const w = Math.max(font.widthOfTextAtSize(line, 8) + 12, 130);
+        const x = A4_W - MARGIN - w;
+        const y = A4_H - 23 - i * 12.5;
+        if (ctx.makeEditable) {
+          ctx.drawEditableText(page, line, {
+            x,
+            y: y - 3,
+            w,
+            h: 12,
+            size: 7.8,
+            color: white,
+            fieldPrefix: `hdr_c${i}`,
+          });
+        } else {
+          const tw = font.widthOfTextAtSize(line, 8);
+          page.drawText(line, { x: A4_W - MARGIN - tw, y, size: 8, font, color: white });
+        }
       });
 
       // Document title strip
-      const stripY = A4_H - HEADER_H - 42;
-      page.drawRectangle({ x: 0, y: stripY, width: A4_W, height: 42, color: sageLight });
+      const stripY = A4_H - HEADER_H - 46;
+      page.drawRectangle({ x: 0, y: stripY, width: A4_W, height: 46, color: sageLight });
       page.drawLine({
         start: { x: 0, y: stripY },
         end: { x: A4_W, y: stripY },
         thickness: 1,
         color: rgbFn(0.82, 0.88, 0.85),
       });
-      page.drawText(docTitle, {
+      ctx.drawEditableText(page, editableDoc.titleStrip.docTitle, {
         x: MARGIN,
-        y: stripY + 17,
-        size: 12.5,
-        font: bold,
+        y: stripY + 14,
+        w: 345,
+        h: 20,
+        size: 11.5,
+        bold: true,
         color: ink,
+        fieldPrefix: 'doc_title',
       });
-      const dateStr = `Tarih: ${formatDateTr(new Date().toISOString())}`;
-      const dw = font.widthOfTextAtSize(dateStr, 8);
-      page.drawText(dateStr, {
-        x: A4_W - MARGIN - dw,
+      const dateStr = editableDoc.titleStrip.dateLabel;
+      const dateW = Math.max(font.widthOfTextAtSize(dateStr, 8) + 10, 120);
+      ctx.drawEditableText(page, dateStr, {
+        x: A4_W - MARGIN - dateW,
         y: stripY + 23,
+        w: dateW,
+        h: 13,
         size: 8,
-        font,
         color: muted,
+        fieldPrefix: 'doc_date',
       });
-      if (patientName) {
-        const pStr = `Danışan: ${patientName}`;
-        const pw = bold.widthOfTextAtSize(pStr, 8);
-        page.drawText(pStr, {
-          x: A4_W - MARGIN - pw,
-          y: stripY + 11,
+      if (editableDoc.titleStrip.patientNameLabel) {
+        const pStr = editableDoc.titleStrip.patientNameLabel;
+        const pW = Math.max(bold.widthOfTextAtSize(pStr, 8) + 12, 140);
+        ctx.drawEditableText(page, pStr, {
+          x: A4_W - MARGIN - pW,
+          y: stripY + 9,
+          w: pW,
+          h: 13,
           size: 8,
-          font: bold,
+          bold: true,
           color: ink,
+          fieldPrefix: 'doc_pat',
         });
       }
     } else {
-      page.drawText(`${settings.clinicianName || 'Fzt. Hilal Kaleli'} — ${docTitle}`, {
+      ctx.drawEditableText(page, `${h.clinicianName} — ${editableDoc.titleStrip.docTitle}`, {
         x: MARGIN,
-        y: A4_H - 24,
+        y: A4_H - 27,
+        w: CONTENT_W,
+        h: 15,
         size: 9,
-        font: bold,
+        bold: true,
         color: white,
+        fieldPrefix: 'hdr_cont',
       });
     }
 
@@ -259,16 +752,18 @@ function createPdfContext(
       thickness: 0.7,
       color: border,
     });
-    const footerTxt = (settings.footerNote || 'Bu belge bilgilendirme ve kişiye özel takip amaçlıdır.').slice(0, 115);
-    page.drawText(footerTxt, {
+    const footerTxt = (editableDoc.footerNote || '').slice(0, 160);
+    ctx.drawEditableText(page, footerTxt, {
       x: MARGIN,
-      y: FOOTER_H - 14,
+      y: FOOTER_H - 20,
+      w: CONTENT_W - 58,
+      h: 16,
       size: 6.5,
-      font,
       color: muted,
+      fieldPrefix: 'ftr_note',
     });
     const pageStr = `Sayfa ${ctx.pageNumber}`;
-    const psw = font.widthOfTextAtSize(pageStr, 7.5);
+    const psw = bold.widthOfTextAtSize(pageStr, 7.5);
     page.drawText(pageStr, {
       x: A4_W - MARGIN - psw,
       y: FOOTER_H - 14,
@@ -280,7 +775,7 @@ function createPdfContext(
 
   ctx.pageNumber = 1;
   paintChrome(ctx.page, true);
-  ctx.y = A4_H - HEADER_H - 58;
+  ctx.y = A4_H - HEADER_H - 64;
 
   ctx.newPage = () => {
     ctx.pageNumber += 1;
@@ -290,22 +785,25 @@ function createPdfContext(
   };
 
   ctx.ensureSpace = (h: number) => {
-    if (ctx.y - h < FOOTER_H + 14) {
+    if (ctx.y - h < FOOTER_H + 16) {
       ctx.newPage();
     }
   };
 
   ctx.drawSectionTitle = (text: string) => {
-    ctx.ensureSpace(26);
+    ctx.ensureSpace(28);
     ctx.y -= 6;
-    ctx.page.drawText(text, {
+    ctx.drawEditableText(ctx.page, text, {
       x: MARGIN,
-      y: ctx.y,
-      size: 11,
-      font: bold,
+      y: ctx.y - 4,
+      w: CONTENT_W,
+      h: 18,
+      size: 10.8,
+      bold: true,
       color: sageDark,
+      fieldPrefix: 'sec',
     });
-    ctx.y -= 5;
+    ctx.y -= 6;
     ctx.page.drawLine({
       start: { x: MARGIN, y: ctx.y },
       end: { x: A4_W - MARGIN, y: ctx.y },
@@ -316,17 +814,32 @@ function createPdfContext(
   };
 
   ctx.drawParagraph = (text, opts = {}) => {
-    const size = opts.size ?? 8.8;
+    const size = opts.size ?? 8.6;
     const f = opts.bold ? bold : font;
     const color = opts.color ?? ink;
     const lineGap = opts.lineGap ?? size + 4;
-    const x = opts.x ?? MARGIN;
-    const maxWidth = opts.maxWidth ?? CONTENT_W;
-    const lines = wrapText(text, f, size, maxWidth);
+    const lines = wrapText(text, f, size, CONTENT_W);
+    const totalH = Math.max(lines.length * lineGap + 2, size + 6);
+    ctx.ensureSpace(totalH + 2);
+    if (ctx.makeEditable && lines.length <= 6) {
+      ctx.drawEditableText(ctx.page, text, {
+        x: MARGIN,
+        y: ctx.y - totalH + lineGap - 1,
+        w: CONTENT_W,
+        h: totalH,
+        size,
+        bold: opts.bold,
+        color,
+        multiline: lines.length > 1,
+        fieldPrefix: 'par',
+      });
+      ctx.y -= totalH + 1;
+      return;
+    }
     for (const line of lines) {
       ctx.ensureSpace(lineGap + 2);
       if (line) {
-        ctx.page.drawText(line, { x, y: ctx.y, size, font: f, color });
+        ctx.page.drawText(line, { x: MARGIN, y: ctx.y, size, font: f, color });
       }
       ctx.y -= lineGap;
     }
@@ -339,10 +852,11 @@ function createPdfContext(
     const titleColor = opts.titleColor ?? sage;
     const wrapped: string[] = [];
     for (const raw of lines) {
-      wrapped.push(...wrapText(raw, font, 8.2, CONTENT_W - 22));
+      wrapped.push(...wrapText(raw, font, 8.1, CONTENT_W - 22));
     }
-    const titleH = opts.title ? 14 : 0;
-    const boxH = 14 + titleH + wrapped.length * 11.5;
+    const titleH = opts.title ? 16 : 0;
+    const bodyH = Math.max(wrapped.length * 11.8 + 4, 14);
+    const boxH = 12 + titleH + bodyH;
     ctx.ensureSpace(boxH + 6);
     const boxY = ctx.y - boxH + 6;
     ctx.page.drawRectangle({
@@ -354,27 +868,48 @@ function createPdfContext(
       borderColor,
       borderWidth: 0.8,
     });
-    let ty = ctx.y - 8;
+    let ty = ctx.y - 10;
     if (opts.title) {
-      ctx.page.drawText(opts.title, {
-        x: MARGIN + 10,
-        y: ty,
+      ctx.drawEditableText(ctx.page, opts.title, {
+        x: MARGIN + 8,
+        y: ty - 3,
+        w: CONTENT_W - 16,
+        h: 14,
         size: 8.5,
-        font: bold,
+        bold: true,
         color: titleColor,
+        fieldPrefix: 'ctitle',
       });
-      ty -= 13;
+      ty -= 15;
     }
-    for (const line of wrapped) {
-      if (line) {
-        ctx.page.drawText(line, { x: MARGIN + 10, y: ty, size: 8.2, font, color: textColor });
-      }
-      ty -= 11.5;
-    }
+    const joinedBody = lines.join('\n');
+    ctx.drawEditableText(ctx.page, joinedBody, {
+      x: MARGIN + 8,
+      y: boxY + 4,
+      w: CONTENT_W - 16,
+      h: bodyH,
+      size: 8.0,
+      color: textColor,
+      multiline: true,
+      fieldPrefix: 'cbody',
+    });
     ctx.y = boxY - 10;
   };
 
   return ctx;
+}
+
+function getToneColors(ctx: PdfContext, tone?: EditablePdfBlockTone) {
+  if (tone === 'sage') {
+    return { bg: ctx.sageLight, borderColor: ctx.rgbFn(0.75, 0.84, 0.8), titleColor: ctx.sageDark, textColor: ctx.ink };
+  }
+  if (tone === 'danger') {
+    return { bg: ctx.dangerBg, borderColor: ctx.rgbFn(0.95, 0.81, 0.79), titleColor: ctx.danger, textColor: ctx.rgbFn(0.43, 0.15, 0.11) };
+  }
+  if (tone === 'white') {
+    return { bg: ctx.white, borderColor: ctx.border, titleColor: ctx.sageDark, textColor: ctx.ink };
+  }
+  return { bg: ctx.cream, borderColor: ctx.border, titleColor: ctx.sage, textColor: ctx.ink };
 }
 
 /** Generates a real interactive fillable AcroForm Anamnesis PDF that patients can type into & check off! */
@@ -382,6 +917,11 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   const form = ctx.doc.getForm();
   const fieldBg = ctx.rgbFn(1, 1, 1);
   const fieldBorder = ctx.rgbFn(0.75, 0.72, 0.67);
+
+  const secTitle = (idx: number, fallback: string) =>
+    ctx.editableDoc.blocks.filter((b) => b.type === 'section_title')[idx]?.text || fallback;
+
+  const introCard = ctx.editableDoc.blocks.find((b) => b.type === 'info_card');
 
   const addTextField = (
     name: string,
@@ -422,12 +962,19 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
     ctx.page.drawText(label, { x: x + 14, y, size: 7.8, font: ctx.font, color: ctx.ink });
   };
 
-  ctx.drawInfoCard([
-    'Merhaba, size en güvenli ve etkili fizyoterapi / egzersiz programını hazırlayabilmem için lütfen aşağıdaki kutucukları doğrudan bilgisayar, tablet veya telefonunuzdan doldurarak bana geri gönderiniz.',
-  ], { bg: ctx.sageLight, title: 'Doldurulabilir Dijital Anamnez Formu', titleColor: ctx.sageDark });
+  ctx.drawInfoCard(
+    introCard?.lines || [
+      'Merhaba, size en güvenli ve etkili fizyoterapi / egzersiz programını hazırlayabilmem için lütfen aşağıdaki kutucukları doğrudan bilgisayar, tablet veya telefonunuzdan doldurarak bana geri gönderiniz.',
+    ],
+    {
+      bg: ctx.sageLight,
+      title: introCard?.title || 'Doldurulabilir Dijital Anamnez Formu',
+      titleColor: ctx.sageDark,
+    }
+  );
 
   // 1. Kişisel Bilgiler
-  ctx.drawSectionTitle('1. Kişisel Bilgiler & Yaşam Tarzı');
+  ctx.drawSectionTitle(secTitle(0, '1. Kişisel Bilgiler & Yaşam Tarzı'));
   const half = (CONTENT_W - 12) / 2;
   ctx.ensureSpace(125);
   addTextField('ad_soyad', 'Ad Soyad *', MARGIN, half);
@@ -441,7 +988,7 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   ctx.y -= 38;
 
   // 2. Ana Şikayet & Ağrı
-  ctx.drawSectionTitle('2. Ana Şikayet & Ağrı Değerlendirmesi');
+  ctx.drawSectionTitle(secTitle(1, '2. Ana Şikayet & Ağrı Değerlendirmesi'));
   ctx.ensureSpace(145);
   addTextField(
     'ana_sikayet',
@@ -460,7 +1007,7 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   ctx.y -= 38;
 
   // 3. MR / Röntgen & Doktor Görüşü
-  ctx.drawSectionTitle('3. Güncel MR / Röntgen & Hekim Görüşü');
+  ctx.drawSectionTitle(secTitle(2, '3. Güncel MR / Röntgen & Hekim Görüşü'));
   ctx.ensureSpace(165);
   ctx.page.drawText('MR Çekildi mi?', { x: MARGIN, y: ctx.y, size: 7.8, font: ctx.bold, color: ctx.ink });
   addCheck('mr_evet', 'Evet', MARGIN + 78, ctx.y);
@@ -489,7 +1036,7 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   ctx.y -= 42;
 
   // 4. Tıbbi Geçmiş, Aile Öyküsü & Kırmızı Bayraklar
-  ctx.drawSectionTitle('4. Tıbbi Geçmiş, Aile Öyküsü & Kırmızı Bayraklar');
+  ctx.drawSectionTitle(secTitle(3, '4. Tıbbi Geçmiş, Aile Öyküsü & Kırmızı Bayraklar'));
   ctx.ensureSpace(170);
   addCheck('kb_gece', 'Gece uyandıran şiddetli ağrı', MARGIN, ctx.y);
   addCheck('kb_uyusma', 'Kol / bacakta uyuşma veya karıncalanma', MARGIN + half + 12, ctx.y);
@@ -507,7 +1054,7 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   ctx.y -= 38;
 
   // 5. Ek Notlar & Onay
-  ctx.drawSectionTitle('5. Ek Bildirmek İstedikleriniz & Onay');
+  ctx.drawSectionTitle(secTitle(4, '5. Ek Bildirmek İstedikleriniz & Onay'));
   ctx.ensureSpace(88);
   addTextField(
     'ek_notlar',
@@ -520,211 +1067,25 @@ function buildFillableAnamnesisPdf(ctx: PdfContext) {
   ctx.y -= 52;
   addCheck('onay', 'Paylaştığım sağlık bilgilerinin doğru olduğunu onaylıyorum.', MARGIN, ctx.y);
   ctx.y -= 16;
-
-  // Ensure Unicode Turkish characters render properly in PDF viewers
-  form.updateFieldAppearances(ctx.font);
 }
 
-function buildFilledAnamnesisPdf(ctx: PdfContext, patient: Patient) {
-  const anm = patient.anamnesis;
-  if (!anm) {
-    ctx.drawParagraph('Bu danışana ait doldurulmuş anamnez formu henüz bulunmuyor.');
-    return;
-  }
-
-  ctx.drawInfoCard([
-    `Ad Soyad: ${patient.fullName}   |   Telefon: ${patient.phone || '—'}`,
-    `Boy / Kilo / BKİ: ${anm.heightCm} cm / ${anm.weightKg} kg (BKİ: ${anm.bmi})   |   Doğum Yılı: ${anm.birthYear || '—'}   |   Meslek: ${anm.occupation || '—'}`,
-  ], { title: 'Danışan Özeti' });
-
-  ctx.drawSectionTitle('1. Ana Şikayet, Ağrı Skoru ve Bölge Haritası');
-  ctx.drawParagraph(`Ana Şikayet: ${anm.chiefComplaint || '—'}`);
-  ctx.drawParagraph(`Süre: ${anm.symptomDuration || '—'}`);
-  ctx.drawParagraph(`VAS Ağrı Skoru: İstirahatte ${anm.vasPainRest}/10  •  Aktivitede ${anm.vasPainActivity}/10`, { bold: true });
-  ctx.drawParagraph(`Ağrı Karakteri: ${anm.painCharacter?.join(', ') || '—'}`);
-  ctx.drawParagraph(`Artıran Durumlar: ${anm.aggravatingFactors || '—'}`);
-  ctx.drawParagraph(`Azaltan Durumlar: ${anm.relievingFactors || '—'}`);
-  ctx.drawParagraph(`Ağrılı Bölgeler: ${describePainAreas(anm.painAreas || [], anm.painIntensity) || (anm.noPainDeclared ? 'Ağrı bildirilmedi' : '—')}`);
-
-  ctx.drawSectionTitle('2. Görüntüleme (MR / Röntgen) & Hekim Görüşü');
-  ctx.drawInfoCard([
-    `MR: ${anm.imaging.hasMR ? 'Mevcut' : 'Yok'} (${RECENCY_LABELS[anm.imaging.mrRecency] || anm.imaging.mrRecency})${anm.imaging.mrDate ? ` • Tarih: ${anm.imaging.mrDate}` : ''}${anm.imaging.mrRegion ? ` • Bölge: ${anm.imaging.mrRegion}` : ''}`,
-    ...(anm.imaging.mrSummary ? [`MR Özeti: ${anm.imaging.mrSummary}`] : []),
-    `Röntgen: ${anm.imaging.hasXray ? 'Mevcut' : 'Yok'} (${RECENCY_LABELS[anm.imaging.xrayRecency] || anm.imaging.xrayRecency})${anm.imaging.xrayDate ? ` • Tarih: ${anm.imaging.xrayDate}` : ''}`,
-    ...(anm.imaging.xraySummary ? [`Röntgen Özeti: ${anm.imaging.xraySummary}`] : []),
-  ]);
-  ctx.drawParagraph(`Doktor Tanısı: ${anm.doctorDiagnosis || '—'}`);
-  ctx.drawParagraph(`Ameliyat Durumu: ${SURGERY_LABELS[anm.surgeryRecommended] || anm.surgeryRecommended}${anm.surgeryDetails ? ` — ${anm.surgeryDetails}` : ''}`);
-  ctx.drawParagraph(`Doktorun Sakıncalı / Yasak Gördüğü Durumlar: ${anm.doctorRestrictions || 'Belirtilmedi'}`, { color: ctx.danger, bold: true });
-  ctx.drawParagraph(`Doktorun Önerdiği Aktiviteler: ${anm.doctorRecommendedActivities || '—'}`);
-
-  ctx.drawSectionTitle('3. Tıbbi Geçmiş, Aile Öyküsü ve Yaşam Tarzı');
-  ctx.drawParagraph(`Kronik Hastalıklar: ${anm.chronicDiseases?.join(', ') || 'Yok'}`);
-  ctx.drawParagraph(`Geçirilmiş Ameliyatlar: ${anm.pastSurgeries || 'Yok'}`);
-  ctx.drawParagraph(`Düzenli İlaçlar: ${anm.medications || 'Yok'}`);
-  ctx.drawParagraph(`Alerjiler: ${anm.allergies || 'Yok'}`);
-  ctx.drawParagraph(`Aile Öyküsü: ${anm.familyHistory || 'Yok'}`);
-  ctx.drawParagraph(`Günlük Oturma: ${anm.dailySittingHours} saat  •  Uyku: ${anm.sleepQuality}`);
-  ctx.drawParagraph(`Önceki Fizyoterapi: ${anm.previousPhysio || 'Yok'}`);
-
-  if (anm.pregnancy?.isApplicable) {
-    ctx.drawInfoCard([
-      `Durum: ${anm.pregnancy.status === 'hamile' ? `${anm.pregnancy.gestationalWeek}. Gebelik Haftası` : `Doğum Sonrası (${anm.pregnancy.postpartumMonths} ay)`}`,
-      `Hekim Egzersiz Onayı: ${anm.pregnancy.doctorApproval.toUpperCase()}`,
-      ...(anm.pregnancy.pregnancyNotes ? [anm.pregnancy.pregnancyNotes] : []),
-    ], { title: 'Hamilelik / Doğum Sonrası Değerlendirmesi' });
-  }
-
-  if (anm.additionalNotes) {
-    ctx.drawSectionTitle('4. Danışanın Ek Notları');
-    ctx.drawInfoCard([anm.additionalNotes]);
-  }
-}
-
-function buildExerciseProgramPdf(
-  ctx: PdfContext,
-  patient: Patient | undefined,
-  program: ExerciseProgram,
-  exercises?: ExerciseItem[]
-) {
-  const catalog = new Map<string, ExerciseItem>();
-  for (const ex of PHYSIO_EXERCISES) catalog.set(ex.id, ex);
-  if (Array.isArray(exercises)) {
-    for (const ex of exercises) catalog.set(ex.id, ex);
-  }
-
-  if (patient?.clinicianReport) {
-    ctx.drawInfoCard([patient.clinicianReport], {
-      title: 'Fizyoterapist Değerlendirmesi & Kişiye Özel Yol Haritası',
-    });
-  }
-
-  ctx.drawInfoCard([
-    `Faz: ${program.phase} (${program.validWeeks} Hafta)`,
-    program.generalNotes || '',
-  ], { bg: ctx.sageLight, title: 'Program Fazı & Genel Notlar', titleColor: ctx.sageDark });
-
-  ctx.drawInfoCard([program.warnings || 'Hareketler ağrısız aralıkta yapılmalıdır.'], {
-    bg: ctx.dangerBg,
-    borderColor: ctx.rgbFn(0.95, 0.81, 0.79),
-    title: 'Önemli Uyarılar & Kısıtlar',
-    titleColor: ctx.danger,
-    textColor: ctx.rgbFn(0.43, 0.15, 0.11),
-  });
-
-  ctx.drawSectionTitle(`Egzersiz Reçetesi (${program.exercises.length} Hareket)`);
-  program.exercises.forEach((ex, idx) => {
-    const catEx = ex.exerciseId ? catalog.get(ex.exerciseId) : undefined;
-    const name = ex.exerciseName || catEx?.name || `Egzersiz ${idx + 1}`;
-    const region = ex.region || catEx?.region || '';
-    const blockLabel = ex.block === 'isinma' ? 'Isınma' : ex.block === 'soguma' ? 'Soğuma' : 'Ana Egzersiz';
-    const metaParts = [
-      `Set: ${ex.sets}`,
-      `Tekrar: ${ex.reps}`,
-      ex.holdSeconds ? `Tutma: ${ex.holdSeconds}` : '',
-      ex.restSeconds ? `Dinlenme: ${ex.restSeconds}` : '',
-      ex.tempo ? `Tempo: ${ex.tempo}` : '',
-      ex.rpe || '',
-      `Sıklık: ${ex.frequency}`,
-      ex.daysOfWeek?.length ? `Günler: ${ex.daysOfWeek.join(', ')}` : '',
-    ].filter(Boolean);
-
-    const instructions = ex.instructions?.length ? ex.instructions : catEx?.instructions || [];
-    const cautions = ex.cautions || catEx?.cautions || '';
-    const note = ex.customNote || catEx?.clinicianNote || '';
-
-    const lines = [
-      metaParts.join('  •  '),
-      ...instructions.map((s, i) => `${i + 1}) ${s}`),
-      ...(cautions ? [`Dikkat: ${cautions}`] : []),
-      ...(note ? [`Fzt. Hilal Kaleli Notu: ${note}`] : []),
-    ];
-
-    ctx.drawInfoCard(lines, {
-      bg: ctx.white,
-      title: `${idx + 1}. ${name}  [${blockLabel}${region ? ` • ${region}` : ''}]`,
-      titleColor: ctx.sageDark,
-    });
-  });
-}
-
-function buildProgressReportPdf(ctx: PdfContext, patient: Patient) {
-  const anm = patient.anamnesis;
-  ctx.drawInfoCard([
-    `Ad Soyad: ${patient.fullName}   |   Telefon: ${patient.phone || '—'}`,
-    `Boy / Kilo: ${anm ? `${anm.heightCm} cm / ${anm.weightKg} kg (BKİ: ${anm.bmi})` : '—'}   |   Durum: ${patient.status.toUpperCase()}`,
-  ], { title: 'Danışan Profili' });
-
-  if (patient.clinicianReport) {
-    ctx.drawInfoCard([patient.clinicianReport], {
-      title: 'Fzt. Hilal Kaleli Klinik Değerlendirmesi',
-      bg: ctx.cream,
-    });
-  }
-
-  ctx.drawInfoCard([patient.quickClinicianNote || 'Genel takip notu girilmedi.'], {
-    bg: ctx.sageLight,
-    title: 'Klinik Değerlendirme Özeti',
-    titleColor: ctx.sageDark,
-  });
-
-  // Son 30 Gün Egzersiz Özeti
-  const cutoff30 = Date.now() - 30 * 86400000;
-  const recentWorkouts = (patient.workoutLogs || []).filter(
-    (w) => new Date(w.completedAt).getTime() >= cutoff30
-  );
-  ctx.drawSectionTitle(`Son 30 Gün Egzersiz Takibi (${recentWorkouts.length} Seans)`);
-  if (recentWorkouts.length === 0) {
-    ctx.drawParagraph('Son 30 günde kayıtlı egzersiz seansı bulunmuyor.', { color: ctx.muted, size: 8.5 });
-  } else {
-    const totalMin = recentWorkouts.reduce((acc, w) => acc + (w.durationMinutes || 0), 0);
-    const painVals = recentWorkouts
-      .map((w) => w.overallPainAfter)
-      .filter((v): v is number => typeof v === 'number');
-    const avgPain = painVals.length
-      ? (painVals.reduce((a, b) => a + b, 0) / painVals.length).toFixed(1)
-      : '—';
-    ctx.drawParagraph(`Toplam Süre: ${totalMin} dk  •  Ortalama Seans Sonrası Ağrı: ${avgPain}/10`, { bold: true, size: 8.5 });
-    for (const w of recentWorkouts.slice(0, 12)) {
-      const done = w.items.filter((i) => i.status === 'yaptim').length;
-      const hard = w.items.filter((i) => i.status === 'zorlandim').length;
-      const skip = w.items.filter((i) => i.status === 'yapamadim').length;
-      ctx.drawParagraph(
-        `• ${formatDateTr(w.completedAt)} — ${w.durationMinutes} dk | Yaptı: ${done}, Zorlandı: ${hard}, Yapamadı: ${skip}${
-          typeof w.overallPainAfter === 'number' ? ` | Ağrı: ${w.overallPainAfter}/10` : ''
-        }`,
-        { size: 8.2 }
-      );
-    }
-  }
-
-  // Klinik Ölçekler
-  if (patient.scaleResults && patient.scaleResults.length > 0) {
-    ctx.drawSectionTitle(`Klinik Ölçek Skorları (${patient.scaleResults.length} Kayıt)`);
-    for (const sc of patient.scaleResults) {
-      ctx.drawParagraph(
-        `• ${formatDateTr(sc.date)} — ${sc.scaleName}: %${sc.scorePercent} (${sc.severityLabel})`,
-        { size: 8.3 }
-      );
-    }
-  }
-
-  // Haftalık / Aylık Kontrol Geçmişi
-  ctx.drawSectionTitle(`Haftalık / Aylık Kontrol Geçmişi (${patient.followUps.length} Kayıt)`);
-  if (patient.followUps.length === 0) {
-    ctx.drawParagraph('Henüz takip kaydı bulunmuyor.', { color: ctx.muted, size: 8.5 });
-  } else {
-    for (const fu of patient.followUps) {
-      const lines = [
-        `Ağrı: ${fu.vasPainCurrent}/10  •  Uyum: %${fu.adherencePercent}  •  Enerji: ${fu.energyLevel}/5`,
-        ...(fu.difficultExercises ? [`Zorlayan Hareketler: ${fu.difficultExercises}`] : []),
-        ...(fu.patientFeedback ? [`Danışan Geri Bildirimi: ${fu.patientFeedback}`] : []),
-        ...(fu.clinicianEvaluation ? [`Fzt. Hilal Kaleli Değerlendirmesi: ${fu.clinicianEvaluation}`] : []),
-      ];
-      ctx.drawInfoCard(lines, {
-        bg: ctx.white,
-        title: `${formatDateTr(fu.date)} — ${fu.type === 'aylik' ? 'Aylık Değerlendirme' : 'Haftalık Kontrol'}`,
-        titleColor: ctx.sage,
+function renderEditableBlocks(ctx: PdfContext) {
+  for (const block of ctx.editableDoc.blocks) {
+    if (block.type === 'section_title') {
+      ctx.drawSectionTitle(block.text || '');
+    } else if (block.type === 'paragraph') {
+      ctx.drawParagraph(block.text || '', {
+        bold: block.bold,
+        color: block.danger ? ctx.danger : ctx.ink,
+      });
+    } else if (block.type === 'info_card') {
+      const colors = getToneColors(ctx, block.tone);
+      ctx.drawInfoCard(block.lines || [], {
+        bg: colors.bg,
+        borderColor: colors.borderColor,
+        title: block.title,
+        titleColor: colors.titleColor,
+        textColor: colors.textColor,
       });
     }
   }
@@ -736,6 +1097,8 @@ export async function downloadReportPdf(opts: {
   program?: ExerciseProgram;
   exercises?: ExerciseItem[];
   settings: ClinicSettings;
+  editableDoc?: EditablePdfDocument;
+  makePdfFieldsEditable?: boolean;
 }): Promise<string> {
   const [{ PDFDocument, rgb }, fontkitModule, fontBytes] = await Promise.all([
     import('pdf-lib'),
@@ -744,27 +1107,16 @@ export async function downloadReportPdf(opts: {
   ]);
   const fontkit = fontkitModule.default || fontkitModule;
 
+  const makeEditable = opts.makePdfFieldsEditable ?? true;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit as any);
-  const regularFont = await doc.embedFont(fontBytes.regular, { subset: true });
-  const boldFont = await doc.embedFont(fontBytes.bold, { subset: true });
+  // Keep full glyph set when editable so users can type ANY Turkish character in external PDF viewers
+  const embedOpts = { subset: !(makeEditable || opts.mode === 'anamnez_bos') };
+  const regularFont = await doc.embedFont(fontBytes.regular, embedOpts);
+  const boldFont = await doc.embedFont(fontBytes.bold, embedOpts);
 
-  const titleMap: Record<PdfReportMode, string> = {
-    anamnez_dolu: 'Fizyoterapi Danışan Anamnez & Değerlendirme Raporu',
-    anamnez_bos: 'Fizyoterapi Online Danışan Anamnez Formu',
-    egzersiz_programi: opts.program?.title || 'Kişiye Özel Egzersiz Reçetesi',
-    aylik_rapor: 'Dönemsel Gelişim & Değerlendirme Raporu',
-  };
-
-  const ctx = createPdfContext(
-    doc,
-    regularFont,
-    boldFont,
-    opts.settings,
-    titleMap[opts.mode],
-    rgb,
-    opts.mode === 'anamnez_bos' ? undefined : opts.patient?.fullName
-  );
+  const editableDoc = opts.editableDoc || buildEditablePdfDocument(opts);
+  const ctx = createPdfContext(doc, regularFont, boldFont, editableDoc, makeEditable, rgb);
 
   let filename = 'Fzt_Hilal_Kaleli_Rapor.pdf';
   const safeName = opts.patient ? sanitizeFilename(opts.patient.fullName) : 'Danisan';
@@ -772,15 +1124,37 @@ export async function downloadReportPdf(opts: {
   if (opts.mode === 'anamnez_bos') {
     buildFillableAnamnesisPdf(ctx);
     filename = 'Fzt_Hilal_Kaleli_Doldurulabilir_Anamnez_Formu.pdf';
-  } else if (opts.mode === 'anamnez_dolu' && opts.patient) {
-    buildFilledAnamnesisPdf(ctx, opts.patient);
-    filename = `${safeName}_Anamnez_Raporu.pdf`;
-  } else if (opts.mode === 'egzersiz_programi' && opts.program) {
-    buildExerciseProgramPdf(ctx, opts.patient, opts.program, opts.exercises);
-    filename = `${safeName}_Egzersiz_Recetesi.pdf`;
-  } else if (opts.mode === 'aylik_rapor' && opts.patient) {
-    buildProgressReportPdf(ctx, opts.patient);
-    filename = `${safeName}_Gelisim_Raporu.pdf`;
+  } else {
+    renderEditableBlocks(ctx);
+    if (opts.mode === 'anamnez_dolu') {
+      filename = `${safeName}_Anamnez_Raporu.pdf`;
+    } else if (opts.mode === 'egzersiz_programi') {
+      filename = `${safeName}_Egzersiz_Recetesi.pdf`;
+    } else if (opts.mode === 'aylik_rapor') {
+      filename = `${safeName}_Gelisim_Raporu.pdf`;
+    }
+  }
+
+  // Update appearances so Unicode Turkish characters display cleanly in all PDF readers
+  const form = doc.getForm();
+  try {
+    form.updateFieldAppearances(regularFont);
+    if (ctx.boldFields.size > 0) {
+      for (const fieldName of ctx.boldFields) {
+        try {
+          const f = form.getTextField(fieldName);
+          f.updateAppearances(boldFont);
+        } catch {
+          // keep regularFont appearance
+        }
+      }
+    }
+  } catch {
+    try {
+      form.updateFieldAppearances(regularFont);
+    } catch {
+      // ignore appearance fallback error
+    }
   }
 
   const pdfBytes = await doc.save();
@@ -806,7 +1180,6 @@ export async function downloadReportPdf(opts: {
       }
     } catch (err: unknown) {
       if ((err as { name?: string })?.name === 'AbortError') return filename;
-      // Fallback to new tab blob viewer if share fails (e.g. NotAllowedError after async font load)
     }
     const iosUrl = URL.createObjectURL(blob);
     const opened = window.open(iosUrl, '_blank', 'noopener,noreferrer');

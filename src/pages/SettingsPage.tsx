@@ -46,7 +46,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onRefreshAll,
 }) => {
   const [form, setForm] = useState<ClinicSettings>(settings);
+  const [isDirty, setIsDirty] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+
+  const updateForm = (patch: Partial<ClinicSettings>) => {
+    setForm((prev) => ({ ...prev, ...patch }));
+    setIsDirty(true);
+  };
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiTestStatus, setApiTestStatus] = useState('');
   const [pkgToast, setPkgToast] = useState('');
@@ -160,8 +166,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, []);
 
   useEffect(() => {
-    setForm(settings);
-  }, [settings]);
+    if (!isDirty) {
+      setForm(settings);
+    }
+  }, [settings, isDirty]);
 
   const handleTestGeminiKey = async () => {
     const key = form.geminiApiKey.trim();
@@ -228,8 +236,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings(form);
-    setSavedMsg('Ayarlar kaydedildi!');
-    setTimeout(() => setSavedMsg(''), 3000);
+    setIsDirty(false);
+    setSavedMsg('Ayarlar kaydedildi ve tüm PDF / sayfalara yansıtıldı!');
+    setTimeout(() => setSavedMsg(''), 3500);
   };
 
   const handleExport = async () => {
@@ -272,7 +281,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">Ad Soyad / Marka Başlığı</label>
             <input
               value={form.clinicianName}
-              onChange={(e) => setForm({ ...form, clinicianName: e.target.value })}
+              onChange={(e) => updateForm({ clinicianName: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
             />
           </div>
@@ -280,23 +289,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">Ünvan</label>
             <input
               value={form.clinicianTitle}
-              onChange={(e) => setForm({ ...form, clinicianTitle: e.target.value })}
+              onChange={(e) => updateForm({ clinicianTitle: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-[#4A5551] mb-1">Alt Başlık (Uzmanlık Alanları)</label>
+            <input
+              value={form.brandSubtitle}
+              onChange={(e) => updateForm({ brandSubtitle: e.target.value })}
+              placeholder="Ortopedik Rehabilitasyon • Postür • Hamilelik • Sağlıklı Yaşam"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">Telefon / WhatsApp</label>
             <input
+              type="tel"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => updateForm({ phone: e.target.value })}
+              placeholder="+90 5XX XXX XX XX"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">E-Posta</label>
             <input
+              type="email"
               value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              onChange={(e) => updateForm({ email: e.target.value })}
+              placeholder="iletisim@hilalkaleli.com"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
             />
           </div>
@@ -304,7 +326,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <label className="block text-xs font-semibold text-[#4A5551] mb-1">Instagram</label>
             <input
               value={form.instagram}
-              onChange={(e) => setForm({ ...form, instagram: e.target.value })}
+              onChange={(e) => updateForm({ instagram: e.target.value })}
+              placeholder="@fzt.hilalkaleli"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#4A5551] mb-1">Web Sitesi</label>
+            <input
+              type="text"
+              value={form.website || ''}
+              onChange={(e) => updateForm({ website: e.target.value })}
+              placeholder="https://fzt-hilal-kaleli.vercel.app"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
             />
           </div>
@@ -314,7 +347,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </label>
             <input
               value={form.adminUsername || 'hilalkaleli'}
-              onChange={(e) => setForm({ ...form, adminUsername: e.target.value })}
+              onChange={(e) => updateForm({ adminUsername: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
             />
           </div>
@@ -326,7 +359,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="text"
               value={form.adminPassword || ''}
               placeholder="Sunucu tarafında hash ile korunuyor (değiştirmek için yazın)"
-              onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
+              onChange={(e) => updateForm({ adminPassword: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
             />
           </div>
@@ -336,19 +369,84 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <textarea
             rows={2}
             value={form.footerNote}
-            onChange={(e) => setForm({ ...form, footerNote: e.target.value })}
+            onChange={(e) => updateForm({ footerNote: e.target.value })}
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
           />
         </div>
-        <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B]">
-          <input
-            type="checkbox"
-            checked={form.showPackagesInAnamnesis}
-            onChange={(e) => setForm({ ...form, showPackagesInAnamnesis: e.target.checked })}
-            className="accent-[#3B665B]"
-          />
-          Danışan anamnez formunda aktif danışmanlık paketlerini seçilebilir olarak göster
-        </label>
+
+        {/* PDF Contact Visibility Toggles */}
+        <div className="bg-[#F3F7F5] border border-[#DDE7E2] rounded-2xl p-4 space-y-2.5">
+          <div className="text-xs font-bold text-[#25423B]">
+            PDF Üst Bilgisinde Görünecek İletişim Bilgileri
+          </div>
+          <p className="text-[11px] text-[#5C6763]">
+            İşaretini kaldırdığınız bilgiler hiçbir PDF raporunda veya çıktısında gösterilmez.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2422] bg-white px-3 py-2 rounded-xl border border-[#DDE7E2] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.pdfShowPhone ?? true}
+                onChange={(e) => updateForm({ pdfShowPhone: e.target.checked })}
+                className="accent-[#3B665B]"
+              />
+              Telefon / WhatsApp
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2422] bg-white px-3 py-2 rounded-xl border border-[#DDE7E2] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.pdfShowEmail ?? true}
+                onChange={(e) => updateForm({ pdfShowEmail: e.target.checked })}
+                className="accent-[#3B665B]"
+              />
+              E-Posta Adresi
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2422] bg-white px-3 py-2 rounded-xl border border-[#DDE7E2] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.pdfShowInstagram ?? true}
+                onChange={(e) => updateForm({ pdfShowInstagram: e.target.checked })}
+                className="accent-[#3B665B]"
+              />
+              Instagram
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2422] bg-white px-3 py-2 rounded-xl border border-[#DDE7E2] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.pdfShowWebsite ?? false}
+                onChange={(e) => updateForm({ pdfShowWebsite: e.target.checked })}
+                className="accent-[#3B665B]"
+              />
+              Web Sitesi
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#3B665B] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.showPackagesInAnamnesis}
+              onChange={(e) => updateForm({ showPackagesInAnamnesis: e.target.checked })}
+              className="accent-[#3B665B]"
+            />
+            Danışan anamnez formunda aktif danışmanlık paketlerini seçilebilir olarak göster
+          </label>
+          <div className="flex items-center gap-2.5">
+            {savedMsg && <span className="text-xs font-bold text-[#3B665B]">✓ {savedMsg}</span>}
+            {isDirty && !savedMsg && (
+              <span className="text-[11px] font-bold text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-1 rounded-full">
+                Kaydedilmemiş değişiklik var
+              </span>
+            )}
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+            >
+              <Save className="w-4 h-4" /> Marka &amp; İletişim Ayarlarını Kaydet
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Gemini AI */}
