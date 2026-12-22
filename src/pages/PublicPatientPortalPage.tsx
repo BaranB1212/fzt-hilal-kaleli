@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  HeartHandshake,
   Home,
   KeyRound,
   LogOut,
@@ -966,6 +967,64 @@ export const PublicPatientPortalPage: React.FC = () => {
                       ? 'Paket Yenileme Gerekli'
                       : 'Paket Başlatılması Bekleniyor'}
                 </span>
+              </div>
+            </div>
+          )}
+
+          {exerciseAccess.hasAccess ? (
+            <Link
+              to={`/gunluk-yasam/${patient.token}`}
+              className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#EEF5F2] text-[#2B5A4C] flex items-center justify-center">
+                    <HeartHandshake className="w-5 h-5" />
+                  </div>
+                  {(patient.dailyLifePlan?.items.length || 0) > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#EBF7F0] text-[#1C5C3A] text-[10px] font-bold border border-[#A6D8BC]">
+                      {patient.dailyLifePlan?.items.length} madde
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#1E2422]">Günlük Yaşam &amp; Ergonomi</h2>
+                  <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
+                    {(patient.dailyLifePlan?.items.length || 0) > 0
+                      ? 'Mesleğinize ve günlük hayatınıza özel duruş, mouse/ekran, ev işi ve uyku videolarınız hazır.'
+                      : 'Fzt. Hilal Kaleli size özel günlük yaşam ve ergonomi rehberinizi hazırladığında burada açılacaktır.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs font-bold text-[#3B665B] pt-2 border-t border-[#F0ECE4]">
+                <span>{(patient.dailyLifePlan?.items.length || 0) > 0 ? 'Rehberi Aç' : 'Bekleniyor'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+          ) : (
+            <div className="bg-[#FAF8F5] rounded-3xl border border-dashed border-[#D6CFC4] p-6 flex flex-col justify-between gap-4 opacity-90">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#ECE7DF] text-[#6E6A63] flex items-center justify-center">
+                    <HeartHandshake className="w-5 h-5" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FFF8EB] text-[#8A5A2B] text-[10px] font-bold border border-[#E5C9A8]">
+                    {exerciseAccess.reason === 'paused'
+                      ? 'Donduruldu / Durduruldu'
+                      : exerciseAccess.reason === 'expired'
+                        ? 'Süre Doldu'
+                        : 'Kilitli'}
+                  </span>
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#4A4640]">Günlük Yaşam &amp; Ergonomi</h2>
+                  <p className="text-xs text-[#6B655D] mt-1 leading-relaxed">
+                    Paketiniz aktif olduğunda kişiye özel günlük yaşam ve ergonomi videolarınız burada açılacaktır.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs font-bold text-[#7C756C] pt-2 border-t border-[#E5E0D8]">
+                <span>Paket Aktivasyonu Gerekli</span>
               </div>
             </div>
           )}

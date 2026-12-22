@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Dumbbell,
+  HeartHandshake,
   Play,
   RefreshCw,
   Sparkles,
@@ -439,6 +441,19 @@ export const PublicProgramPage: React.FC = () => {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+        {/* Seamless Switcher: Egzersiz Programım <-> Günlük Yaşam Rehberim */}
+        <div className="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-[#E5E0D8] shadow-sm">
+          <div className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-[#3B665B] text-white">
+            <Dumbbell className="w-4 h-4" /> Egzersiz Programım
+          </div>
+          <Link
+            to={`/gunluk-yasam/${patient.token}`}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold text-[#4A5551] hover:bg-[#FAF8F5]"
+          >
+            <HeartHandshake className="w-4 h-4" /> Günlük Yaşam Rehberim
+          </Link>
+        </div>
+
         {unreadProgramNotifs.length > 0 && (
           <div className="rounded-3xl bg-[#FFF9EE] border-2 border-[#E0B77C] p-4 space-y-2 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -15,8 +15,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { CLINICAL_CONDITION_META, ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
+import { CLINICAL_CONDITION_META, ClinicalConditionTag, DailyLifeItem, ExerciseItem, Patient } from '../types/clinic';
 import { ExerciseVisual } from '../components/ExerciseVisual';
+import { DailyLifeCatalogSection } from '../components/DailyLifeCatalogSection';
 import { generateId } from '../lib/storage';
 import {
   AI_CLINICAL_CONVERSATION_PROMPT,
@@ -27,19 +28,32 @@ import {
 
 interface ExerciseCatalogPageProps {
   exercises: ExerciseItem[];
+  dailyLifeItems?: DailyLifeItem[];
   patients: Patient[];
   onSaveExercise: (ex: ExerciseItem) => Promise<void>;
   onDeleteCustomExercise: (id: string) => Promise<void>;
   onQuickAssignToPatient: (patientId: string, ex: ExerciseItem) => Promise<void>;
+  onSaveDailyLifeItem?: (item: DailyLifeItem) => Promise<void>;
+  onDeleteCustomDailyLifeItem?: (id: string) => Promise<void>;
+  onQuickAssignDailyLifeToPatient?: (patientId: string, item: DailyLifeItem) => Promise<void>;
+  onQuickAssignExerciseToDailyLife?: (patientId: string, ex: ExerciseItem) => Promise<void>;
+  onQuickAssignDailyLifeToProgram?: (patientId: string, item: DailyLifeItem) => Promise<void>;
 }
 
 export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   exercises,
+  dailyLifeItems = [],
   patients,
   onSaveExercise,
   onDeleteCustomExercise,
   onQuickAssignToPatient,
+  onSaveDailyLifeItem,
+  onDeleteCustomDailyLifeItem,
+  onQuickAssignDailyLifeToPatient,
+  onQuickAssignExerciseToDailyLife,
+  onQuickAssignDailyLifeToProgram,
 }) => {
+  const [catalogTab, setCatalogTab] = useState<'exercises' | 'daily_life'>('exercises');
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
   const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'animated_gif'>('all');
@@ -300,6 +314,51 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Top Dual-Catalog Switcher (Egzersiz <-> Günlük Yaşam & Ergonomi) */}
+      <div className="bg-white rounded-2xl border border-[#E5E0D8] p-1.5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setCatalogTab('exercises')}
+          className={`inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+            catalogTab === 'exercises'
+              ? 'bg-[#3B665B] text-white shadow-sm'
+              : 'text-[#4A5551] hover:bg-[#FAF8F5]'
+          }`}
+        >
+          <Dumbbell className="w-4 h-4" /> Egzersiz Kütüphanesi ({exercises.length.toLocaleString('tr-TR')})
+        </button>
+        <button
+          type="button"
+          onClick={() => setCatalogTab('daily_life')}
+          className={`inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+            catalogTab === 'daily_life'
+              ? 'bg-[#3B665B] text-white shadow-sm'
+              : 'text-[#4A5551] hover:bg-[#FAF8F5]'
+          }`}
+        >
+          <HeartHandshake className="w-4 h-4" /> Günlük Yaşam &amp; Ergonomi Kütüphanesi ({dailyLifeItems.length})
+        </button>
+      </div>
+
+      {catalogTab === 'daily_life' ? (
+        <DailyLifeCatalogSection
+          items={dailyLifeItems}
+          patients={patients}
+          onSaveItem={async (it) => {
+            if (onSaveDailyLifeItem) await onSaveDailyLifeItem(it);
+          }}
+          onDeleteCustomItem={async (id) => {
+            if (onDeleteCustomDailyLifeItem) await onDeleteCustomDailyLifeItem(id);
+          }}
+          onQuickAssignToDailyLife={async (pid, it) => {
+            if (onQuickAssignDailyLifeToPatient) await onQuickAssignDailyLifeToPatient(pid, it);
+          }}
+          onQuickAssignToProgram={async (pid, it) => {
+            if (onQuickAssignDailyLifeToProgram) await onQuickAssignDailyLifeToProgram(pid, it);
+          }}
+        />
+      ) : (
+        <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-editorial text-3xl font-bold text-[#1E2422]">
@@ -671,6 +730,19 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
                   >
                     Programa Ekle
                   </button>
+                  {onQuickAssignExerciseToDailyLife && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!assignPatientId) return;
+                        await onQuickAssignExerciseToDailyLife(assignPatientId, selectedEx);
+                        setAssignToast('Video danışanın Günlük Yaşam Rehberi taslağına da eklendi!');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#EBF2EF] border border-[#3B665B] text-[#25423B] text-xs font-bold cursor-pointer"
+                    >
+                      <HeartHandshake className="w-3.5 h-3.5" /> Günlük Yaşam Rehberine de Ekle
+                    </button>
+                  )}
                 </div>
                 {assignToast && <div className="text-xs font-semibold text-[#2E6B53]">✓ {assignToast}</div>}
               </div>
@@ -1115,6 +1187,8 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import {
   ClinicSettings,
+  DailyLifeItem,
+  DailyLifePlan,
   ExerciseItem,
   ExerciseProgram,
   Patient,
@@ -22,16 +24,19 @@ import {
 import {
   appendActivity,
   daysSince,
+  deleteCustomDailyLifeItem,
   deleteCustomExercise,
   deletePatientById,
   exportFullBackup,
   generateId,
   getLastBackupAt,
+  loadCustomDailyLifeItems,
   loadCustomExercises,
   loadPackages,
   loadPatients,
   loadSettings,
   restorePatientById,
+  saveCustomDailyLifeItem,
   saveCustomExercise,
   savePackages,
   savePatient,
@@ -55,6 +60,7 @@ import {
 import { uploadFullBackupToDrive } from './lib/driveBackup';
 import { DEFAULT_CLINIC_SETTINGS } from './data/demoData';
 import { PHYSIO_EXERCISES } from './data/physioExercises';
+import { DAILY_LIFE_CATALOG } from './data/dailyLifeCatalog';
 import { BrandLogo } from './components/BrandLogo';
 import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PrintableReport, ReportMode } from './components/PrintableReport';
@@ -70,6 +76,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PublicAnamnesisPage } from './pages/PublicAnamnesisPage';
 import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
 import { PublicProgramPage } from './pages/PublicProgramPage';
+import { PublicDailyLifePage } from './pages/PublicDailyLifePage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
 import { PublicConsultPage } from './pages/PublicConsultPage';
 import { AdminMessagesPage } from './pages/AdminMessagesPage';
@@ -90,6 +97,7 @@ const ClinicianApp: React.FC = () => {
   const [settings, setSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
   const [exerciseDbAnimated, setExerciseDbAnimated] = useState<ExerciseItem[]>([]);
   const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
+  const [customDailyLifeItems, setCustomDailyLifeItems] = useState<DailyLifeItem[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [chatTargetPatientId, setChatTargetPatientId] = useState<string | null>(null);
   const [openNewPatientModal, setOpenNewPatientModal] = useState(false);
@@ -141,16 +149,18 @@ const ClinicianApp: React.FC = () => {
   } | null>(null);
 
   const refreshAll = async () => {
-    const [pts, pkgs, st, cust] = await Promise.all([
+    const [pts, pkgs, st, cust, custDaily] = await Promise.all([
       loadPatients(),
       loadPackages(),
       loadSettings(),
       loadCustomExercises(),
+      loadCustomDailyLifeItems(),
     ]);
     setPatients(pts);
     setPackages(pkgs);
     setSettings(st);
     setCustomExercises(cust);
+    setCustomDailyLifeItems(custDaily);
   };
 
   useEffect(() => {
@@ -274,6 +284,13 @@ const ClinicianApp: React.FC = () => {
       }
     })();
   }, [isAdminAuth, settings.driveAutoBackupEnabled, settings.driveWebhookUrl, settings.lastDriveBackupAt]);
+
+  const allDailyLifeItems = useMemo(() => {
+    const map = new Map<string, DailyLifeItem>();
+    for (const item of DAILY_LIFE_CATALOG) map.set(item.id, item);
+    for (const item of customDailyLifeItems) map.set(item.id, item);
+    return Array.from(map.values());
+  }, [customDailyLifeItems]);
 
   const allExercises = useMemo(() => {
     // Deduplicate by id so editing any built-in or custom exercise overrides it cleanly everywhere
@@ -453,6 +470,117 @@ const ClinicianApp: React.FC = () => {
     const list = await deletePatientById(id);
     setPatients(list);
     if (selectedPatientId === id) setSelectedPatientId(null);
+  };
+
+  const handleQuickAssignDailyLifeToPatient = async (patientId: string, item: DailyLifeItem) => {
+    const p = patients.find((x) => x.id === patientId);
+    if (!p) return;
+    const now = new Date().toISOString();
+    const basePlan: DailyLifePlan = p.draftDailyLifePlan || p.dailyLifePlan || {
+      id: generateId('dlp'),
+      patientId: p.id,
+      title: `${p.fullName} — Günlük Yaşam & Ergonomi Rehberi`,
+      generalNotes: '',
+      warnings: '',
+      createdAt: now,
+      updatedAt: now,
+      items: [],
+    };
+    if (basePlan.items.some((e) => e.sourceType === 'daily_life' && e.sourceId === item.id)) return;
+    const nextPlan: DailyLifePlan = {
+      ...basePlan,
+      updatedAt: now,
+      items: [
+        ...basePlan.items,
+        {
+          id: generateId('dle'),
+          sourceType: 'daily_life',
+          sourceId: item.id,
+          title: item.title,
+          category: item.category,
+          videoUrl: item.videoUrl,
+          gifUrl: item.gifUrl,
+          svgAnimationType: item.svgAnimationType,
+          summary: item.summary,
+          steps: item.steps,
+          doList: item.doList,
+          dontList: item.dontList,
+          cautions: item.cautions,
+          frequencyHint: item.frequencyHint,
+          customNote: item.clinicianNote || '',
+          priority: 'normal',
+        },
+      ],
+    };
+    await handleUpdatePatient(
+      appendActivity({ ...p, draftDailyLifePlan: nextPlan }, 'fizyoterapist', 'Günlük Yaşam taslağına madde ekledi', item.title),
+      { forceFields: ['draftDailyLifePlan'] }
+    );
+  };
+
+  const handleQuickAssignExerciseToDailyLife = async (patientId: string, ex: ExerciseItem) => {
+    const p = patients.find((x) => x.id === patientId);
+    if (!p) return;
+    const now = new Date().toISOString();
+    const basePlan: DailyLifePlan = p.draftDailyLifePlan || p.dailyLifePlan || {
+      id: generateId('dlp'),
+      patientId: p.id,
+      title: `${p.fullName} — Günlük Yaşam & Ergonomi Rehberi`,
+      generalNotes: '',
+      warnings: '',
+      createdAt: now,
+      updatedAt: now,
+      items: [],
+    };
+    if (basePlan.items.some((e) => e.sourceType === 'exercise' && e.sourceId === ex.id)) return;
+    const nextPlan: DailyLifePlan = {
+      ...basePlan,
+      updatedAt: now,
+      items: [
+        ...basePlan.items,
+        {
+          id: generateId('dle'),
+          sourceType: 'exercise',
+          sourceId: ex.id,
+          title: ex.name,
+          category: 'gunluk_alis',
+          videoUrl: ex.videoUrl,
+          gifUrl: ex.gifUrl,
+          svgAnimationType: ex.svgAnimationType,
+          summary: `${ex.region} • ${ex.muscle} için günlük yaşam destek videosu.`,
+          steps: ex.instructions,
+          cautions: ex.cautions,
+          frequencyHint: 'Gün içinde ihtiyaç duyuldukça',
+          customNote: ex.clinicianNote || '',
+          priority: 'normal',
+        },
+      ],
+    };
+    await handleUpdatePatient(
+      appendActivity({ ...p, draftDailyLifePlan: nextPlan }, 'fizyoterapist', 'Egzersiz videosunu Günlük Yaşam taslağına ekledi', ex.name),
+      { forceFields: ['draftDailyLifePlan'] }
+    );
+  };
+
+  const handleQuickAssignDailyLifeToProgram = async (patientId: string, item: DailyLifeItem) => {
+    await handleQuickAssignExercise(patientId, {
+      id: item.id,
+      name: item.title,
+      domain: item.category === 'hamilelik_anne' ? 'hamilelik' : 'postur',
+      region: (item.targetRegions || [])[0] || 'Omurga & Ergonomi',
+      muscle: (item.targetRegions || []).join(', ') || 'Günlük Yaşam',
+      equipment: 'Günlük Ekipman',
+      difficulty: 'Başlangıç',
+      videoUrl: item.videoUrl,
+      gifUrl: item.gifUrl,
+      svgAnimationType: item.svgAnimationType,
+      instructions: item.steps,
+      cautions: item.cautions || '',
+      clinicianNote: item.clinicianNote,
+      pregnancySafe: Boolean(item.safeFor?.includes('hamilelik')),
+      safeFor: item.safeFor,
+      source: item.source,
+    });
   };
 
   const handleQuickAssignExercise = async (patientId: string, ex: ExerciseItem) => {
@@ -809,6 +937,7 @@ const ClinicianApp: React.FC = () => {
             patient={selectedPatient}
             packages={packages}
             exercises={allExercises}
+            dailyLifeItems={allDailyLifeItems}
             settings={settings}
             onUpdatePatient={handleUpdatePatient}
             onDeletePatient={handleDeletePatient}
@@ -873,6 +1002,7 @@ const ClinicianApp: React.FC = () => {
             {nav === 'exercises' && (
               <ExerciseCatalogPage
                 exercises={allExercises}
+                dailyLifeItems={allDailyLifeItems}
                 patients={activePatients}
                 onSaveExercise={async (ex) => {
                   const next = await saveCustomExercise(ex);
@@ -883,6 +1013,17 @@ const ClinicianApp: React.FC = () => {
                   setCustomExercises(next);
                 }}
                 onQuickAssignToPatient={handleQuickAssignExercise}
+                onSaveDailyLifeItem={async (it) => {
+                  const next = await saveCustomDailyLifeItem(it);
+                  setCustomDailyLifeItems(next);
+                }}
+                onDeleteCustomDailyLifeItem={async (id) => {
+                  const next = await deleteCustomDailyLifeItem(id);
+                  setCustomDailyLifeItems(next);
+                }}
+                onQuickAssignDailyLifeToPatient={handleQuickAssignDailyLifeToPatient}
+                onQuickAssignExerciseToDailyLife={handleQuickAssignExerciseToDailyLife}
+                onQuickAssignDailyLifeToProgram={handleQuickAssignDailyLifeToProgram}
               />
             )}
             {nav === 'packages' && (
@@ -1160,6 +1301,14 @@ export function App() {
           element={
             <PatientAuthGuard>
               <PublicProgramPage />
+            </PatientAuthGuard>
+          }
+        />
+        <Route
+          path="/gunluk-yasam/:token"
+          element={
+            <PatientAuthGuard>
+              <PublicDailyLifePage />
             </PatientAuthGuard>
           }
         />

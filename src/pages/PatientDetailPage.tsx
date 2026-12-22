@@ -16,6 +16,7 @@ import {
   ExternalLink,
   FileText,
   FolderUp,
+  HeartHandshake,
   ImagePlus,
   Layers,
   MessageCircle,
@@ -40,6 +41,7 @@ import {
 } from 'recharts';
 import {
   ClinicSettings,
+  DailyLifeItem,
   ExerciseItem,
   ExerciseProgram,
   FollowUpEntry,
@@ -72,6 +74,7 @@ import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
+import { PatientDailyLifeTab } from '../components/PatientDailyLifeTab';
 import { ClinicChatPanel } from '../components/ClinicChatPanel';
 import {
   MediaPreviewModal,
@@ -93,6 +96,7 @@ interface PatientDetailPageProps {
   patient: Patient;
   packages: ServicePackage[];
   exercises: ExerciseItem[];
+  dailyLifeItems?: DailyLifeItem[];
   settings: ClinicSettings;
   onUpdatePatient: (next: Patient, options?: { forceFields?: (keyof Patient)[] }) => Promise<boolean | void>;
   onDeletePatient: (id: string) => Promise<void>;
@@ -100,12 +104,13 @@ interface PatientDetailPageProps {
   onOpenReport: (mode: ReportMode, patient: Patient, program?: ExerciseProgram) => void;
 }
 
-type TabId = 'ozet' | 'anamnez' | 'program' | 'takip' | 'mesaj' | 'ai' | 'odeme';
+type TabId = 'ozet' | 'anamnez' | 'program' | 'gunluk' | 'takip' | 'mesaj' | 'ai' | 'odeme';
 
 export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   patient,
   packages,
   exercises,
+  dailyLifeItems = [],
   settings,
   onUpdatePatient,
   onDeletePatient,
@@ -1213,6 +1218,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           { id: 'ozet', label: 'Özet & Linkler', icon: MessageCircle, badge: 0 },
           { id: 'anamnez', label: 'Anamnez & MR', icon: ClipboardList, badge: 0 },
           { id: 'program', label: `Egzersiz Programı (${activeProgram?.exercises.length || 0})`, icon: Dumbbell, badge: 0 },
+          { id: 'gunluk', label: `Günlük Yaşam (${(patient.draftDailyLifePlan || patient.dailyLifePlan)?.items.length || 0})`, icon: HeartHandshake, badge: 0 },
           { id: 'takip', label: `Takip & Grafik (${patient.followUps.length})`, icon: Activity, badge: 0 },
           { id: 'mesaj', label: 'Danışanıma Danış', icon: Send, badge: unreadPatientMsgCount },
           { id: 'ai', label: 'AI Klinik Asistan', icon: Brain, badge: 0 },
@@ -2427,7 +2433,32 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </div>
             ))}
           </div>
+          {dailyLifeItems.length > 0 && (
+            <div className="bg-[#F3F7F5] rounded-2xl border border-[#DDE7E2] p-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[#25423B]">
+                <strong>Günlük Yaşam &amp; Ergonomi Videoları:</strong> Günlük yaşam kataloğundaki herhangi bir videoyu bu egzersiz programına ekleyebilir veya danışana özel <em>Günlük Yaşam</em> sekmesini düzenleyebilirsiniz.
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('gunluk')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3B665B] text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                <HeartHandshake className="w-4 h-4" /> Günlük Yaşam Sekmesine Geç
+              </button>
+            </div>
+          )}
         </div>
+      )}
+
+      {/* ================= TAB 3.5: GÜNLÜK YAŞAM & ERGONOMİ ================= */}
+      {tab === 'gunluk' && (
+        <PatientDailyLifeTab
+          patient={patient}
+          dailyLifeItems={dailyLifeItems}
+          exercises={exercises}
+          settings={settings}
+          onUpdatePatient={onUpdatePatient}
+        />
       )}
 
       {/* ================= TAB 4: TAKİP & GRAFİK ================= */}

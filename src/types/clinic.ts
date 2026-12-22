@@ -386,10 +386,142 @@ export interface StoredPushSubscription {
   updatedAt: string;
 }
 
+export type DailyLifeCategory =
+  | 'ofis_masabasi'
+  | 'ev_hanimi'
+  | 'ayakta_calisan'
+  | 'agir_is_sofor'
+  | 'uyku_yatak'
+  | 'telefon_ekran'
+  | 'hamilelik_anne'
+  | 'gunluk_alis';
+
+export const DAILY_LIFE_CATEGORY_META: {
+  id: DailyLifeCategory;
+  label: string;
+  shortLabel: string;
+  description: string;
+  badgeClass: string;
+}[] = [
+  {
+    id: 'ofis_masabasi',
+    label: 'Ofis & Masa Başı Ergonomisi',
+    shortLabel: 'Ofis / Masa Başı',
+    description: 'Mouse tutuşu, monitör hizası, sandalye ve mikro molalar',
+    badgeClass: 'bg-[#EEF4FA] text-[#26547C] border-[#CBE0F2]',
+  },
+  {
+    id: 'ev_hanimi',
+    label: 'Ev Hanımı & Ev İşleri',
+    shortLabel: 'Ev İşleri',
+    description: 'Süpürme, bulaşık, ütü, çamaşır ve tencere/poşet taşıma',
+    badgeClass: 'bg-[#F8EFF6] text-[#7A3B6E] border-[#E7CEE2]',
+  },
+  {
+    id: 'ayakta_calisan',
+    label: 'Ayakta Uzun Süre Çalışanlar',
+    shortLabel: 'Ayakta Çalışan',
+    description: 'Öğretmen, sağlık çalışanı, kuaför ve mağaza ergonomisi',
+    badgeClass: 'bg-[#FEF6E8] text-[#8C5A14] border-[#F4DFB8]',
+  },
+  {
+    id: 'agir_is_sofor',
+    label: 'Ağır İş & Şoför / Uzun Yol',
+    shortLabel: 'Ağır İş & Şoför',
+    description: 'Güvenli yük kaldırma, gövde dönüşü ve araç koltuğu ayarı',
+    badgeClass: 'bg-[#EEF5F2] text-[#2B5A4C] border-[#CDE0D8]',
+  },
+  {
+    id: 'uyku_yatak',
+    label: 'Uyku & Yatak Ergonomisi',
+    shortLabel: 'Uyku & Yastık',
+    description: 'Sırtüstü/yan yatış yastık yerleşimi ve güvenli kalkış',
+    badgeClass: 'bg-[#F3F0FA] text-[#4E3880] border-[#DBD2F2]',
+  },
+  {
+    id: 'telefon_ekran',
+    label: 'Telefon & Ekran Kullanımı',
+    shortLabel: 'Telefon / Ekran',
+    description: 'Text neck (cep boynu) önleme ve tablet/telefon tutuşu',
+    badgeClass: 'bg-[#EDF7F7] text-[#1F6166] border-[#C6E5E7]',
+  },
+  {
+    id: 'hamilelik_anne',
+    label: 'Hamilelik & Yeni Anne Bakımı',
+    shortLabel: 'Hamilelik / Anne',
+    description: 'Bebek kaldırma ve emzirme pozisyonlarında bel-boyun koruma',
+    badgeClass: 'bg-[#FBF0EC] text-[#8A4F2B] border-[#ECD2C4]',
+  },
+  {
+    id: 'gunluk_alis',
+    label: 'Günlük Hareket Alışkanlıkları',
+    shortLabel: 'Günlük Alışkanlık',
+    description: 'Ayakkabı giyme, merdiven, çanta taşıma ve öksürme tekniği',
+    badgeClass: 'bg-[#F4F6EC] text-[#4B5E25] border-[#DCE3C5]',
+  },
+];
+
+export interface DailyLifeItem {
+  id: string;
+  title: string;
+  category: DailyLifeCategory;
+  occupations: string[];
+  targetRegions: string[];
+  videoUrl?: string;
+  gifUrl?: string;
+  thumbUrl?: string;
+  svgAnimationType?: ExerciseItem['svgAnimationType'];
+  summary: string;
+  steps: string[];
+  doList: string[];
+  dontList: string[];
+  cautions?: string;
+  clinicianNote?: string;
+  frequencyHint?: string;
+  safeFor?: ClinicalConditionTag[];
+  onlyForFemale?: boolean;
+  source: string;
+  isCustom?: boolean;
+  _kind?: 'daily_life';
+}
+
+export interface PatientDailyLifeEntry {
+  id: string;
+  sourceType: 'daily_life' | 'exercise';
+  sourceId: string;
+  title: string;
+  category: DailyLifeCategory;
+  videoUrl?: string;
+  gifUrl?: string;
+  svgAnimationType?: ExerciseItem['svgAnimationType'];
+  summary?: string;
+  steps?: string[];
+  doList?: string[];
+  dontList?: string[];
+  cautions?: string;
+  frequencyHint?: string;
+  customNote: string;
+  priority?: 'yuksek' | 'normal';
+  acknowledgedByPatientAt?: string;
+}
+
+export interface DailyLifePlan {
+  id: string;
+  patientId: string;
+  title: string;
+  occupationProfileId?: string;
+  occupationSummary?: string;
+  generalNotes: string;
+  warnings: string;
+  createdAt: string;
+  updatedAt: string;
+  items: PatientDailyLifeEntry[];
+}
+
 export interface PatientNotification {
   id: string;
   createdAt: string;
-  type: 'program_update' | 'report_update' | 'clinician_note' | 'package_update';
+  type: 'program_update' | 'report_update' | 'clinician_note' | 'package_update' | 'daily_life_update';
   title: string;
   summary: string;
   changes: string[];
@@ -422,6 +554,8 @@ export interface Patient {
   scaleResults?: ClinicalScaleResult[];
   messages?: PatientMessage[];
   patientNotifications?: PatientNotification[]; // Fzt. Hilal değişiklik yaptığında danışana özel bildirimler
+  dailyLifePlan?: DailyLifePlan; // Danışana gönderilmiş Günlük Hayatta Dikkat Edilmesi Gerekenler planı
+  draftDailyLifePlan?: DailyLifePlan; // Danışana henüz gönderilmemiş taslak günlük yaşam planı
   subscriptions?: PatientPackageSubscription[]; // Danışana tanımlı aktif/geçmiş paketler & seans kayıtları
   aiAnalyses?: { id: string; createdAt: string; result: any }[]; // Kalıcı AI klinik analiz geçmişi (sayfa değişince silinmez)
   payments: PaymentRecord[];

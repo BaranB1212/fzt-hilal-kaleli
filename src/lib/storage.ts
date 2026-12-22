@@ -1,6 +1,7 @@
 import {
   ActivityLog,
   ClinicSettings,
+  DailyLifeItem,
   ExerciseItem,
   Patient,
   PatientMessage,
@@ -68,6 +69,7 @@ const KEYS = {
   PACKAGES: 'fzt_hilal_packages_v1',
   SETTINGS: 'fzt_hilal_settings_v1',
   CUSTOM_EXERCISES: 'fzt_hilal_custom_exercises_v1',
+  CUSTOM_DAILY_LIFE: 'fzt_hilal_custom_daily_life_v1',
 };
 
 export function generateId(prefix = 'id'): string {
@@ -677,13 +679,17 @@ export function appendActivity(
 
 // ================= CUSTOM EXERCISES =================
 export async function loadCustomExercises(): Promise<ExerciseItem[]> {
-  const local = readLocal<ExerciseItem[]>(KEYS.CUSTOM_EXERCISES, []);
+  const local = readLocal<ExerciseItem[]>(KEYS.CUSTOM_EXERCISES, []).filter(
+    (item) => (item as { _kind?: string })?._kind !== 'daily_life'
+  );
   const sb = getSupabaseClient();
   if (!sb) return local;
   try {
     const { data } = await sb.from('custom_exercises').select('data');
     if (data && data.length > 0) {
-      const list = data.map((r) => r.data as ExerciseItem);
+      const list = data
+        .map((r) => r.data as ExerciseItem & { _kind?: string })
+        .filter((item) => item && item._kind !== 'daily_life');
       writeLocal(KEYS.CUSTOM_EXERCISES, list);
       return list;
     }
@@ -691,6 +697,57 @@ export async function loadCustomExercises(): Promise<ExerciseItem[]> {
     // fallback
   }
   return local;
+}
+
+// ================= CUSTOM DAILY LIFE & ERGONOMICS =================
+export async function loadCustomDailyLifeItems(): Promise<DailyLifeItem[]> {
+  const local = readLocal<DailyLifeItem[]>(KEYS.CUSTOM_DAILY_LIFE, []);
+  const sb = getSupabaseClient();
+  if (!sb) return local;
+  try {
+    const { data } = await sb.from('custom_exercises').select('data');
+    if (data && data.length > 0) {
+      const list = data
+        .map((r) => r.data as DailyLifeItem)
+        .filter((item) => item && item._kind === 'daily_life');
+      writeLocal(KEYS.CUSTOM_DAILY_LIFE, list);
+      return list;
+    }
+  } catch {
+    // fallback
+  }
+  return local;
+}
+
+export async function saveCustomDailyLifeItem(item: DailyLifeItem): Promise<DailyLifeItem[]> {
+  const tagged: DailyLifeItem = { ...item, _kind: 'daily_life', isCustom: true };
+  const current = await loadCustomDailyLifeItems();
+  const next = [tagged, ...current.filter((e) => e.id !== tagged.id)];
+  writeLocal(KEYS.CUSTOM_DAILY_LIFE, next);
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      await sb.from('custom_exercises').upsert({ id: tagged.id, data: tagged });
+    } catch (e) {
+      console.warn('Supabase custom daily life error:', e);
+    }
+  }
+  return next;
+}
+
+export async function deleteCustomDailyLifeItem(id: string): Promise<DailyLifeItem[]> {
+  const current = await loadCustomDailyLifeItems();
+  const next = current.filter((e) => e.id !== id);
+  writeLocal(KEYS.CUSTOM_DAILY_LIFE, next);
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      await sb.from('custom_exercises').delete().eq('id', id);
+    } catch (e) {
+      console.warn('Supabase custom daily life delete error:', e);
+    }
+  }
+  return next;
 }
 
 export async function saveCustomExercise(ex: ExerciseItem): Promise<ExerciseItem[]> {
@@ -803,11 +860,12 @@ export function markBackupDone(): void {
 }
 
 export async function exportFullBackup(): Promise<string> {
-  const [patients, packages, settings, customExercises] = await Promise.all([
+  const [patients, packages, settings, customExercises, customDailyLifeItems] = await Promise.all([
     loadPatients(),
     loadPackages(),
     loadSettings(),
     loadCustomExercises(),
+    loadCustomDailyLifeItems(),
   ]);
   markBackupDone();
   return JSON.stringify(
@@ -818,6 +876,7 @@ export async function exportFullBackup(): Promise<string> {
       packages,
       settings,
       customExercises,
+      customDailyLifeItems,
     },
     null,
     2
@@ -830,6 +889,7 @@ export async function importFullBackup(jsonText: string): Promise<void> {
   if (Array.isArray(parsed.packages)) writeLocal(KEYS.PACKAGES, parsed.packages);
   if (parsed.settings) writeLocal(KEYS.SETTINGS, parsed.settings);
   if (Array.isArray(parsed.customExercises)) writeLocal(KEYS.CUSTOM_EXERCISES, parsed.customExercises);
+  if (Array.isArray(parsed.customDailyLifeItems)) writeLocal(KEYS.CUSTOM_DAILY_LIFE, parsed.customDailyLifeItems);
 }
 
 // ================= HELPERS =================
@@ -870,7 +930,10 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
   return `${base}?text=${encodeURIComponent(message)}`;
 }
 
-export function getShareLink(type: 'portal' | 'anamnez' | 'takip' | 'program', token: string): string {
+export function getShareLink(
+  type: 'portal' | 'anamnez' | 'takip' | 'program' | 'gunluk_yasam',
+  token: string
+): string {
   const origin = window.location.origin;
   const path =
     type === 'portal'
@@ -879,6 +942,8 @@ export function getShareLink(type: 'portal' | 'anamnez' | 'takip' | 'program', t
         ? `/form/anamnez/${token}`
         : type === 'takip'
           ? `/form/takip/${token}`
-          : `/program/${token}`;
+          : type === 'gunluk_yasam'
+            ? `/gunluk-yasam/${token}`
+            : `/program/${token}`;
   return `${origin}${path}`;
 }
