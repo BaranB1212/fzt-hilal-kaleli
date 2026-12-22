@@ -22,6 +22,7 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { PatientBottomNav } from '../components/PatientBottomNav';
 import { getFollowUpAccessState } from '../components/PatientPackagesSection';
+import { MediaPreviewModal, PreviewableMedia } from '../components/MediaPreviewModal';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 /** Local-time Monday-start ISO week key (e.g. "2026-W52") */
@@ -58,6 +59,7 @@ export const PublicFollowUpPage: React.FC = () => {
   const [weightKg, setWeightKg] = useState('');
   const [photos, setPhotos] = useState<UploadedImage[]>([]);
   const [saving, setSaving] = useState(false);
+  const [previewMedia, setPreviewMedia] = useState<PreviewableMedia | null>(null);
 
   const currentWeekKey = useMemo(() => getIsoWeekKey(new Date()), []);
   const currentMonthKey = useMemo(() => getMonthKey(new Date()), []);
@@ -584,7 +586,12 @@ export const PublicFollowUpPage: React.FC = () => {
                         key={ph.id}
                         className="relative rounded-xl overflow-hidden border border-[#DDD6CC]"
                       >
-                        <img src={ph.dataUrl} alt={ph.name} className="w-full h-24 object-cover" />
+                        <img
+                          src={ph.dataUrl}
+                          alt={ph.name}
+                          onClick={() => setPreviewMedia(ph)}
+                          className="w-full h-24 object-cover cursor-zoom-in"
+                        />
                         <button
                           type="button"
                           onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== ph.id))}
@@ -720,7 +727,8 @@ export const PublicFollowUpPage: React.FC = () => {
                             key={ph.id}
                             src={ph.dataUrl}
                             alt={ph.name}
-                            className="w-14 h-14 object-cover rounded-lg border border-[#DDD6CC] shrink-0"
+                            onClick={() => setPreviewMedia(ph)}
+                            className="w-14 h-14 object-cover rounded-lg border border-[#DDD6CC] shrink-0 cursor-zoom-in"
                           />
                         ))}
                       </div>
@@ -739,6 +747,7 @@ export const PublicFollowUpPage: React.FC = () => {
         </div>
       </div>
       <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="takip" />
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 };

@@ -70,6 +70,12 @@ import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
+import {
+  MediaPreviewModal,
+  PreviewableMedia,
+  downloadOrShareDataUrl,
+  isPdfMedia,
+} from '../components/MediaPreviewModal';
 import { ClinicalAnalysisResult, fixLegacyMojibake, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import { downloadPatientMediaZip, uploadPatientFilesToDrive } from '../lib/driveBackup';
@@ -106,7 +112,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [tab, setTab] = useState<TabId>('ozet');
   const [copiedKey, setCopiedKey] = useState('');
   const [quickNote, setQuickNote] = useState(patient.quickClinicianNote || '');
-  const [lightboxImg, setLightboxImg] = useState<string | null>(null);
+  const [previewMedia, setPreviewMedia] = useState<PreviewableMedia | null>(null);
   const [mediaArchiveBusy, setMediaArchiveBusy] = useState(false);
   const [mediaArchiveMsg, setMediaArchiveMsg] = useState('');
 
@@ -1592,51 +1598,77 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   {patient.anamnesis.imaging.images.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {patient.anamnesis.imaging.images.map((img) => {
-                        const isPdf = img.type === 'rapor_pdf' || img.mimeType === 'application/pdf';
+                        const isPdf = isPdfMedia(img);
                         return (
-                          <div key={img.id} className="relative group">
+                          <div
+                            key={img.id}
+                            className="relative group rounded-xl border border-[#DDD6CC] bg-white overflow-hidden flex flex-col"
+                          >
                             <button
                               type="button"
                               onClick={() => handleDeleteMedicalImage(img.id)}
                               title="Bu dosyayı veritabanından sil"
-                              className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-[#9E3223]/90 hover:bg-[#7D2418] text-white flex items-center justify-center shadow-sm cursor-pointer"
+                              className="absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-[#9E3223]/90 hover:bg-[#7D2418] text-white flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                             {isPdf ? (
-                              <a
-                                href={img.dataUrl}
-                                download={img.name}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex flex-col items-center justify-center p-3 h-28 rounded-xl border border-[#E6CBB5] bg-[#FDF8F4] hover:border-[#8A4F2B] text-center gap-1"
+                              <button
+                                type="button"
+                                onClick={() => setPreviewMedia(img)}
+                                className="flex flex-col items-center justify-center p-3 h-28 w-full bg-[#FDF8F4] hover:bg-[#FAF0E6] text-center gap-1 cursor-pointer"
                               >
                                 <FileText className="w-6 h-6 text-[#8A4F2B]" />
-                                <span className="text-[11px] font-bold text-[#4A2E1B] line-clamp-2">{img.name}</span>
-                                <span className="text-[10px] font-semibold text-[#8A4F2B]">PDF Raporu Aç / İndir</span>
-                              </a>
+                                <span className="text-[11px] font-bold text-[#4A2E1B] line-clamp-2 break-words">
+                                  {img.name}
+                                </span>
+                                <span className="text-[10px] font-semibold text-[#8A4F2B]">
+                                  PDF Önizle
+                                </span>
+                              </button>
                             ) : img.dataUrl ? (
-                              <div className="relative">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewMedia(img)}
+                                className="relative block w-full h-28 bg-black cursor-zoom-in"
+                              >
                                 <img
                                   src={img.dataUrl}
                                   alt={img.name}
-                                  onClick={() => setLightboxImg(img.dataUrl)}
-                                  className="w-full h-28 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in bg-black"
+                                  className="w-full h-full object-cover"
                                 />
                                 {img.type === 'dicom' && (
                                   <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[#FDE68A] text-[9px] font-bold">
                                     DICOM
                                   </span>
                                 )}
-                              </div>
+                              </button>
                             ) : (
-                              <div className="flex flex-col items-center justify-center p-2 h-28 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-center">
+                              <div className="flex flex-col items-center justify-center p-2 h-28 bg-[#FAF8F5] text-center">
                                 <span className="text-[10px] font-bold text-[#25423B]">DICOM Kesit</span>
                                 <span className="text-[10px] text-[#5C6763] line-clamp-3 mt-1">{img.note || img.name}</span>
                               </div>
                             )}
+                            {img.dataUrl && (
+                              <div className="grid grid-cols-2 border-t border-[#EAE5DC] text-[10px] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewMedia(img)}
+                                  className="py-1.5 text-[#25423B] hover:bg-[#EBF2EF] cursor-pointer border-r border-[#EAE5DC]"
+                                >
+                                  Önizle
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadOrShareDataUrl(img.dataUrl, img.name, isPdf ? 'application/pdf' : img.mimeType)}
+                                  className="py-1.5 text-[#8A4F2B] hover:bg-[#FDF8F4] cursor-pointer"
+                                >
+                                  İndir
+                                </button>
+                              </div>
+                            )}
                             {img.note && (
-                              <div className="text-[10px] text-[#5C6763] truncate mt-1" title={img.note}>
+                              <div className="px-2 py-1 text-[10px] text-[#5C6763] truncate border-t border-[#F0ECE4]" title={img.note}>
                                 {img.note}
                               </div>
                             )}
@@ -2641,7 +2673,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         key={ph.id}
                         src={ph.dataUrl}
                         alt={ph.name}
-                        onClick={() => setLightboxImg(ph.dataUrl)}
+                        onClick={() => setPreviewMedia(ph)}
                         className="w-20 h-20 object-cover rounded-xl border border-[#DDD6CC] cursor-zoom-in"
                       />
                     ))}
@@ -3264,15 +3296,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         </div>
       )}
 
-      {/* Lightbox */}
-      {lightboxImg && (
-        <div
-          onClick={() => setLightboxImg(null)}
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 cursor-zoom-out"
-        >
-          <img src={lightboxImg} alt="Büyütülmüş görsel" className="max-h-[90vh] max-w-[90vw] rounded-2xl shadow-2xl" />
-        </div>
-      )}
+      {/* Universal PDF & Image Preview / Download Modal */}
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 };

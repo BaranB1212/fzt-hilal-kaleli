@@ -785,6 +785,45 @@ export async function downloadReportPdf(opts: {
 
   const pdfBytes = await doc.save();
   const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
+  const file = new File([blob], filename, { type: 'application/pdf' });
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isIosOrPwa =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (typeof navigator !== 'undefined' &&
+      navigator.platform === 'MacIntel' &&
+      navigator.maxTouchPoints > 1) ||
+    Boolean(typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches);
+
+  if (isIosOrPwa) {
+    try {
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+      if (nav?.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({ files: [file], title: filename });
+        return filename;
+      }
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return filename;
+      // Fallback to new tab blob viewer if share fails (e.g. NotAllowedError after async font load)
+    }
+    const iosUrl = URL.createObjectURL(blob);
+    const opened = window.open(iosUrl, '_blank', 'noopener,noreferrer');
+    if (opened) {
+      window.setTimeout(() => URL.revokeObjectURL(iosUrl), 60_000);
+      return filename;
+    }
+    const fallbackA = document.createElement('a');
+    fallbackA.href = iosUrl;
+    fallbackA.download = filename;
+    document.body.appendChild(fallbackA);
+    fallbackA.click();
+    document.body.removeChild(fallbackA);
+    window.setTimeout(() => URL.revokeObjectURL(iosUrl), 60_000);
+    return filename;
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -792,6 +831,6 @@ export async function downloadReportPdf(opts: {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return filename;
 }

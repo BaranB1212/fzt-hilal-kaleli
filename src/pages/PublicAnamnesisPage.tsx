@@ -35,6 +35,12 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { PatientBottomNav } from '../components/PatientBottomNav';
 import { BodyMap, type PainLevel } from '../components/BodyMap';
+import {
+  MediaPreviewModal,
+  PreviewableMedia,
+  downloadOrShareDataUrl,
+  isPdfMedia,
+} from '../components/MediaPreviewModal';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import { triggerFreePushNotification } from '../lib/notifications';
 
@@ -158,6 +164,7 @@ export const PublicAnamnesisPage: React.FC = () => {
   const [uploadNotice, setUploadNotice] = useState('');
   const [stepErrors, setStepErrors] = useState<string[]>([]);
   const [missingKeys, setMissingKeys] = useState<Record<string, boolean>>({});
+  const [previewMedia, setPreviewMedia] = useState<PreviewableMedia | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -1300,34 +1307,64 @@ export const PublicAnamnesisPage: React.FC = () => {
                           : img.type === 'rapor'
                             ? 'Rapor Görseli'
                             : 'MR / Röntgen';
+                    const isPdfItem = isPdfMedia(img);
                     return (
                       <div key={img.id} className="relative group rounded-xl overflow-hidden border border-[#DDD6CC] bg-white flex flex-col">
-                        {isPdf || !img.dataUrl ? (
-                          <div className="w-full h-24 bg-[#FDF8F4] flex flex-col items-center justify-center p-2 text-center">
+                        {isPdfItem || !img.dataUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => img.dataUrl && setPreviewMedia(img)}
+                            className={`w-full h-24 bg-[#FDF8F4] flex flex-col items-center justify-center p-2 text-center ${img.dataUrl ? 'cursor-pointer hover:bg-[#FAF0E6]' : ''}`}
+                          >
                             <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-[#8A4F2B] text-white">
                               {badgeLabel}
                             </span>
                             <span className="text-[11px] font-semibold text-[#4A2E1B] line-clamp-2 mt-1">
                               {img.name}
                             </span>
-                          </div>
+                          </button>
                         ) : (
-                          <img src={img.dataUrl} alt={img.name} className="w-full h-24 object-cover bg-black" />
+                          <button
+                            type="button"
+                            onClick={() => setPreviewMedia(img)}
+                            className="w-full h-24 bg-black cursor-zoom-in block"
+                          >
+                            <img src={img.dataUrl} alt={img.name} className="w-full h-24 object-cover w-full" />
+                          </button>
                         )}
                         <div className="px-2 py-1 text-[10px] text-[#5C6763] truncate border-t border-[#F0ECE4]">
                           <strong className="text-[#25423B]">{badgeLabel}</strong>
                           {img.note ? ` • ${img.note}` : ` • ${img.name}`}
                         </div>
+                        {img.dataUrl && (
+                          <div className="grid grid-cols-2 border-t border-[#F0ECE4] text-[10px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewMedia(img)}
+                              className="py-1.5 text-[#25423B] hover:bg-[#EBF2EF] cursor-pointer border-r border-[#F0ECE4]"
+                            >
+                              Önizle
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void downloadOrShareDataUrl(img.dataUrl, img.name, isPdfItem ? 'application/pdf' : img.mimeType)}
+                              className="py-1.5 text-[#8A4F2B] hover:bg-[#FDF8F4] cursor-pointer"
+                            >
+                              İndir
+                            </button>
+                          </div>
+                        )}
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={(e) => {
+                            e.stopPropagation();
                             updateForm({
                               imaging: {
                                 ...form.imaging,
                                 images: form.imaging.images.filter((x) => x.id !== img.id),
                               },
-                            })
-                          }
+                            });
+                          }}
                           className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-[#C94A38] text-white cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1939,6 +1976,7 @@ export const PublicAnamnesisPage: React.FC = () => {
         </div>
       </main>
       <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="anamnez" />
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 };
