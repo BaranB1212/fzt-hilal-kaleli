@@ -16,6 +16,8 @@ import {
   findPatientByToken,
   formatDateTr,
   generateId,
+  getCachedPackages,
+  getCachedPatientByToken,
   loadPackages,
   patchPatientFromPortal,
 } from '../lib/storage';
@@ -65,15 +67,29 @@ export const PublicFollowUpPage: React.FC = () => {
   const currentMonthKey = useMemo(() => getMonthKey(new Date()), []);
 
   useEffect(() => {
-    (async () => {
-      const [p, pkgs] = await Promise.all([
-        token ? findPatientByToken(token) : Promise.resolve(null),
-        loadPackages(),
-      ]);
-      if (p) setPatient(p);
-      setPackages(pkgs);
+    let active = true;
+    const cachedP = token ? getCachedPatientByToken(token) : null;
+    if (cachedP) {
+      setPatient(cachedP);
+      setPackages(getCachedPackages());
       setLoading(false);
+    }
+    (async () => {
+      try {
+        const [p, pkgs] = await Promise.all([
+          token ? findPatientByToken(token) : Promise.resolve(null),
+          loadPackages(),
+        ]);
+        if (!active) return;
+        if (p) setPatient(p);
+        setPackages(pkgs);
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   const followUpAccess = useMemo(

@@ -28,6 +28,9 @@ import {
   compressImageFile,
   findPatientByToken,
   generateId,
+  getCachedPackages,
+  getCachedPatientByToken,
+  getCachedSettings,
   loadPackages,
   loadSettings,
   savePatient,
@@ -168,24 +171,46 @@ export const PublicAnamnesisPage: React.FC = () => {
   const [previewMedia, setPreviewMedia] = useState<PreviewableMedia | null>(null);
 
   useEffect(() => {
-    (async () => {
-      const [p, s, pkgs] = await Promise.all([
-        token ? findPatientByToken(token) : Promise.resolve(null),
-        loadSettings(),
-        loadPackages(),
-      ]);
-      setSettings(s);
-      setPackages(pkgs.filter((pk) => pk.active && pk.showInPatientForm));
-      if (p) {
-        setPatient(p);
-        const base = p.anamnesis ? { ...p.anamnesis } : createEmptyAnamnesis(p.id);
-        if (!base.contactPhone && p.phone) base.contactPhone = p.phone;
-        if (!base.answered) base.answered = {};
-        if (!base.painIntensity) base.painIntensity = {};
-        setForm(base);
-      }
+    let active = true;
+    const buildForm = (p: Patient): AnamnesisForm => {
+      const base = p.anamnesis ? { ...p.anamnesis } : createEmptyAnamnesis(p.id);
+      if (!base.contactPhone && p.phone) base.contactPhone = p.phone;
+      if (!base.answered) base.answered = {};
+      if (!base.painIntensity) base.painIntensity = {};
+      return base;
+    };
+
+    const cachedP = token ? getCachedPatientByToken(token) : null;
+    if (cachedP) {
+      setPatient(cachedP);
+      setSettings(getCachedSettings());
+      setPackages(getCachedPackages().filter((pk) => pk.active && pk.showInPatientForm));
+      setForm(buildForm(cachedP));
       setLoading(false);
+    }
+
+    (async () => {
+      try {
+        const [p, s, pkgs] = await Promise.all([
+          token ? findPatientByToken(token) : Promise.resolve(null),
+          loadSettings(),
+          loadPackages(),
+        ]);
+        if (!active) return;
+        setSettings(s);
+        setPackages(pkgs.filter((pk) => pk.active && pk.showInPatientForm));
+        if (p) {
+          setPatient(p);
+          setForm((prev) => prev || buildForm(p));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   if (loading) {

@@ -18,6 +18,8 @@ import {
 import {
   appendActivity,
   findPatientByToken,
+  getCachedPackages,
+  getCachedPatientByToken,
   loadPackages,
   patchPatientFromPortal,
   recordPatientPresence,
@@ -52,6 +54,12 @@ export const PublicDailyLifePage: React.FC = () => {
   };
 
   useEffect(() => {
+    const cachedP = token ? getCachedPatientByToken(token) : null;
+    if (cachedP) {
+      setPatient(cachedP);
+      setPackages(getCachedPackages());
+      setLoading(false);
+    }
     void loadData(true);
   }, [token]);
 

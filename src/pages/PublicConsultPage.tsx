@@ -6,6 +6,9 @@ import {
   appendActivity,
   findPatientByToken,
   generateId,
+  getCachedPackages,
+  getCachedPatientByToken,
+  getCachedSettings,
   loadPackages,
   loadSettings,
   patchPatientFromPortal,
@@ -37,20 +40,35 @@ export const PublicConsultPage: React.FC = () => {
   }, [token]);
 
   useEffect(() => {
+    let active = true;
+    const cachedP = token ? getCachedPatientByToken(token) : null;
+    if (cachedP) {
+      setPatient(cachedP);
+      setPackages(getCachedPackages());
+      setSettings(getCachedSettings());
+      setLoading(false);
+    }
     Promise.all([loadPackages(), loadSettings()])
       .then(([pkgs, st]) => {
+        if (!active) return;
         setPackages(pkgs);
         setSettings(st);
       })
       .catch(() => {});
 
     (async () => {
-      if (token) {
-        const p = await findPatientByToken(token);
-        if (p) setPatient(p);
+      try {
+        if (token) {
+          const p = await findPatientByToken(token);
+          if (active && p) setPatient(p);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
     })();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   // Real-time auto-refresh (Supabase Realtime + 6s visible-tab fallback polling)

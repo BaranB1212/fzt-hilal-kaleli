@@ -33,8 +33,28 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (cachedClient && cachedKey === sig) return cachedClient;
   cachedClient = createClient(url, anonKey, {
     global: {
-      // Never serve stale cached REST responses on iOS Safari / Android Chrome / PWA
-      fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
+      // Never serve stale cached REST responses on iOS Safari / Android Chrome / PWA,
+      // and enforce a hard 12s timeout so stalled mobile connections never freeze loading screens.
+      fetch: async (input, init) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12_000);
+        const outerSignal = init?.signal;
+        const onOuterAbort = () => controller.abort();
+        if (outerSignal) {
+          if (outerSignal.aborted) {
+            clearTimeout(timer);
+            controller.abort();
+          } else {
+            outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+          }
+        }
+        try {
+          return await fetch(input, { ...init, cache: 'no-store', signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+          if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+        }
+      },
     },
   });
   cachedKey = sig;

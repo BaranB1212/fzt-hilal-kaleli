@@ -179,6 +179,31 @@ function writeLocal<T>(key: string, value: T): void {
   }
 }
 
+function cacheSinglePatientLocally(patient: Patient): void {
+  const list = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const idx = list.findIndex((p) => p.id === patient.id || p.token === patient.token);
+  const next = idx >= 0 ? list.map((p, i) => (i === idx ? patient : p)) : [patient, ...list];
+  writeLocal(KEYS.PATIENTS, next);
+}
+
+/** Synchronous 0ms cache readers so patient portal & form pages never freeze on spinners. */
+export function getCachedPatientByToken(token: string): Patient | null {
+  if (!token) return null;
+  const list = readLocal<Patient[]>(KEYS.PATIENTS, []);
+  const found = list.find((p) => p.token === token && !p.deletedAt);
+  return found ? healPatientMedia(found) : null;
+}
+
+export function getCachedPackages(): ServicePackage[] {
+  const local = readLocal<ServicePackage[] | null>(KEYS.PACKAGES, null);
+  return local && local.length > 0 ? local : DEFAULT_PACKAGES;
+}
+
+export function getCachedSettings(): ClinicSettings {
+  const localRaw = { ...DEFAULT_CLINIC_SETTINGS, ...readLocal<Partial<ClinicSettings>>(KEYS.SETTINGS, {}) };
+  return { ...localRaw, geminiApiKey: readDedicatedGeminiKey() || localRaw.geminiApiKey || '' };
+}
+
 // ================= SETTINGS =================
 // Dedicated device-only key slot: nothing else in the app ever overwrites it (fixes "API key kayboluyor").
 const GEMINI_LOCAL_KEY = 'fzt_gemini_api_key_v2';
@@ -501,14 +526,16 @@ export async function loadPatients(): Promise<Patient[]> {
 
 export async function savePatientWithStatus(
   patient: Patient,
-  options?: { forceFields?: (keyof Patient)[] }
-): Promise<{ patients: Patient[]; cloudSaved: boolean }> {
+  options?: { forceFields?: (keyof Patient)[]; skipRemoteRefetch?: boolean; remoteSnapshot?: Patient }
+): Promise<{ patients: Patient[]; cloudSaved: boolean; savedPatient: Patient }> {
   const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
   const prevLocal = cachedList.find((p) => p.id === patient.id);
   let toSave: Patient = patient;
 
   const sb = getSupabaseClient();
-  if (sb) {
+  if (options?.skipRemoteRefetch && options?.remoteSnapshot) {
+    toSave = mergePatientThreeWay(prevLocal, patient, options.remoteSnapshot, options.forceFields);
+  } else if (sb) {
     try {
       const { data } = await sb
         .from('patients')
@@ -528,7 +555,7 @@ export async function savePatientWithStatus(
   const next = idx >= 0 ? cachedList.map((p) => (p.id === toSave.id ? toSave : p)) : [toSave, ...cachedList];
   writeLocal(KEYS.PATIENTS, next);
   const cloudSaved = sb ? await upsertPatientRowToSupabase(toSave) : true;
-  return { patients: next, cloudSaved };
+  return { patients: next, cloudSaved, savedPatient: toSave };
 }
 
 export async function savePatient(
@@ -581,51 +608,95 @@ export async function deletePatientById(patientId: string): Promise<Patient[]> {
 }
 
 export async function findPatientByToken(token: string): Promise<Patient | null> {
+  if (!token) return null;
   const sb = getSupabaseClient();
   if (sb) {
     try {
       const { data } = await sb.from('patients').select('data').eq('token', token).maybeSingle();
       if (data?.data) {
         const found = healPatientMedia(data.data as Patient);
-        return found.deletedAt ? null : found;
+        if (found.deletedAt) return null;
+        cacheSinglePatientLocally(found);
+        return found;
       }
     } catch {
-      // fallback
+      // Fall back directly to local single-patient cache (never stall downloading every patient)
     }
   }
-  const all = await loadPatients();
-  const found = all.find((p) => p.token === token && !p.deletedAt) || null;
-  return found;
+  return getCachedPatientByToken(token);
 }
 
+// Per-token write serialization queue prevents presence heartbeats & user clicks from racing
+const portalPatchQueues = new Map<string, Promise<unknown>>();
+
 /**
- * Safely applies a patient-side update (notifications read, message, workout log, presence, account info)
- * on top of the LATEST row fetched from Supabase, while preserving clinician-owned fields
+ * Safely applies a patient-side update (notifications read/delete, message, workout log, presence, account info)
+ * on top of the LATEST row fetched from Supabase, serialized per token, while preserving clinician-owned fields
  * (programs, subscriptions, payments, reports, AI analyses) so stale browser tabs NEVER overwrite
  * a newly published exercise program.
  */
 export async function patchPatientFromPortal(
   token: string,
-  mutator: (latest: Patient) => Patient
+  mutator: (latest: Patient) => Patient,
+  options?: { forceFields?: (keyof Patient)[] }
 ): Promise<Patient | null> {
-  const latest = await findPatientByToken(token);
-  if (!latest || latest.deletedAt) return null;
-  const mutated = mutator(latest);
-  const safeNext: Patient = {
-    ...mutated,
-    programs: latest.programs,
-    draftProgram: latest.draftProgram,
-    subscriptions: latest.subscriptions,
-    payments: latest.payments,
-    clinicianReport: latest.clinicianReport,
-    aiAnalyses: latest.aiAnalyses,
-    assignedPackageId: latest.assignedPackageId,
-    agreedFee: latest.agreedFee,
-    status: latest.status,
-    deletedAt: latest.deletedAt,
-  };
-  await savePatient(safeNext);
-  return safeNext;
+  const prev = portalPatchQueues.get(token) || Promise.resolve();
+  const run = prev
+    .catch(() => {})
+    .then(async () => {
+      const latest = (await findPatientByToken(token)) || getCachedPatientByToken(token);
+      if (!latest || latest.deletedAt) return null;
+      const mutated = mutator(latest);
+      const safeNext: Patient = {
+        ...mutated,
+        programs: latest.programs,
+        draftProgram: latest.draftProgram,
+        subscriptions: latest.subscriptions,
+        payments: latest.payments,
+        clinicianReport: latest.clinicianReport,
+        aiAnalyses: latest.aiAnalyses,
+        assignedPackageId: latest.assignedPackageId,
+        agreedFee: latest.agreedFee,
+        status: latest.status,
+        deletedAt: latest.deletedAt,
+      };
+
+      // CRITICAL: Diff against `latest` (NOT stale prevLocal) so fields like
+      // `patientNotifications: []` or `{ read: true }` are ALWAYS written and NEVER reverted.
+      const forcedSet = new Set<keyof Patient>(options?.forceFields || []);
+      const allKeys = new Set<keyof Patient>([
+        ...(Object.keys(latest) as (keyof Patient)[]),
+        ...(Object.keys(safeNext) as (keyof Patient)[]),
+      ]);
+      for (const k of allKeys) {
+        if (k === 'activities' || k === 'lastPatientActivityAt' || k === 'lastClinicianTouchAt') {
+          continue;
+        }
+        try {
+          if (JSON.stringify(safeNext[k]) !== JSON.stringify(latest[k])) {
+            forcedSet.add(k);
+          }
+        } catch {
+          forcedSet.add(k);
+        }
+      }
+
+      const res = await savePatientWithStatus(safeNext, {
+        forceFields: Array.from(forcedSet),
+        skipRemoteRefetch: true,
+        remoteSnapshot: latest,
+      });
+      return res.savedPatient;
+    });
+
+  portalPatchQueues.set(token, run);
+  try {
+    return await run;
+  } finally {
+    if (portalPatchQueues.get(token) === run) {
+      portalPatchQueues.delete(token);
+    }
+  }
 }
 
 export async function authenticatePatient(

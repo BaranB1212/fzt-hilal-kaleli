@@ -19,6 +19,8 @@ import {
   findPatientByToken,
   formatDateTr,
   generateId,
+  getCachedPackages,
+  getCachedPatientByToken,
   loadPackages,
   patchPatientFromPortal,
   recordPatientPresence,
@@ -74,30 +76,43 @@ export const PublicProgramPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadPackages().then(setPackages).catch(() => {});
+    let active = true;
+    const cachedP = token ? getCachedPatientByToken(token) : null;
+    if (cachedP) {
+      setPatient(cachedP);
+      setPackages(getCachedPackages());
+      setLoading(false);
+    }
+    loadPackages().then((pkgs) => { if (active) setPackages(pkgs); }).catch(() => {});
     (async () => {
-      if (token) {
-        const p = await findPatientByToken(token);
-        if (p) {
-          setPatient(p);
-          recordPatientPresence(p, 'Egzersiz programını açtı').then(setPatient).catch(() => {});
-          const prgEx = p.programs?.[0]?.exercises || [];
-          if (prgEx.length > 0) {
-            prefetchCoachCues(
-              [
-                buildExerciseIntroCue(prgEx[0]),
-                WORKOUT_CORE_CUES.start,
-                WORKOUT_CORE_CUES.startHold,
-                WORKOUT_CORE_CUES.rest,
-                ...(prgEx[1] ? [buildNextExerciseCue(prgEx[1].exerciseName)] : []),
-              ],
-              'voice'
-            );
+      try {
+        if (token) {
+          const p = await findPatientByToken(token);
+          if (active && p) {
+            setPatient(p);
+            recordPatientPresence(p, 'Egzersiz programını açtı').then((u) => { if (active) setPatient(u); }).catch(() => {});
+            const prgEx = p.programs?.[0]?.exercises || [];
+            if (prgEx.length > 0) {
+              prefetchCoachCues(
+                [
+                  buildExerciseIntroCue(prgEx[0]),
+                  WORKOUT_CORE_CUES.start,
+                  WORKOUT_CORE_CUES.startHold,
+                  WORKOUT_CORE_CUES.rest,
+                  ...(prgEx[1] ? [buildNextExerciseCue(prgEx[1].exerciseName)] : []),
+                ],
+                'voice'
+              );
+            }
           }
         }
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
     })();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   // Real-time auto-refresh (Supabase Realtime + 8s visible-tab fallback) + 90s presence heartbeat
@@ -127,7 +142,7 @@ export const PublicProgramPage: React.FC = () => {
       if (document.visibilityState === 'visible') {
         findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
       }
-    }, 8000);
+    }, 20_000);
 
     const heartbeat = window.setInterval(() => {
       if (document.visibilityState === 'visible') {

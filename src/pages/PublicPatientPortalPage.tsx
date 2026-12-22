@@ -28,6 +28,9 @@ import {
   findPatientByToken,
   formatDateTr,
   generateId,
+  getCachedPackages,
+  getCachedPatientByToken,
+  getCachedSettings,
   loadPackages,
   loadPatients,
   loadSettings,
@@ -83,6 +86,13 @@ export const PublicPatientPortalPage: React.FC = () => {
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [confirmClearNotifs, setConfirmClearNotifs] = useState(false);
   const [clearingNotifs, setClearingNotifs] = useState(false);
+  const [markingNotifs, setMarkingNotifs] = useState(false);
+
+  // Guard polling/Realtime so background reads NEVER overwrite in-flight or just-completed user actions
+  const inFlightWriteCountRef = React.useRef(0);
+  const lastWriteAtRef = React.useRef(0);
+  const canApplyBackgroundSync = () =>
+    inFlightWriteCountRef.current === 0 && Date.now() - lastWriteAtRef.current >= 4500;
 
   const handleOpenAccount = () => {
     if (!patient) return;
@@ -214,23 +224,42 @@ export const PublicPatientPortalPage: React.FC = () => {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
-    (async () => {
-      const [p, pkgs, setts] = await Promise.all([
-        token ? findPatientByToken(token) : Promise.resolve(null),
-        loadPackages(),
-        loadSettings(),
-      ]);
-      if (p) {
-        setPatient(p);
-        recordPatientPresence(p, 'Danışan portalını görüntüledi').then(setPatient).catch(() => {});
-      }
-      setPackages(pkgs);
-      setSettings(setts);
+    let active = true;
+    const cached = token ? getCachedPatientByToken(token) : null;
+    if (cached) {
+      setPatient(cached);
+      setPackages(getCachedPackages());
+      setSettings(getCachedSettings());
       setLoading(false);
+    }
+    (async () => {
+      try {
+        const [p, pkgs, setts] = await Promise.all([
+          token ? findPatientByToken(token) : Promise.resolve(null),
+          loadPackages(),
+          loadSettings(),
+        ]);
+        if (!active) return;
+        if (p && canApplyBackgroundSync()) {
+          setPatient(p);
+          recordPatientPresence(p, 'Danışan portalını görüntüledi')
+            .then((u) => {
+              if (active && canApplyBackgroundSync()) setPatient(u);
+            })
+            .catch(() => {});
+        }
+        setPackages(pkgs);
+        setSettings(setts);
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
-  // Real-time auto-refresh (Supabase Realtime + 8s visible-tab fallback) + 90s live presence heartbeat
+  // Real-time auto-refresh (Supabase Realtime + 20s visible-tab fallback) + 90s live presence heartbeat
   useEffect(() => {
     if (!token) return;
     const sb = getSupabaseClient();
@@ -243,7 +272,12 @@ export const PublicPatientPortalPage: React.FC = () => {
             'postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'patients', filter: `token=eq.${token}` },
             () => {
-              findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+              if (!canApplyBackgroundSync()) return;
+              findPatientByToken(token)
+                .then((p) => {
+                  if (p && canApplyBackgroundSync()) setPatient(p);
+                })
+                .catch(() => {});
             }
           )
           .subscribe();
@@ -254,26 +288,36 @@ export const PublicPatientPortalPage: React.FC = () => {
     }
 
     const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        findPatientByToken(token).then((p) => { if (p) setPatient(p); }).catch(() => {});
+      if (document.visibilityState === 'visible' && canApplyBackgroundSync()) {
+        findPatientByToken(token)
+          .then((p) => {
+            if (p && canApplyBackgroundSync()) setPatient(p);
+          })
+          .catch(() => {});
       }
-    }, 8000);
+    }, 20_000);
 
     const heartbeat = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        findPatientByToken(token).then((p) => {
-          if (p) recordPatientPresence(p, 'Danışan portalında aktif').catch(() => {});
-        }).catch(() => {});
+      if (document.visibilityState === 'visible' && canApplyBackgroundSync()) {
+        findPatientByToken(token)
+          .then((p) => {
+            if (p && canApplyBackgroundSync()) {
+              recordPatientPresence(p, 'Danışan portalında aktif').catch(() => {});
+            }
+          })
+          .catch(() => {});
       }
     }, 90_000);
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && canApplyBackgroundSync()) {
         refreshPortal().catch(() => {});
       }
     };
     const onFocus = () => {
-      refreshPortal().catch(() => {});
+      if (canApplyBackgroundSync()) {
+        refreshPortal().catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
@@ -343,27 +387,87 @@ export const PublicPatientPortalPage: React.FC = () => {
   }, [token, Boolean(patient)]);
 
   const handleMarkNotificationsRead = async (notifId?: string) => {
-    if (!patient || !patient.patientNotifications?.length) return;
-    const updated = await patchPatientFromPortal(patient.token, (latest) => ({
-      ...latest,
-      patientNotifications: (latest.patientNotifications || []).map((n) =>
-        !notifId || n.id === notifId ? { ...n, read: true } : n
-      ),
-    }));
-    if (updated) setPatient(updated);
+    if (!patient || !patient.patientNotifications?.length || markingNotifs) return;
+    setMarkingNotifs(true);
+    // 0ms optimistic UI update so badge/cards react instantaneously with zero freeze
+    setPatient((prev) =>
+      prev
+        ? {
+            ...prev,
+            patientNotifications: (prev.patientNotifications || []).map((n) =>
+              !notifId || n.id === notifId ? { ...n, read: true } : n
+            ),
+          }
+        : prev
+    );
+    inFlightWriteCountRef.current += 1;
+    try {
+      const updated = await patchPatientFromPortal(
+        patient.token,
+        (latest) => ({
+          ...latest,
+          patientNotifications: (latest.patientNotifications || []).map((n) =>
+            !notifId || n.id === notifId ? { ...n, read: true } : n
+          ),
+        }),
+        { forceFields: ['patientNotifications'] }
+      );
+      if (updated) setPatient(updated);
+    } finally {
+      lastWriteAtRef.current = Date.now();
+      inFlightWriteCountRef.current = Math.max(0, inFlightWriteCountRef.current - 1);
+      setMarkingNotifs(false);
+    }
+  };
+
+  const handleDeleteSingleNotification = async (notifId: string) => {
+    if (!patient) return;
+    // 0ms optimistic removal
+    setPatient((prev) =>
+      prev
+        ? {
+            ...prev,
+            patientNotifications: (prev.patientNotifications || []).filter((n) => n.id !== notifId),
+          }
+        : prev
+    );
+    inFlightWriteCountRef.current += 1;
+    try {
+      const updated = await patchPatientFromPortal(
+        patient.token,
+        (latest) => ({
+          ...latest,
+          patientNotifications: (latest.patientNotifications || []).filter((n) => n.id !== notifId),
+        }),
+        { forceFields: ['patientNotifications'] }
+      );
+      if (updated) setPatient(updated);
+    } finally {
+      lastWriteAtRef.current = Date.now();
+      inFlightWriteCountRef.current = Math.max(0, inFlightWriteCountRef.current - 1);
+    }
   };
 
   const handleClearAllNotifications = async () => {
-    if (!patient) return;
+    if (!patient || clearingNotifs) return;
     setClearingNotifs(true);
+    setConfirmClearNotifs(false);
+    // 0ms optimistic clear
+    setPatient((prev) => (prev ? { ...prev, patientNotifications: [] } : prev));
+    inFlightWriteCountRef.current += 1;
     try {
-      const updated = await patchPatientFromPortal(patient.token, (latest) => ({
-        ...latest,
-        patientNotifications: [],
-      }));
+      const updated = await patchPatientFromPortal(
+        patient.token,
+        (latest) => ({
+          ...latest,
+          patientNotifications: [],
+        }),
+        { forceFields: ['patientNotifications'] }
+      );
       if (updated) setPatient(updated);
-      setConfirmClearNotifs(false);
     } finally {
+      lastWriteAtRef.current = Date.now();
+      inFlightWriteCountRef.current = Math.max(0, inFlightWriteCountRef.current - 1);
       setClearingNotifs(false);
     }
   };
@@ -686,15 +790,27 @@ export const PublicPatientPortalPage: React.FC = () => {
                           {formatDateTr(n.createdAt)} • {n.summary}
                         </div>
                       </div>
-                      {!n.read && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!n.read && (
+                          <button
+                            type="button"
+                            disabled={markingNotifs}
+                            onClick={() => handleMarkNotificationsRead(n.id)}
+                            className="text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer disabled:opacity-50"
+                          >
+                            Okundu ✓
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleMarkNotificationsRead(n.id)}
-                          className="shrink-0 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
+                          onClick={() => handleDeleteSingleNotification(n.id)}
+                          title="Bu bildirimi sil"
+                          aria-label="Bildirimi sil"
+                          className="p-1.5 rounded-lg text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
                         >
-                          Okundu ✓
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                      </div>
                     </div>
                     {n.changes?.length > 0 && (
                       <ul className="space-y-1 pl-1 text-xs text-[#2B3D37] border-t border-[#F0EAE0] pt-2">
@@ -751,8 +867,9 @@ export const PublicPatientPortalPage: React.FC = () => {
                     {unreadNotifs.length > 0 ? (
                       <button
                         type="button"
+                        disabled={markingNotifs}
                         onClick={() => handleMarkNotificationsRead()}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
                       </button>
@@ -800,8 +917,9 @@ export const PublicPatientPortalPage: React.FC = () => {
               </div>
               <button
                 type="button"
+                disabled={markingNotifs}
                 onClick={() => handleMarkNotificationsRead()}
-                className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
               >
                 <Check className="w-3.5 h-3.5" /> Tümünü Okundu İşaretle
               </button>
