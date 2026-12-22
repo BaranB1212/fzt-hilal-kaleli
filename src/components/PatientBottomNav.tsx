@@ -8,14 +8,15 @@ import {
   Home,
   Lock,
 } from 'lucide-react';
-import { Patient } from '../types/clinic';
-import { getExerciseAccessState } from './PatientPackagesSection';
+import { Patient, ServicePackage } from '../types/clinic';
+import { getExerciseAccessState, getFollowUpAccessState } from './PatientPackagesSection';
 
 export type PatientNavTab = 'portal' | 'anamnez' | 'program' | 'takip' | 'bildirim';
 
 interface PatientBottomNavProps {
   token: string;
   patient?: Patient | null;
+  packages?: ServicePackage[];
   activeTab?: PatientNavTab;
   onOpenNotifications?: () => void;
   onSelectTab?: () => void;
@@ -24,6 +25,7 @@ interface PatientBottomNavProps {
 export const PatientBottomNav: React.FC<PatientBottomNavProps> = ({
   token,
   patient,
+  packages,
   activeTab = 'portal',
   onOpenNotifications,
   onSelectTab,
@@ -31,6 +33,7 @@ export const PatientBottomNav: React.FC<PatientBottomNavProps> = ({
   const navigate = useNavigate();
   const unreadCount = (patient?.patientNotifications || []).filter((n) => !n.read).length;
   const programLocked = patient ? !getExerciseAccessState(patient).hasAccess : false;
+  const showFollowUp = patient ? getFollowUpAccessState(patient, packages).hasAnyTracking : true;
 
   const baseClass =
     'relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-colors cursor-pointer min-h-[48px]';
@@ -48,7 +51,9 @@ export const PatientBottomNav: React.FC<PatientBottomNavProps> = ({
   return (
     <nav
       aria-label="Hızlı erişim"
-      className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+      className={`md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid ${
+        showFollowUp ? 'grid-cols-5' : 'grid-cols-4'
+      } gap-1 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
     >
       <Link
         to={`/danisan/${token}`}
@@ -93,16 +98,18 @@ export const PatientBottomNav: React.FC<PatientBottomNavProps> = ({
         </span>
       </Link>
 
-      <Link
-        to={`/form/takip/${token}`}
-        onClick={() => onSelectTab?.()}
-        className={`${baseClass} ${activeTab === 'takip' ? activeClass : inactiveClass}`}
-      >
-        <Activity className="w-5 h-5" />
-        <span className={`text-[10px] leading-tight truncate max-w-full ${activeTab === 'takip' ? 'font-extrabold' : 'font-semibold'}`}>
-          Kontrol
-        </span>
-      </Link>
+      {showFollowUp && (
+        <Link
+          to={`/form/takip/${token}`}
+          onClick={() => onSelectTab?.()}
+          className={`${baseClass} ${activeTab === 'takip' ? activeClass : inactiveClass}`}
+        >
+          <Activity className="w-5 h-5" />
+          <span className={`text-[10px] leading-tight truncate max-w-full ${activeTab === 'takip' ? 'font-extrabold' : 'font-semibold'}`}>
+            Kontrol
+          </span>
+        </Link>
+      )}
 
       <button
         type="button"

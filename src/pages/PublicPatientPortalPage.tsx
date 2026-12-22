@@ -45,7 +45,12 @@ import {
   showLocalDeviceNotification,
   subscribeDeviceToWebPush,
 } from '../lib/deviceNotifications';
-import { getExerciseAccessState, getSubscriptionStats } from '../components/PatientPackagesSection';
+import {
+  getExerciseAccessState,
+  getFollowUpAccessState,
+  getSubscriptionStats,
+  getSubscriptionTracking,
+} from '../components/PatientPackagesSection';
 import { getSupabaseClient } from '../lib/supabase';
 
 export const PublicPatientPortalPage: React.FC = () => {
@@ -422,6 +427,7 @@ export const PublicPatientPortalPage: React.FC = () => {
   const hasAnamnesis = Boolean(patient.anamnesis);
   const activeProgram = patient.programs[0];
   const exerciseAccess = getExerciseAccessState(patient);
+  const followUpAccess = getFollowUpAccessState(patient, packages);
   const isFemale = patient.anamnesis?.gender === 'Kadin';
   const homeServices = isFemale
     ? packages.filter((p) => p.active && p.category === 'evde_terapi')
@@ -850,8 +856,8 @@ export const PublicPatientPortalPage: React.FC = () => {
           </section>
         )}
 
-        {/* 3 Main Action Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Main Action Cards */}
+        <div className={`grid grid-cols-1 ${followUpAccess.hasAnyTracking ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
           <Link
             to={`/form/anamnez/${patient.token}`}
             className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
@@ -963,26 +969,32 @@ export const PublicPatientPortalPage: React.FC = () => {
             </div>
           )}
 
-          <Link
-            to={`/form/takip/${patient.token}`}
-            className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
-          >
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#FDF8F4] text-[#8A4F2B] flex items-center justify-center">
-                <Activity className="w-5 h-5" />
+          {followUpAccess.hasAnyTracking && (
+            <Link
+              to={`/form/takip/${patient.token}`}
+              className="bg-white rounded-3xl border border-[#E5E0D8] hover:border-[#3B665B] p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#FDF8F4] text-[#8A4F2B] flex items-center justify-center">
+                  <Activity className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#1E2422]">
+                    {followUpAccess.canMonthly
+                      ? '3. Haftalık / Aylık Kontrol'
+                      : '3. Haftalık Kontrol'}
+                  </h2>
+                  <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
+                    Güncel ağrı skorunuzu, egzersiz uyumunuzu ve isterseniz gelişim fotoğrafınızı paylaşın.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-bold text-base text-[#1E2422]">3. Haftalık / Aylık Kontrol</h2>
-                <p className="text-xs text-[#5C6763] mt-1 leading-relaxed">
-                  Güncel ağrı skorunuzu, egzersiz uyumunuzu ve isterseniz gelişim fotoğrafınızı paylaşın.
-                </p>
+              <div className="flex items-center justify-between text-xs font-bold text-[#8A4F2B] pt-2 border-t border-[#F0ECE4]">
+                <span>Kontrol Gönder ({patient.followUps.length})</span>
+                <ArrowRight className="w-4 h-4" />
               </div>
-            </div>
-            <div className="flex items-center justify-between text-xs font-bold text-[#8A4F2B] pt-2 border-t border-[#F0ECE4]">
-              <span>Kontrol Gönder ({patient.followUps.length})</span>
-              <ArrowRight className="w-4 h-4" />
-            </div>
-          </Link>
+            </Link>
+          )}
         </div>
 
         {/* Danışan İlerleme Konumu & Aktif Paketlerim */}
@@ -1020,7 +1032,13 @@ export const PublicPatientPortalPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div
+                  className={`grid grid-cols-2 ${
+                    followUpAccess.hasAnyTracking || patient.followUps.length > 0
+                      ? 'sm:grid-cols-4'
+                      : 'sm:grid-cols-3'
+                  } gap-3`}
+                >
                   <div className="bg-[#F3F7F5] rounded-2xl p-3.5 border border-[#DDE7E2]">
                     <div className="text-[11px] font-semibold text-[#3B665B]">Tamamlanan Seans</div>
                     <div className="font-editorial text-2xl font-bold text-[#1C352E] mt-0.5">
@@ -1039,12 +1057,14 @@ export const PublicPatientPortalPage: React.FC = () => {
                       {typeof latestVas === 'number' ? `${latestVas} / 10` : '—'}
                     </div>
                   </div>
-                  <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#E5E0D8]">
-                    <div className="text-[11px] font-semibold text-[#5C6763]">Kontrol Sayısı</div>
-                    <div className="font-editorial text-2xl font-bold text-[#1E2422] mt-0.5">
-                      {patient.followUps.length} Kontrol
+                  {(followUpAccess.hasAnyTracking || patient.followUps.length > 0) && (
+                    <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#E5E0D8]">
+                      <div className="text-[11px] font-semibold text-[#5C6763]">Kontrol Sayısı</div>
+                      <div className="font-editorial text-2xl font-bold text-[#1E2422] mt-0.5">
+                        {patient.followUps.length} Kontrol
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -1114,6 +1134,25 @@ export const PublicPatientPortalPage: React.FC = () => {
                             </span>
                           </div>
                           <div className="font-bold text-sm text-[#1E2422]">{sub.packageName}</div>
+                          {(() => {
+                            const tr = getSubscriptionTracking(sub, packages);
+                            if (!tr.includesWeeklyTracking && !tr.includesMonthlyTracking) return null;
+                            return (
+                              <div className="flex flex-wrap gap-1">
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    tr.includesMonthlyTracking
+                                      ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                                      : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                  }`}
+                                >
+                                  {tr.includesMonthlyTracking
+                                    ? 'Aylık + Haftalık Takip Dahil'
+                                    : 'Haftalık Takip Dahil'}
+                                </span>
+                              </div>
+                            );
+                          })()}
                           {st.remainingDays !== null && (
                             <div className="text-xs font-bold text-[#25423B]">
                               Kalan Süre: {st.remainingDays} Gün{' '}
@@ -1325,6 +1364,7 @@ export const PublicPatientPortalPage: React.FC = () => {
       <PatientBottomNav
         token={patient.token}
         patient={patient}
+        packages={packages}
         activeTab={showNotifModal ? 'bildirim' : 'portal'}
         onOpenNotifications={() => {
           setConfirmClearNotifs(false);

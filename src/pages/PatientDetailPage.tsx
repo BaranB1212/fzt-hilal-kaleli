@@ -3112,8 +3112,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             </div>
           </div>
 
-          <form onSubmit={handleAddOrUpdatePayment} className="bg-white rounded-3xl border border-[#E5E0D8] p-6 space-y-4 shadow-sm">
-            <div className="flex items-center justify-between">
+          <form onSubmit={handleAddOrUpdatePayment} className="bg-white rounded-3xl border border-[#E5E0D8] p-4 sm:p-6 space-y-4 shadow-sm overflow-hidden min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-editorial text-xl font-bold text-[#3B665B]">
                 {editingPaymentId ? 'Ödeme Kaydını Düzenle' : 'Yeni Paket / Ödeme Kaydı Ekle'}
               </h3>
@@ -3131,7 +3131,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <select
                 value={payPkgId}
                 onChange={(e) => {
@@ -3139,7 +3139,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   const found = packages.find((p) => p.id === e.target.value);
                   if (found) setPayAgreed(String(found.price));
                 }}
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
               >
                 <option value="custom">★ Kişiye Özel Paket Tanımla</option>
                 {packages.map((pkg) => (
@@ -3153,19 +3153,19 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 value={payAgreed}
                 onChange={(e) => setPayAgreed(e.target.value)}
                 placeholder="Söylenen Ücret (TL)"
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+                className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
               />
               <input
                 type="number"
                 value={payPaid}
                 onChange={(e) => setPayPaid(e.target.value)}
                 placeholder="Alınan Tutar (TL)"
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
+                className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm font-semibold"
               />
               <select
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value as PaymentRecord['method'])}
-                className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
               >
                 <option value="Havale / EFT">Havale / EFT</option>
                 <option value="IBAN">IBAN</option>
@@ -3179,26 +3179,32 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 value={customPkgName}
                 onChange={(e) => setCustomPkgName(e.target.value)}
                 placeholder="Kişiye Özel Paket Adı (Örn. 6 Haftalık Özel Menisküs + Pilates)"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#3B665B] bg-[#F3F7F5] text-sm font-medium"
+                className="w-full max-w-full min-w-0 min-h-[42px] px-3.5 py-2.5 rounded-xl border border-[#3B665B] bg-[#F3F7F5] text-sm font-medium"
               />
             )}
-            <div className="flex flex-wrap gap-3">
-              <input
-                type="date"
-                value={payDate}
-                onChange={(e) => setPayDate(e.target.value)}
-                title="Ödeme Tarihi"
-                className="px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-              />
-              <input
-                value={payNote}
-                onChange={(e) => setPayNote(e.target.value)}
-                placeholder="Not (Örn. 1. taksit alındı, kalan ay ortası)"
-                className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-              />
-              <button type="submit" className="px-5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer">
-                {editingPaymentId ? 'Değişiklikleri Kaydet' : 'Ödeme Kaydet'}
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-3 min-w-0">
+                <input
+                  type="date"
+                  value={payDate}
+                  onChange={(e) => setPayDate(e.target.value)}
+                  title="Ödeme Tarihi"
+                  className="w-full max-w-full min-w-0 appearance-none block min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div className="sm:col-span-6 min-w-0">
+                <input
+                  value={payNote}
+                  onChange={(e) => setPayNote(e.target.value)}
+                  placeholder="Not (Örn. 1. taksit alındı, kalan ay ortası)"
+                  className="w-full max-w-full min-w-0 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                />
+              </div>
+              <div className="sm:col-span-3 min-w-0">
+                <button type="submit" className="w-full min-h-[42px] px-5 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer">
+                  {editingPaymentId ? 'Değişiklikleri Kaydet' : 'Ödeme Kaydet'}
+                </button>
+              </div>
             </div>
           </form>
 

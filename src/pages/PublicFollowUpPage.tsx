@@ -9,17 +9,19 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { FollowUpEntry, Patient, UploadedImage } from '../types/clinic';
+import { FollowUpEntry, Patient, ServicePackage, UploadedImage } from '../types/clinic';
 import {
   appendActivity,
   compressImageFile,
   findPatientByToken,
   formatDateTr,
   generateId,
+  loadPackages,
   patchPatientFromPortal,
 } from '../lib/storage';
 import { BrandLogo } from '../components/BrandLogo';
 import { PatientBottomNav } from '../components/PatientBottomNav';
+import { getFollowUpAccessState } from '../components/PatientPackagesSection';
 import { triggerFreePushNotification } from '../lib/notifications';
 
 /** Local-time Monday-start ISO week key (e.g. "2026-W52") */
@@ -42,6 +44,7 @@ function getMonthKey(input: string | Date): string {
 export const PublicFollowUpPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [patient, setPatient] = useState<Patient | null>(null);
+  const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [submittedMode, setSubmittedMode] = useState<'new' | 'edit' | null>(null);
   const [type, setType] = useState<'haftalik' | 'aylik'>('haftalik');
@@ -61,13 +64,31 @@ export const PublicFollowUpPage: React.FC = () => {
 
   useEffect(() => {
     (async () => {
-      if (token) {
-        const p = await findPatientByToken(token);
-        setPatient(p);
-      }
+      const [p, pkgs] = await Promise.all([
+        token ? findPatientByToken(token) : Promise.resolve(null),
+        loadPackages(),
+      ]);
+      if (p) setPatient(p);
+      setPackages(pkgs);
       setLoading(false);
     })();
   }, [token]);
+
+  const followUpAccess = useMemo(
+    () => getFollowUpAccessState(patient, packages),
+    [patient, packages]
+  );
+
+  useEffect(() => {
+    if (!followUpAccess.hasAnyTracking) return;
+    if (type === 'haftalik' && !followUpAccess.canWeekly && followUpAccess.canMonthly) {
+      setType('aylik');
+      setHistoryTab('aylik');
+    } else if (type === 'aylik' && !followUpAccess.canMonthly && followUpAccess.canWeekly) {
+      setType('haftalik');
+      setHistoryTab('haftalik');
+    }
+  }, [followUpAccess.hasAnyTracking, followUpAccess.canWeekly, followUpAccess.canMonthly, type]);
 
   const weeklyHistory = useMemo(() => {
     if (!patient) return [];
@@ -162,6 +183,8 @@ export const PublicFollowUpPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patient || !token) return;
+    if (type === 'haftalik' && !followUpAccess.canWeekly) return;
+    if (type === 'aylik' && !followUpAccess.canMonthly) return;
     setSaving(true);
     try {
       const isEdit = Boolean(editingEntryId);
@@ -299,7 +322,49 @@ export const PublicFollowUpPage: React.FC = () => {
             </button>
           </div>
         </div>
-        <PatientBottomNav token={patient.token} patient={patient} activeTab="takip" />
+        <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="takip" />
+      </div>
+    );
+  }
+
+  if (!followUpAccess.hasAnyTracking) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] pb-28 md:pb-16 overflow-x-hidden">
+        <header className="bg-[#3B665B] text-white px-4 sm:px-5 py-4 sm:py-5">
+          <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <Link to={`/danisan/${patient.token}`} className="inline-flex items-center">
+              <BrandLogo size="sm" light subtitle="Danışan Gelişim & Kontrol Formu" />
+            </Link>
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Portalıma Dön
+            </Link>
+          </div>
+        </header>
+        <div className="max-w-md mx-auto px-4 pt-12">
+          <div className="bg-white rounded-3xl border border-[#E5E0D8] p-7 text-center space-y-4 shadow-sm">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FFF8EB] text-[#8A5A2B] flex items-center justify-center">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="font-editorial text-2xl font-bold text-[#1E2422]">
+              Takip Formu Paketinizde Tanımlı Değil
+            </h1>
+            <p className="text-xs text-[#5C6763] leading-relaxed">
+              {followUpAccess.reason === 'no_tracking_in_package'
+                ? 'Aktif paketinizde haftalık veya aylık takip formu özelliği bulunmamaktadır. Takip eklemek isterseniz Fzt. Hilal Kaleli ile iletişime geçebilirsiniz.'
+                : 'Haftalık veya aylık kontrol formunu kullanabilmek için takip içeren aktif ve başlatılmış bir paketinizin olması gerekir.'}
+            </p>
+            <Link
+              to={`/danisan/${patient.token}`}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold"
+            >
+              <ArrowLeft className="w-4 h-4" /> Danışan Portalına Dön
+            </Link>
+          </div>
+        </div>
+        <PatientBottomNav token={patient.token} patient={patient} packages={packages} />
       </div>
     );
   }
@@ -331,22 +396,31 @@ export const PublicFollowUpPage: React.FC = () => {
       <div className="max-w-2xl mx-auto px-4 pt-6 space-y-6">
         {/* Form Type Selector + Period Lock OR Editor */}
         <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-5 shadow-sm">
-          <div className="flex gap-2">
-            {(['haftalik', 'aylik'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => handleSwitchType(t)}
-                className={`flex-1 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                  type === t
-                    ? 'bg-[#3B665B] text-white border-[#3B665B]'
-                    : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
-                }`}
-              >
-                {t === 'haftalik' ? 'Haftalık Hızlı Kontrol' : 'Aylık Kapsamlı Değerlendirme'}
-              </button>
-            ))}
-          </div>
+          {followUpAccess.canWeekly && followUpAccess.canMonthly ? (
+            <div className="flex gap-2">
+              {(['haftalik', 'aylik'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => handleSwitchType(t)}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                    type === t
+                      ? 'bg-[#3B665B] text-white border-[#3B665B]'
+                      : 'bg-[#FAF8F5] text-[#4A5551] border-[#DDD6CC]'
+                  }`}
+                >
+                  {t === 'haftalik' ? 'Haftalık Hızlı Kontrol' : 'Aylık Kapsamlı Değerlendirme'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#EBF2EF] text-[#25423B] text-xs font-bold">
+              <CalendarClock className="w-4 h-4" />
+              {followUpAccess.canMonthly
+                ? 'Aylık Kapsamlı Değerlendirme'
+                : 'Haftalık Hızlı Kontrol'}
+            </div>
+          )}
 
           {formLockedByExisting && activePeriodEntry ? (
             <div className="rounded-2xl bg-[#F2F7F4] border border-[#C6DFD2] p-5 text-center space-y-3">
@@ -551,24 +625,28 @@ export const PublicFollowUpPage: React.FC = () => {
               </p>
             </div>
             <div className="flex gap-1 bg-[#F3F0EA] p-1 rounded-xl text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setHistoryTab('haftalik')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${
-                  historyTab === 'haftalik' ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'
-                }`}
-              >
-                Haftalık ({weeklyHistory.length}/5)
-              </button>
-              <button
-                type="button"
-                onClick={() => setHistoryTab('aylik')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${
-                  historyTab === 'aylik' ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'
-                }`}
-              >
-                Aylık ({monthlyHistory.length}/5)
-              </button>
+              {(followUpAccess.canWeekly || weeklyHistory.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryTab('haftalik')}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    historyTab === 'haftalik' ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'
+                  }`}
+                >
+                  Haftalık ({weeklyHistory.length}/5)
+                </button>
+              )}
+              {(followUpAccess.canMonthly || monthlyHistory.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryTab('aylik')}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    historyTab === 'aylik' ? 'bg-[#3B665B] text-white' : 'text-[#5C6763]'
+                  }`}
+                >
+                  Aylık ({monthlyHistory.length}/5)
+                </button>
+              )}
             </div>
           </div>
 
@@ -660,7 +738,7 @@ export const PublicFollowUpPage: React.FC = () => {
           )}
         </div>
       </div>
-      <PatientBottomNav token={patient.token} patient={patient} activeTab="takip" />
+      <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="takip" />
     </div>
   );
 };

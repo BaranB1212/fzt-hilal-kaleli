@@ -78,6 +78,139 @@ export function inferPackageMetrics(pkg?: ServicePackage): {
   };
 }
 
+/**
+ * Bir paketin haftalık / aylık takip yetkilerini döndürür.
+ * Kural: Aylık takip açıksa haftalık takip de otomatik açıktır.
+ */
+export function inferPackageTracking(pkg?: ServicePackage): {
+  includesWeeklyTracking: boolean;
+  includesMonthlyTracking: boolean;
+} {
+  if (!pkg) return { includesWeeklyTracking: true, includesMonthlyTracking: false };
+  if (
+    typeof pkg.includesWeeklyTracking === 'boolean' ||
+    typeof pkg.includesMonthlyTracking === 'boolean'
+  ) {
+    const monthly = Boolean(pkg.includesMonthlyTracking);
+    const weekly = Boolean(pkg.includesWeeklyTracking) || monthly;
+    return { includesWeeklyTracking: weekly, includesMonthlyTracking: monthly };
+  }
+  const m = inferPackageMetrics(pkg);
+  if (m.category === 'evde_terapi') {
+    const sessions = m.totalSessions || 1;
+    if (sessions >= 8) return { includesWeeklyTracking: true, includesMonthlyTracking: true };
+    if (sessions >= 4) return { includesWeeklyTracking: true, includesMonthlyTracking: false };
+    return { includesWeeklyTracking: false, includesMonthlyTracking: false };
+  }
+  const days = m.durationDays || 30;
+  if (days >= 28) return { includesWeeklyTracking: true, includesMonthlyTracking: true };
+  return { includesWeeklyTracking: true, includesMonthlyTracking: false };
+}
+
+export interface FollowUpAccessState {
+  canWeekly: boolean;
+  canMonthly: boolean;
+  hasAnyTracking: boolean;
+  reason: 'active' | 'no_tracking_in_package' | 'pending_start' | 'paused' | 'expired' | 'no_package';
+}
+
+/** Danışanın aktif paketlerine göre Haftalık / Aylık takip formu yetkilerini hesaplar. */
+export function getFollowUpAccessState(
+  patient?: Patient | null,
+  packages?: ServicePackage[]
+): FollowUpAccessState {
+  const subs = patient?.subscriptions || [];
+  if (subs.length === 0) {
+    return { canWeekly: false, canMonthly: false, hasAnyTracking: false, reason: 'no_package' };
+  }
+
+  let hasActive = false;
+  let hasPending = false;
+  let hasPaused = false;
+  let hasEnded = false;
+  let canWeekly = false;
+  let canMonthly = false;
+
+  for (const sub of subs) {
+    const st = getSubscriptionStats(sub);
+    if (st.effectiveStatus === 'aktif' && Boolean(sub.startedAt)) {
+      hasActive = true;
+      let w = false;
+      let m = false;
+      if (
+        typeof sub.includesWeeklyTracking === 'boolean' ||
+        typeof sub.includesMonthlyTracking === 'boolean'
+      ) {
+        m = Boolean(sub.includesMonthlyTracking);
+        w = Boolean(sub.includesWeeklyTracking) || m;
+      } else {
+        const catalogPkg = packages?.find((p) => p.id === sub.packageId);
+        if (catalogPkg) {
+          const inferred = inferPackageTracking(catalogPkg);
+          w = inferred.includesWeeklyTracking;
+          m = inferred.includesMonthlyTracking;
+        } else if (sub.category === 'evde_terapi') {
+          const sessions = sub.totalSessions || 1;
+          m = sessions >= 8;
+          w = sessions >= 4 || m;
+        } else {
+          const days = sub.durationDays || 30;
+          m = days >= 28;
+          w = true;
+        }
+      }
+      if (m) canMonthly = true;
+      if (w || m) canWeekly = true;
+    } else if (st.effectiveStatus === 'donduruldu' || st.effectiveStatus === 'durduruldu') {
+      hasPaused = true;
+    } else if (st.effectiveStatus === 'bekliyor' || (!sub.startedAt && sub.status !== 'iptal')) {
+      hasPending = true;
+    } else if (st.effectiveStatus === 'tamamlandi' || st.effectiveStatus === 'yandi') {
+      hasEnded = true;
+    }
+  }
+
+  if (canMonthly) canWeekly = true;
+  const hasAnyTracking = canWeekly || canMonthly;
+  return {
+    canWeekly,
+    canMonthly,
+    hasAnyTracking,
+    reason: hasActive
+      ? hasAnyTracking
+        ? 'active'
+        : 'no_tracking_in_package'
+      : hasPaused
+        ? 'paused'
+        : hasPending
+          ? 'pending_start'
+          : hasEnded
+            ? 'expired'
+            : 'no_package',
+  };
+}
+
+export function getSubscriptionTracking(
+  sub: PatientPackageSubscription,
+  packages?: ServicePackage[]
+): { includesWeeklyTracking: boolean; includesMonthlyTracking: boolean } {
+  if (
+    typeof sub.includesWeeklyTracking === 'boolean' ||
+    typeof sub.includesMonthlyTracking === 'boolean'
+  ) {
+    const monthly = Boolean(sub.includesMonthlyTracking);
+    return { includesWeeklyTracking: Boolean(sub.includesWeeklyTracking) || monthly, includesMonthlyTracking: monthly };
+  }
+  const catalogPkg = packages?.find((p) => p.id === sub.packageId);
+  if (catalogPkg) return inferPackageTracking(catalogPkg);
+  if (sub.category === 'evde_terapi') {
+    const s = sub.totalSessions || 1;
+    return { includesWeeklyTracking: s >= 4, includesMonthlyTracking: s >= 8 };
+  }
+  const d = sub.durationDays || 30;
+  return { includesWeeklyTracking: true, includesMonthlyTracking: d >= 28 };
+}
+
 export function getSubscriptionStats(sub: PatientPackageSubscription) {
   const usedSessions = sub.sessionLogs?.length || 0;
   const remainingSessions =
@@ -252,6 +385,13 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
   const [overrideDurationDays, setOverrideDurationDays] = useState('');
   const [overrideTotalSessions, setOverrideTotalSessions] = useState('');
   const [overrideValidityDays, setOverrideValidityDays] = useState(String(DEFAULT_SESSION_VALIDITY_DAYS));
+  const initialTracking = inferPackageTracking(selectablePackages[0]);
+  const [overrideWeeklyTracking, setOverrideWeeklyTracking] = useState(
+    initialTracking.includesWeeklyTracking
+  );
+  const [overrideMonthlyTracking, setOverrideMonthlyTracking] = useState(
+    initialTracking.includesMonthlyTracking
+  );
 
   // Inline start-date & session-log pickers
   const [startingId, setStartingId] = useState<string | null>(null);
@@ -279,6 +419,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     usedSessions: string;
     validityDays: string;
     expiresAt: string;
+    includesWeeklyTracking: boolean;
+    includesMonthlyTracking: boolean;
     status: PatientPackageSubscription['status'];
     note: string;
   } | null>(null);
@@ -291,17 +433,33 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
     () => inferPackageMetrics(selectedCatalogPkg),
     [selectedCatalogPkg]
   );
+  const selectedTracking = useMemo(
+    () => inferPackageTracking(selectedCatalogPkg),
+    [selectedCatalogPkg]
+  );
+  const liveExerciseAccess = useMemo(() => getExerciseAccessState(patient), [patient]);
+  const liveFollowUpAccess = useMemo(
+    () => getFollowUpAccessState(patient, packages),
+    [patient, packages]
+  );
 
   const handleSelectCatalogPkg = (id: string) => {
     setSelectedPkgId(id);
     setShowCustomOverride(false);
-    if (id === 'custom') return;
+    if (id === 'custom') {
+      setOverrideWeeklyTracking(customCategory === 'online');
+      setOverrideMonthlyTracking(customCategory === 'online');
+      return;
+    }
     const found = packages.find((p) => p.id === id);
     if (!found) return;
     const m = inferPackageMetrics(found);
+    const t = inferPackageTracking(found);
     setOverrideDurationDays(m.durationDays ? String(m.durationDays) : '');
     setOverrideTotalSessions(m.totalSessions ? String(m.totalSessions) : '');
     setOverrideValidityDays(String(m.validityDays || DEFAULT_SESSION_VALIDITY_DAYS));
+    setOverrideWeeklyTracking(t.includesWeeklyTracking);
+    setOverrideMonthlyTracking(t.includesMonthlyTracking);
   };
 
   const handleAssignPackage = async (e: React.FormEvent) => {
@@ -341,6 +499,16 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
         ? addDaysIso(buyDate, finalValidityDays)
         : undefined;
 
+    const finalMonthlyTracking =
+      showCustomOverride || isCustom
+        ? overrideMonthlyTracking
+        : selectedTracking.includesMonthlyTracking;
+    const finalWeeklyTracking =
+      finalMonthlyTracking ||
+      (showCustomOverride || isCustom
+        ? overrideWeeklyTracking
+        : selectedTracking.includesWeeklyTracking);
+
     const newSub: PatientPackageSubscription = {
       id: generateId('sub'),
       packageId: isCustom ? undefined : selectedCatalogPkg?.id,
@@ -352,6 +520,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       totalSessions: finalTotalSessions,
       validityDays: finalValidityDays,
       expiresAt,
+      includesWeeklyTracking: finalWeeklyTracking,
+      includesMonthlyTracking: finalMonthlyTracking,
       sessionLogs: [],
       status: startNow ? 'aktif' : 'bekliyor',
       note: subNote.trim() || undefined,
@@ -626,6 +796,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
   const openEditSub = (sub: PatientPackageSubscription) => {
     const st = getSubscriptionStats(sub);
+    const tr = getSubscriptionTracking(sub, packages);
     setEditingSubId(sub.id);
     setEditSubForm({
       packageName: sub.packageName,
@@ -636,6 +807,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
       usedSessions: String(sub.sessionLogs?.length || 0),
       validityDays: String(sub.validityDays || DEFAULT_SESSION_VALIDITY_DAYS),
       expiresAt: sub.expiresAt || st.expiresAtIso || '',
+      includesWeeklyTracking: tr.includesWeeklyTracking,
+      includesMonthlyTracking: tr.includesMonthlyTracking,
       status: sub.status,
       note: sub.note || '',
     });
@@ -689,6 +862,9 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
             sessionLogs: nextLogs,
             validityDays: nextValidity,
             expiresAt: editSubForm.expiresAt || undefined,
+            includesWeeklyTracking:
+              editSubForm.includesMonthlyTracking || editSubForm.includesWeeklyTracking,
+            includesMonthlyTracking: editSubForm.includesMonthlyTracking,
             status: nextStatus,
             note: editSubForm.note.trim() || undefined,
           }
@@ -715,24 +891,56 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-4 shadow-sm">
+    <div className="space-y-4 min-w-0">
+      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-4 sm:p-6 space-y-4 shadow-sm overflow-hidden min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h3 className="font-editorial text-xl font-bold text-[#1E2422] flex items-center gap-2">
-              <Package className="w-5 h-5 text-[#3B665B]" />
-              Danışan Paketleri, 6 Ay Kullanım Hakkı &amp; Seans Takibi
+              <Package className="w-5 h-5 text-[#3B665B] shrink-0" />
+              <span className="break-words">Danışan Paketleri, 6 Ay Kullanım Hakkı &amp; Seans Takibi</span>
             </h3>
-            <p className="text-xs text-[#5C6763] mt-0.5">
-              Danışan kayıt tarihi: <strong>{formatDateTr(patient.createdAt)}</strong> • Hazır paket seçtiğinizde seans adedi, süre ve 6 ay geçerlilik otomatik uygulanır; her paketi ve seans tarihini dilediğiniz zaman düzenleyebilirsiniz.
+            <p className="text-xs text-[#5C6763] mt-0.5 leading-relaxed">
+              Danışan kayıt tarihi: <strong>{formatDateTr(patient.createdAt)}</strong> • Hazır paket seçtiğinizde seans adedi, süre, 6 ay geçerlilik ve takip formu yetkisi otomatik uygulanır.
             </p>
           </div>
+        </div>
+
+        {/* Live Portal Access Summary Bar */}
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F6F9F7] border border-[#DDE7E2] px-3.5 py-2.5 text-[11px]">
+          <span className="font-bold text-[#25423B] mr-1">Canlı Portal Erişimi:</span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full font-bold ${
+              liveExerciseAccess.hasAccess
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]'
+                : 'bg-[#ECE8E0] text-[#6C7773]'
+            }`}
+          >
+            Egzersiz Programı: {liveExerciseAccess.hasAccess ? 'Açık' : 'Gizli'}
+          </span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full font-bold ${
+              liveFollowUpAccess.canWeekly
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]'
+                : 'bg-[#ECE8E0] text-[#6C7773]'
+            }`}
+          >
+            Haftalık Takip: {liveFollowUpAccess.canWeekly ? 'Açık' : 'Gizli'}
+          </span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full font-bold ${
+              liveFollowUpAccess.canMonthly
+                ? 'bg-[#EBF7F0] text-[#1C5C3A] border border-[#A6D8BC]'
+                : 'bg-[#ECE8E0] text-[#6C7773]'
+            }`}
+          >
+            Aylık Takip: {liveFollowUpAccess.canMonthly ? 'Açık' : 'Gizli'}
+          </span>
         </div>
 
         {/* Streamlined Assign Package Form */}
         <form
           onSubmit={handleAssignPackage}
-          className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-3"
+          className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3.5 sm:p-4 space-y-3 min-w-0 overflow-hidden"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-bold text-[#25423B]">+ Danışana Paket / Evde Hizmet Tanımla</div>
@@ -743,20 +951,20 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#3B665B] hover:underline cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                {showCustomOverride ? 'Özel Ayarları Gizle' : 'Süre / Seans / 6 Ay Hakkını Özelleştir'}
+                {showCustomOverride ? 'Özel Ayarları Gizle' : 'Süre / Seans / Takip Ayarlarını Özelleştir'}
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-            <div className="md:col-span-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-2 lg:col-span-6 min-w-0">
               <label className="block text-[11px] font-semibold text-[#5C6763] mb-1">
                 Hazır Paket Seçin (Seans/Süre Otomatik Gelir)
               </label>
               <select
                 value={selectedPkgId}
                 onChange={(e) => handleSelectCatalogPkg(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm font-medium"
+                className="w-full max-w-full min-w-0 truncate min-h-[42px] px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm font-medium"
               >
                 {selectablePackages.filter((p) => (p.category || 'online') === 'online').length > 0 && (
                   <optgroup label="Online Danışmanlık Paketleri">
@@ -790,20 +998,20 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-3">
+            <div className="lg:col-span-3 min-w-0">
               <label className="block text-[11px] font-semibold text-[#5C6763] mb-1">Satın Alma Tarihi</label>
               <input
                 type="date"
                 value={purchasedAt}
                 onChange={(e) => setPurchasedAt(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm"
+                className="w-full max-w-full min-w-0 appearance-none block min-h-[42px] px-3 py-2.5 rounded-xl border border-[#DDD6CC] bg-white text-sm"
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="lg:col-span-3 min-w-0">
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Paketi Tanımla
               </button>
@@ -812,8 +1020,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
           {/* Automatic Package Summary Pill (Zero redundant inputs!) */}
           {selectedPkgId !== 'custom' && selectedCatalogPkg && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#DDE7E2] rounded-xl px-3.5 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2 text-[#1E2422]">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#DDE7E2] rounded-xl px-3.5 py-2 text-xs min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-[#1E2422] min-w-0">
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                     selectedMetrics.category === 'evde_terapi'
@@ -822,6 +1030,21 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                   }`}
                 >
                   {selectedMetrics.category === 'evde_terapi' ? 'Evde Hizmet • Seanslı' : 'Online • Süreli'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    selectedTracking.includesMonthlyTracking
+                      ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                      : selectedTracking.includesWeeklyTracking
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'bg-[#F3F0EA] text-[#6C7773]'
+                  }`}
+                >
+                  {selectedTracking.includesMonthlyTracking
+                    ? 'Aylık + Haftalık Takip'
+                    : selectedTracking.includesWeeklyTracking
+                      ? 'Haftalık Takip'
+                      : 'Takip Formu Yok'}
                 </span>
                 {selectedMetrics.category === 'evde_terapi' ? (
                   <span>
@@ -835,7 +1058,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                   </span>
                 )}
               </div>
-              <span className="font-bold text-[#25423B]">
+              <span className="font-bold text-[#25423B] shrink-0">
                 {selectedCatalogPkg.price.toLocaleString('tr-TR')} {selectedCatalogPkg.currency}
               </span>
             </div>
@@ -843,85 +1066,122 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
           {/* Custom Package OR Optional Override Inputs */}
           {(selectedPkgId === 'custom' || showCustomOverride) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-white border border-[#E5E0D8] rounded-xl p-3">
-              {selectedPkgId === 'custom' && (
-                <>
-                  <input
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    placeholder="Özel paket adı *"
-                    required
-                    className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-                  />
-                  <select
-                    value={customCategory}
-                    onChange={(e) => setCustomCategory(e.target.value as 'online' | 'evde_terapi')}
-                    className="px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-                  >
-                    <option value="online">Online Süreli Paket</option>
-                    <option value="evde_terapi">Evde Hizmet / Seanslı Paket</option>
-                  </select>
-                </>
-              )}
+            <div className="space-y-2.5 bg-white border border-[#E5E0D8] rounded-xl p-3 min-w-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {selectedPkgId === 'custom' && (
+                  <>
+                    <input
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      placeholder="Özel paket adı *"
+                      required
+                      className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                    <select
+                      value={customCategory}
+                      onChange={(e) => {
+                        const nextCat = e.target.value as 'online' | 'evde_terapi';
+                        setCustomCategory(nextCat);
+                        setOverrideWeeklyTracking(nextCat === 'online');
+                        setOverrideMonthlyTracking(nextCat === 'online');
+                      }}
+                      className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    >
+                      <option value="online">Online Süreli Paket</option>
+                      <option value="evde_terapi">Evde Hizmet / Seanslı Paket</option>
+                    </select>
+                  </>
+                )}
 
-              {(selectedPkgId === 'custom' ? customCategory : selectedMetrics.category) === 'online' ? (
-                <div>
-                  <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Süre (Gün)</label>
+                {(selectedPkgId === 'custom' ? customCategory : selectedMetrics.category) === 'online' ? (
+                  <div className="min-w-0">
+                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Süre (Gün)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={overrideDurationDays}
+                      onChange={(e) => setOverrideDurationDays(e.target.value)}
+                      placeholder={String(selectedMetrics.durationDays || 30)}
+                      className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Seans Adedi</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={overrideTotalSessions}
+                        onChange={(e) => setOverrideTotalSessions(e.target.value)}
+                        placeholder={String(selectedMetrics.totalSessions || 5)}
+                        className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
+                        Kullanım Hakkı (Gün — 180 = 6 Ay)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={overrideValidityDays}
+                        onChange={(e) => setOverrideValidityDays(e.target.value)}
+                        placeholder="180"
+                        className="w-full max-w-full min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-[#F0ECE4] flex flex-wrap items-center gap-4 text-xs">
+                <span className="text-[10px] font-bold uppercase text-[#5C6763]">Danışan Takip Formları:</span>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] cursor-pointer">
                   <input
-                    type="number"
-                    min={1}
-                    value={overrideDurationDays}
-                    onChange={(e) => setOverrideDurationDays(e.target.value)}
-                    placeholder={String(selectedMetrics.durationDays || 30)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
+                    type="checkbox"
+                    checked={overrideWeeklyTracking || overrideMonthlyTracking}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setOverrideWeeklyTracking(checked);
+                      if (!checked) setOverrideMonthlyTracking(false);
+                    }}
+                    className="accent-[#1D4ED8]"
                   />
-                </div>
-              ) : (
-                <>
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Özel Seans Adedi</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={overrideTotalSessions}
-                      onChange={(e) => setOverrideTotalSessions(e.target.value)}
-                      placeholder={String(selectedMetrics.totalSessions || 5)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
-                      Kullanım Hakkı (Gün — 180 = 6 Ay)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={overrideValidityDays}
-                      onChange={(e) => setOverrideValidityDays(e.target.value)}
-                      placeholder="180"
-                      className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
-                    />
-                  </div>
-                </>
-              )}
+                  Haftalık Takip Dahil
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1C5C3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={overrideMonthlyTracking}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setOverrideMonthlyTracking(checked);
+                      if (checked) setOverrideWeeklyTracking(true);
+                    }}
+                    className="accent-[#1C5C3A]"
+                  />
+                  Aylık Takip Dahil (Haftalık Takibi de açar)
+                </label>
+              </div>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-[#25423B] font-semibold cursor-pointer">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-center pt-1">
+            <label className="inline-flex items-center gap-2 text-xs text-[#25423B] font-semibold cursor-pointer min-w-0">
               <input
                 type="checkbox"
                 checked={startNow}
                 onChange={(e) => setStartNow(e.target.checked)}
-                className="accent-[#3B665B]"
+                className="accent-[#3B665B] shrink-0"
               />
-              Paketi hemen başlat (Seçili değilse "Bekliyor" olarak tanımlanır)
+              <span>Paketi hemen başlat (Seçili değilse &quot;Bekliyor&quot; olarak tanımlanır)</span>
             </label>
             <input
               value={subNote}
               onChange={(e) => setSubNote(e.target.value)}
               placeholder="Opsiyonel not (örn: Manuel terapi + TENS, özel anlaşma...)"
-              className="w-full sm:flex-1 min-w-0 max-w-full sm:max-w-md px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-xs"
+              className="w-full max-w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl border border-[#DDD6CC] bg-white text-xs"
             />
           </div>
         </form>
@@ -935,6 +1195,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
           <div className="space-y-3">
             {subs.map((sub) => {
               const st = getSubscriptionStats(sub);
+              const subTr = getSubscriptionTracking(sub, packages);
               const isHome = sub.category === 'evde_terapi';
               const isEditingThis = editingSubId === sub.id && editSubForm;
               const progressPct =
@@ -959,9 +1220,9 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                         : 'border-[#DDE7E2] bg-[#F7FAF8]'
                   }`}
                 >
-                  {/* Top Row */}
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
+                  {/* Top Row (stacked cleanly on mobile & tablet) */}
+                  <div className="space-y-2.5 min-w-0">
+                    <div className="space-y-1 min-w-0 break-words">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
@@ -970,6 +1231,21 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                         >
                           {isHome ? <Home className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
                           {isHome ? 'Evde Hizmet' : 'Online Paket'}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            subTr.includesMonthlyTracking
+                              ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                              : subTr.includesWeeklyTracking
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                : 'bg-[#F3F0EA] text-[#6C7773]'
+                          }`}
+                        >
+                          {subTr.includesMonthlyTracking
+                            ? 'Aylık + Haftalık Takip'
+                            : subTr.includesWeeklyTracking
+                              ? 'Haftalık Takip'
+                              : 'Takip Formu Yok'}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -1004,7 +1280,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="font-bold text-base text-[#1E2422]">{sub.packageName}</div>
+                      <div className="font-bold text-base text-[#1E2422] break-words">{sub.packageName}</div>
                       <div className="text-[11px] text-[#5C6763] flex flex-wrap gap-x-3 gap-y-0.5">
                         <span>Alım: <strong>{formatDateTr(sub.purchasedAt)}</strong></span>
                         {sub.startedAt && <span>Başlangıç: <strong>{formatDateTr(sub.startedAt)}</strong></span>}
@@ -1016,11 +1292,11 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      {sub.note && <div className="text-xs text-[#4A5551] italic">{sub.note}</div>}
+                      {sub.note && <div className="text-xs text-[#4A5551] italic break-words">{sub.note}</div>}
                     </div>
 
-                    {/* Action Buttons — Mobile/iPad/Tablet/Desktop friendly */}
-                    <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5E0D8]/70">
+                    {/* Action Buttons — Full-width clean bar for Mobile/iPad/Tablet/Desktop */}
+                    <div className="w-full flex flex-wrap items-center gap-2 pt-2.5 border-t border-black/5">
                       {!sub.startedAt && st.effectiveStatus === 'bekliyor' && (
                         <button
                           type="button"
@@ -1185,45 +1461,45 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                         </button>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-                        <div>
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Paket Adı</label>
                           <input
                             value={editSubForm.packageName}
                             onChange={(e) => setEditSubForm({ ...editSubForm, packageName: e.target.value })}
-                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                            className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Satın Alma Tarihi</label>
                           <input
                             type="date"
                             value={editSubForm.purchasedAt}
                             onChange={(e) => setEditSubForm({ ...editSubForm, purchasedAt: e.target.value })}
-                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                            className="w-full max-w-full min-w-0 appearance-none block min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Başlangıç Tarihi</label>
                           <input
                             type="date"
                             value={editSubForm.startedAt}
                             onChange={(e) => setEditSubForm({ ...editSubForm, startedAt: e.target.value })}
-                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                            className="w-full max-w-full min-w-0 appearance-none block min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                           />
                         </div>
                         {isHome ? (
                           <>
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Toplam Seans Hakkı</label>
                               <input
                                 type="number"
                                 min={1}
                                 value={editSubForm.totalSessions}
                                 onChange={(e) => setEditSubForm({ ...editSubForm, totalSessions: e.target.value })}
-                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                                className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                               />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
                                 Verilen (Kullanılan) Seans{' '}
                                 <span className="text-[#8A4F2B]">
@@ -1235,10 +1511,10 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                 min={0}
                                 value={editSubForm.usedSessions}
                                 onChange={(e) => setEditSubForm({ ...editSubForm, usedSessions: e.target.value })}
-                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                                className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                               />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">
                                 Son Kullanım Tarihi (6 Ay Sınırı)
                               </label>
@@ -1246,10 +1522,10 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                 type="date"
                                 value={editSubForm.expiresAt}
                                 onChange={(e) => setEditSubForm({ ...editSubForm, expiresAt: e.target.value })}
-                                className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                                className="w-full max-w-full min-w-0 appearance-none block min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                               />
                             </div>
-                            <div className="flex flex-col justify-end gap-1">
+                            <div className="flex flex-col justify-end gap-1 min-w-0">
                               <span className="text-[10px] font-bold text-[#5C6763]">Hızlı Süre Uzat</span>
                               <div className="flex gap-1.5">
                                 <button
@@ -1260,7 +1536,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                       expiresAt: addDaysIso(editSubForm.expiresAt || todayIso(), 30),
                                     })
                                   }
-                                  className="flex-1 py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
+                                  className="flex-1 min-h-[40px] py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
                                 >
                                   +30 Gün
                                 </button>
@@ -1273,7 +1549,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                       validityDays: '180',
                                     })
                                   }
-                                  className="flex-1 py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
+                                  className="flex-1 min-h-[40px] py-2 rounded-lg bg-[#EBF2EF] text-[#25423B] font-bold text-[11px] cursor-pointer"
                                 >
                                   Bugünden +6 Ay
                                 </button>
@@ -1281,18 +1557,18 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             </div>
                           </>
                         ) : (
-                          <div>
+                          <div className="min-w-0">
                             <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Online Süre (Gün)</label>
                             <input
                               type="number"
                               min={1}
                               value={editSubForm.durationDays}
                               onChange={(e) => setEditSubForm({ ...editSubForm, durationDays: e.target.value })}
-                              className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
+                              className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC]"
                             />
                           </div>
                         )}
-                        <div>
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-[#5C6763] mb-0.5">Paket Durumu</label>
                           <select
                             value={editSubForm.status}
@@ -1302,7 +1578,7 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                                 status: e.target.value as PatientPackageSubscription['status'],
                               })
                             }
-                            className="w-full px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
+                            className="w-full max-w-full min-w-0 min-h-[40px] px-2.5 py-2 rounded-lg border border-[#DDD6CC] bg-white"
                           >
                             <option value="bekliyor">Bekliyor</option>
                             <option value="aktif">Aktif</option>
@@ -1311,6 +1587,41 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                             <option value="tamamlandi">Tamamlandı</option>
                           </select>
                         </div>
+                      </div>
+                      <div className="rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] p-3 flex flex-wrap items-center gap-4 text-xs">
+                        <span className="text-[10px] font-bold uppercase text-[#5C6763]">Takip Formu Yetkileri:</span>
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editSubForm.includesWeeklyTracking || editSubForm.includesMonthlyTracking}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setEditSubForm({
+                                ...editSubForm,
+                                includesWeeklyTracking: checked,
+                                includesMonthlyTracking: checked ? editSubForm.includesMonthlyTracking : false,
+                              });
+                            }}
+                            className="accent-[#1D4ED8]"
+                          />
+                          Haftalık Takip Dahil
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-[#1C5C3A] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editSubForm.includesMonthlyTracking}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setEditSubForm({
+                                ...editSubForm,
+                                includesMonthlyTracking: checked,
+                                includesWeeklyTracking: checked ? true : editSubForm.includesWeeklyTracking,
+                              });
+                            }}
+                            className="accent-[#1C5C3A]"
+                          />
+                          Aylık Takip Dahil (Haftalık Takibi de açar)
+                        </label>
                       </div>
                       <p className="text-[11px] text-[#6C7773]">
                         Not: Buradan yapılan düzenlemeler danışan portalına sessizce yansır (bildirim gönderilmez).
@@ -1336,8 +1647,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
                   {/* Inline Start Date Picker */}
                   {startingId === sub.id && (
-                    <div className="bg-white border border-[#3B665B] rounded-xl p-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
-                      <div className="inline-flex items-center gap-1.5">
+                    <div className="bg-white border border-[#3B665B] rounded-xl p-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 min-w-0">
+                      <div className="inline-flex items-center gap-1.5 shrink-0">
                         <Calendar className="w-4 h-4 text-[#3B665B]" />
                         <span className="text-xs font-bold text-[#25423B]">Başlangıç Tarihi:</span>
                       </div>
@@ -1345,13 +1656,13 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                         type="date"
                         value={startDateInput}
                         onChange={(e) => setStartDateInput(e.target.value)}
-                        className="w-full sm:w-auto px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
+                        className="w-full sm:w-auto max-w-full min-w-0 appearance-none block min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
                       />
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 w-full sm:w-auto">
                         <button
                           type="button"
                           onClick={() => handleStartSubscription(sub)}
-                          className="flex-1 sm:flex-none min-h-[38px] px-4 py-2 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
+                          className="flex-1 sm:flex-none min-h-[40px] px-4 py-2 rounded-lg bg-[#3B665B] text-white text-xs font-bold cursor-pointer"
                         >
                           Onayla &amp; Başlat
                         </button>
@@ -1368,8 +1679,8 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
 
                   {/* Inline Log Session Form (defaults to active today date, editable!) */}
                   {loggingId === sub.id && (
-                    <div className="bg-white border border-[#8A4F2B] rounded-xl p-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
-                      <div className="inline-flex items-center gap-1.5">
+                    <div className="bg-white border border-[#8A4F2B] rounded-xl p-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 min-w-0">
+                      <div className="inline-flex items-center gap-1.5 shrink-0">
                         <Calendar className="w-4 h-4 text-[#8A4F2B]" />
                         <span className="text-xs font-bold text-[#4A2E1B]">Hizmet Tarihi:</span>
                       </div>
@@ -1377,76 +1688,80 @@ export const PatientPackagesSection: React.FC<PatientPackagesSectionProps> = ({
                         type="date"
                         value={logDateInput}
                         onChange={(e) => setLogDateInput(e.target.value)}
-                        className="w-full sm:w-auto px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
+                        className="w-full sm:w-auto max-w-full min-w-0 appearance-none block min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
                       />
                       <input
                         value={logNoteInput}
                         onChange={(e) => setLogNoteInput(e.target.value)}
                         placeholder="Not (örn: Manuel terapi + TENS 45 dk)"
-                        className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#DDD6CC] text-xs"
+                        className="w-full sm:flex-1 min-w-0 max-w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD6CC] text-xs"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleAddSessionLog(sub)}
-                        className="px-3 py-1.5 rounded-lg bg-[#8A4F2B] text-white text-xs font-bold cursor-pointer"
-                      >
-                        Kaydet (-1 Seans)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLoggingId(null)}
-                        className="p-1 text-[#5C6763] cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => handleAddSessionLog(sub)}
+                          className="flex-1 sm:flex-none min-h-[40px] px-3.5 py-2 rounded-lg bg-[#8A4F2B] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Kaydet (-1 Seans)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLoggingId(null)}
+                          className="p-2 text-[#5C6763] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
                   {/* Permanent Editable Session History Log */}
                   {sub.sessionLogs && sub.sessionLogs.length > 0 && (
-                    <div className="pt-2 border-t border-black/5 space-y-1.5">
+                    <div className="pt-2 border-t border-black/5 space-y-1.5 min-w-0">
                       <div className="text-[11px] font-bold text-[#5C6763]">
                         Verilen Hizmet Tarihleri ({sub.sessionLogs.length} Seans):
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {sub.sessionLogs.map((log, idx) => {
                           const isEditingThisLog =
                             editingLog && editingLog.subId === sub.id && editingLog.logId === log.id;
                           return isEditingThisLog ? (
                             <div
                               key={log.id}
-                              className="flex flex-wrap items-center gap-1.5 bg-white border border-[#3B665B] rounded-lg px-2.5 py-1.5 text-xs"
+                              className="w-full flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 bg-white border border-[#3B665B] rounded-lg px-2.5 py-2 text-xs min-w-0"
                             >
                               <input
                                 type="date"
                                 value={editingLog.date}
                                 onChange={(e) => setEditingLog({ ...editingLog, date: e.target.value })}
-                                className="px-2 py-1 rounded border border-[#DDD6CC] text-xs"
+                                className="w-full sm:w-auto max-w-full min-w-0 appearance-none block min-h-[38px] px-2.5 py-1.5 rounded border border-[#DDD6CC] text-xs"
                               />
                               <input
                                 value={editingLog.note}
                                 onChange={(e) => setEditingLog({ ...editingLog, note: e.target.value })}
-                                className="flex-1 min-w-[140px] px-2 py-1 rounded border border-[#DDD6CC] text-xs"
+                                className="w-full sm:flex-1 min-w-0 max-w-full min-h-[38px] px-2.5 py-1.5 rounded border border-[#DDD6CC] text-xs"
                               />
-                              <button
-                                type="button"
-                                onClick={handleSaveEditedLog}
-                                className="px-2.5 py-1 rounded bg-[#3B665B] text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                Kaydet
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingLog(null)}
-                                className="p-1 text-[#5C6763] cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={handleSaveEditedLog}
+                                  className="min-h-[36px] px-3 py-1 rounded bg-[#3B665B] text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Kaydet
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingLog(null)}
+                                  className="p-1.5 text-[#5C6763] cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           ) : (
                             <div
                               key={log.id}
-                              className="inline-flex items-center gap-1.5 mr-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#E5E0D8] text-[11px] text-[#25423B]"
+                              className="inline-flex flex-wrap items-center gap-1.5 max-w-full break-words px-2.5 py-1 rounded-lg bg-white border border-[#E5E0D8] text-[11px] text-[#25423B]"
                             >
                               <span className="font-bold text-[#8A4F2B]">#{sub.sessionLogs.length - idx}</span>
                               <span className="font-bold">{formatDateTr(log.date)}</span>

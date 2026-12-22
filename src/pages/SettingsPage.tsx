@@ -24,7 +24,7 @@ import {
   ADMIN_NOTIFICATION_OPTIONS,
   DEFAULT_ADMIN_NOTIFICATION_PREFS,
 } from '../lib/adminAlerts';
-import { inferPackageMetrics } from '../components/PatientPackagesSection';
+import { inferPackageMetrics, inferPackageTracking } from '../components/PatientPackagesSection';
 
 interface SettingsPageProps {
   settings: ClinicSettings;
@@ -202,6 +202,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       durationDays: cat === 'online' ? 30 : undefined,
       totalSessions: cat === 'evde_terapi' ? 5 : undefined,
       validityDays: cat === 'evde_terapi' ? 180 : undefined,
+      includesWeeklyTracking: true,
+      includesMonthlyTracking: cat === 'online',
       badge: '',
       sessionsInfo: '',
       price: cat === 'evde_terapi' ? 4500 : 3500,
@@ -1092,7 +1094,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </div>
 
       {/* Live Package & Service Catalog Manager (Syncs directly with Public Site & Patient Portal) */}
-      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-5 sm:p-6 space-y-4 shadow-sm">
+      <div className="bg-white rounded-3xl border border-[#E5E0D8] p-4 sm:p-6 space-y-4 shadow-sm overflow-hidden min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-editorial text-xl font-bold text-[#3B665B] flex items-center gap-2">
@@ -1138,7 +1140,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
+              <div className="min-w-0">
                 <label className="block font-semibold text-[#4A5551] mb-1">Paket Adı *</label>
                 <input
                   value={editingPkg.name}
@@ -1219,7 +1221,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   />
                 </div>
               )}
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 rounded-xl bg-white border border-[#E5E0D8] p-3 flex flex-wrap items-center gap-4">
+                <span className="text-[11px] font-bold text-[#25423B]">Danışan Takip Formu Yetkileri:</span>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPkg.includesWeeklyTracking) || Boolean(editingPkg.includesMonthlyTracking)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditingPkg({
+                        ...editingPkg,
+                        includesWeeklyTracking: checked,
+                        includesMonthlyTracking: checked ? editingPkg.includesMonthlyTracking : false,
+                      });
+                    }}
+                    className="accent-[#1D4ED8]"
+                  />
+                  Haftalık Takip Dahil
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1C5C3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPkg.includesMonthlyTracking)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditingPkg({
+                        ...editingPkg,
+                        includesMonthlyTracking: checked,
+                        includesWeeklyTracking: checked ? true : editingPkg.includesWeeklyTracking,
+                      });
+                    }}
+                    className="accent-[#1C5C3A]"
+                  />
+                  Aylık Takip Dahil (Haftalık Takibi de açar)
+                </label>
+              </div>
+              <div className="sm:col-span-2 min-w-0">
                 <label className="block font-semibold text-[#4A5551] mb-1">Paket İçeriği (Maddeler / Özet)</label>
                 <input
                   value={editingPkg.sessionsInfo}
@@ -1292,6 +1329,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="divide-y divide-[#F0ECE4] border border-[#E5E0D8] rounded-2xl overflow-hidden">
           {packages.map((pkg) => {
             const m = inferPackageMetrics(pkg);
+            const tr = inferPackageTracking(pkg);
             return (
               <div
                 key={pkg.id}
@@ -1311,6 +1349,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       {m.category === 'evde_terapi'
                         ? `Evde • ${m.totalSessions} Seans • ${Math.round((m.validityDays || 180) / 30)} Ay`
                         : `Online • ${m.durationDays} Gün`}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        tr.includesMonthlyTracking
+                          ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                          : tr.includesWeeklyTracking
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                            : 'bg-[#F3F0EA] text-[#6C7773]'
+                      }`}
+                    >
+                      {tr.includesMonthlyTracking
+                        ? 'Aylık + Haftalık Takip'
+                        : tr.includesWeeklyTracking
+                          ? 'Haftalık Takip'
+                          : 'Takip Formu Yok'}
                     </span>
                     <span className="font-bold text-sm text-[#1E2422]">{pkg.name}</span>
                   </div>
@@ -1352,8 +1405,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      const tr = inferPackageTracking(pkg);
                       setIsNewPkg(false);
-                      setEditingPkg({ ...pkg });
+                      setEditingPkg({
+                        ...pkg,
+                        includesWeeklyTracking: tr.includesWeeklyTracking,
+                        includesMonthlyTracking: tr.includesMonthlyTracking,
+                      });
                     }}
                     className="p-1.5 rounded-lg border border-[#E5E0D8] text-[#25423B] hover:bg-[#EBF2EF] cursor-pointer"
                     title="Paketi Düzenle"

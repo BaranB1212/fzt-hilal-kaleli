@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, Home, Pencil, Plus, Power, Trash2, Wallet, X } from 'lucide-react';
 import { Patient, ServicePackage } from '../types/clinic';
 import { formatDateTr, generateId } from '../lib/storage';
+import { inferPackageTracking } from '../components/PatientPackagesSection';
 
 interface PackagesFinancePageProps {
   packages: ServicePackage[];
@@ -31,6 +32,8 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
       durationDays: defaultCategory === 'online' ? 30 : undefined,
       totalSessions: defaultCategory === 'evde_terapi' ? 5 : undefined,
       validityDays: defaultCategory === 'evde_terapi' ? 180 : undefined,
+      includesWeeklyTracking: true,
+      includesMonthlyTracking: defaultCategory === 'online',
       badge: '',
       sessionsInfo: '',
       price: defaultCategory === 'evde_terapi' ? 4500 : 3500,
@@ -42,8 +45,13 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
   };
 
   const openEdit = (pkg: ServicePackage) => {
+    const tr = inferPackageTracking(pkg);
     setIsNew(false);
-    setEditingPkg({ ...pkg });
+    setEditingPkg({
+      ...pkg,
+      includesWeeklyTracking: tr.includesWeeklyTracking,
+      includesMonthlyTracking: tr.includesMonthlyTracking,
+    });
   };
 
   const handleSaveModal = async (e: React.FormEvent) => {
@@ -191,6 +199,26 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                       Sadece Kadın Danışanlara Görünür
                     </span>
                   )}
+                  {(() => {
+                    const tr = inferPackageTracking(pkg);
+                    return (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          tr.includesMonthlyTracking
+                            ? 'bg-[#EBF7F0] text-[#1C5C3A]'
+                            : tr.includesWeeklyTracking
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : 'bg-[#F3F0EA] text-[#6C7773]'
+                        }`}
+                      >
+                        {tr.includesMonthlyTracking
+                          ? 'Aylık + Haftalık Takip'
+                          : tr.includesWeeklyTracking
+                            ? 'Haftalık Takip'
+                            : 'Takip Formu Yok'}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <h3 className="font-bold text-lg text-[#1E2422]">{pkg.name}</h3>
               </div>
@@ -346,8 +374,8 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-[#4A5551] mb-1">Süre</label>
                   <input
                     value={editingPkg.durationLabel}
@@ -401,8 +429,8 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-[#4A5551] mb-1">Hizmet Kategorisi</label>
                   <select
                     value={editingPkg.category || 'online'}
@@ -488,6 +516,42 @@ export const PackagesFinancePage: React.FC<PackagesFinancePageProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] text-sm"
                   />
                 </div>
+              </div>
+
+              <div className="rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] p-3 flex flex-wrap items-center gap-4 text-xs">
+                <span className="text-[11px] font-bold text-[#25423B]">Danışan Takip Formu Yetkileri:</span>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1D4ED8] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPkg.includesWeeklyTracking) || Boolean(editingPkg.includesMonthlyTracking)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditingPkg({
+                        ...editingPkg,
+                        includesWeeklyTracking: checked,
+                        includesMonthlyTracking: checked ? editingPkg.includesMonthlyTracking : false,
+                      });
+                    }}
+                    className="accent-[#1D4ED8]"
+                  />
+                  Haftalık Takip Dahil
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[#1C5C3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPkg.includesMonthlyTracking)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditingPkg({
+                        ...editingPkg,
+                        includesMonthlyTracking: checked,
+                        includesWeeklyTracking: checked ? true : editingPkg.includesWeeklyTracking,
+                      });
+                    }}
+                    className="accent-[#1C5C3A]"
+                  />
+                  Aylık Takip Dahil (Haftalık Takibi de açar)
+                </label>
               </div>
 
               <div className="space-y-2 pt-1">

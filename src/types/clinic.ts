@@ -254,6 +254,8 @@ export interface ServicePackage {
   durationDays?: number; // Online süreli paket gün sayısı (örn. 30, 90)
   totalSessions?: number; // Evde hizmet / seanslı paket adedi (örn. 1, 5, 10)
   validityDays?: number; // Seanslı paket geçerlilik süresi (varsayılan 180 gün = 6 ay)
+  includesWeeklyTracking?: boolean; // Haftalık takip formu yetkisi
+  includesMonthlyTracking?: boolean; // Aylık takip formu yetkisi (haftalığı da açar)
   badge?: string;
   durationLabel: string; // örn. "4 Hafta / Aylık" veya "5 Seanslık Paket"
   sessionsInfo: string; // örn. "4 Canlı Görüşme + Haftalık Takip"
@@ -348,6 +350,8 @@ export interface PatientPackageSubscription {
   totalSessions?: number; // Seanslı paket (örn. 1, 5, 10 seans)
   validityDays?: number; // Kullanım hakkı süresi (varsayılan 180 gün = 6 ay)
   expiresAt?: string; // YYYY-MM-DD (Son kullanım tarihi — geçerse kalan hak yanar, elle düzenlenebilir)
+  includesWeeklyTracking?: boolean; // Tanımlı pakette haftalık takip formu açık mı?
+  includesMonthlyTracking?: boolean; // Tanımlı pakette aylık takip formu açık mı? (haftalığı da açar)
   sessionLogs: PackageSessionLog[];
   status: 'bekliyor' | 'aktif' | 'donduruldu' | 'durduruldu' | 'tamamlandi' | 'iptal';
   note?: string;

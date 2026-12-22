@@ -242,7 +242,7 @@ export const PublicAnamnesisPage: React.FC = () => {
             </button>
           </div>
         </div>
-        <PatientBottomNav token={patient.token} patient={patient} activeTab="anamnez" />
+        <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="anamnez" />
       </div>
     );
   }
@@ -1938,7 +1938,7 @@ export const PublicAnamnesisPage: React.FC = () => {
           )}
         </div>
       </main>
-      <PatientBottomNav token={patient.token} patient={patient} activeTab="anamnez" />
+      <PatientBottomNav token={patient.token} patient={patient} packages={packages} activeTab="anamnez" />
     </div>
   );
 };
