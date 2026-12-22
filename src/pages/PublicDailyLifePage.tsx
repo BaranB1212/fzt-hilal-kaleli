@@ -328,6 +328,7 @@ export const PublicDailyLifePage: React.FC = () => {
                       svgAnimationType={item.svgAnimationType}
                       name={item.title}
                       className="w-full h-52 sm:h-64"
+                      disableCoreFallback
                     />
                     <div className="p-5 space-y-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -360,7 +360,6 @@ export function detectOccupationProfile(
   return null;
 }
 
-const G = (id: string) => `https://static.exercisedb.dev/media/${id}.gif`;
 
 export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
   // ================= OFİS & MASA BAŞI ERGONOMİSİ (10) =================
@@ -370,7 +369,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Muhasebeci', 'Öğrenci'],
     targetRegions: ['El Bileği', 'Ön Kol', 'Omuz', 'Boyun'],
-    gifUrl: G('sU5BrfP'),
+    videoUrl: 'https://www.youtube.com/watch?v=F5cgCNRA31w',
     svgAnimationType: 'nerve_glide',
     summary:
       'Mouse kullanırken el bileğini yukarı kırmak veya yan tarafa bükmek sinir sıkışmasına (Karpal Tünel) ve dirsek ağrısına yol açar. Ön kol ve el bileği aynı düz çizgide olmalıdır.',
@@ -402,7 +401,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Tasarımcı', 'Öğrenci'],
     targetRegions: ['Boyun', 'Üst Sırt', 'Omuz'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=nWlvEYSRxBk',
     svgAnimationType: 'chin_tuck',
     summary:
       'Ekranın aşağıda olması başın sürekli öne eğilmesine ve boyun kaslarının aşırı gerilmesine sebep olur. Göz hizası doğru ayarlandığında boyun yükü %50’ye kadar azalır.',
@@ -434,7 +433,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Bankacı', 'Muhasebeci', 'Öğrenci'],
     targetRegions: ['Bel', 'Sırt', 'Kalça'],
-    gifUrl: G('D9qe7CM'),
+    videoUrl: 'https://www.youtube.com/watch?v=yPE9Xy73Q44',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Sandalye ucuna kaykılarak oturmak bel fıtığı disk basıncını en üst seviyeye çıkarır. Bel boşluğunu desteklemek omurganın doğal "S" eğrisini korur.',
@@ -466,7 +465,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Öğrenci', 'Bankacı'],
     targetRegions: ['Boyun', 'Omuz', 'Sırt', 'Bel'],
-    gifUrl: G('FWdVhcW'),
+    videoUrl: 'https://www.youtube.com/watch?v=ZscJ4-xk-w8',
     svgAnimationType: 'scapular_retraction',
     summary:
       'Kas yorgunluğu ve disk sıkışmasını önlemenin en etkili yolu 30–40 dakikada bir 60 saniyelik aktif mola vermektir.',
@@ -497,7 +496,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Öğrenci', 'Freelancer'],
     targetRegions: ['Boyun', 'Sırt', 'El Bileği'],
-    gifUrl: G('m0tCHqc'),
+    videoUrl: 'https://www.youtube.com/watch?v=tUc2UTX6iMs',
     svgAnimationType: 'wall_angel',
     summary:
       'Laptopla doğrudan masada çalışmak ekran ile klavye birbirine bağlı olduğu için boyun düzleşmesinin en sık sebebidir.',
@@ -526,7 +525,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yönetici', 'Yazılımcı', 'Eğitmen'],
     targetRegions: ['Boyun', 'Omuz', 'Üst Sırt'],
-    gifUrl: G('x2chWLO'),
+    videoUrl: 'https://www.youtube.com/watch?v=BtzUwyxKCfc',
     svgAnimationType: 'chin_tuck',
     summary:
       'Sürekli yan monitöre bakmak boyun kaslarında tek yönlü kısalmaya ve baş ağrısına yol açar. Online toplantıda kamera göz hizasında olmalıdır.',
@@ -555,7 +554,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Tasarımcı'],
     targetRegions: ['Bel', 'Diz', 'Ayak', 'Boyun'],
-    gifUrl: G('cuKYxhu'),
+    videoUrl: 'https://www.youtube.com/watch?v=6sLPUk2m5CI',
     svgAnimationType: 'calf_raise',
     summary:
       'Tüm gün ayakta durmak da tüm gün oturmak kadar yorucudur. İdeal denge oturma ile ayakta çalışmayı ritmik değiştirmektir.',
@@ -584,7 +583,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Diş Hekimi', 'Öğrenci'],
     targetRegions: ['Dirsek', 'El Bileği', 'Serçe Parmak'],
-    gifUrl: G('yRYyfdA'),
+    videoUrl: 'https://www.youtube.com/watch?v=rwWdFQIxa5w',
     svgAnimationType: 'nerve_glide',
     summary:
       'Dirseği sert kolçağa veya masaya uzun süre yaslamak ulnar siniri sıkıştırarak yüzük ve serçe parmakta uyuşmaya neden olur.',
@@ -613,7 +612,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Öğrenci', 'Diş Hekimi'],
     targetRegions: ['Sırt', 'Göğüs', 'Boyun'],
-    gifUrl: G('JbC2iaV'),
+    videoUrl: 'https://www.youtube.com/watch?v=gZThzuA7xiM',
     svgAnimationType: 'cat_cow',
     summary:
       'Saatlerce öne eğik oturmak göğüs kafesini daraltır ve nefes sığlaşır. Otururken yapılan 60 saniyelik açılma sırt ağrısını anında hafifletir.',
@@ -642,7 +641,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ofis_masabasi',
     occupations: ['Ofis Çalışanı', 'Yazılımcı', 'Freelancer', 'Öğrenci'],
     targetRegions: ['Bel', 'Boyun', 'Omuz', 'Kalça'],
-    gifUrl: G('ykA5tU7'),
+    videoUrl: 'https://www.youtube.com/watch?v=8_nlpvDGq0g',
     svgAnimationType: 'wall_angel',
     summary:
       'Özel ofis koltuğunuz olmasa bile yemek masasında birkaç basit ev eşyasıyla profesyonel ergonomi kurabilirsiniz.',
@@ -673,7 +672,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
     targetRegions: ['Bel', 'Omuz', 'Sırt'],
-    gifUrl: G('99rWm7w'),
+    videoUrl: 'https://www.youtube.com/watch?v=NpWmUt2bmlg',
     svgAnimationType: 'general',
     summary:
       'Süpürgeyi uzak mesafeye uzatarak ve belden eğilerek kullanmak bel fıtığı ağrısını en hızlı tetikleyen ev içi harekettir.',
@@ -704,7 +703,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Aşçı', 'Mutfak Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Diz', 'Ayak'],
-    gifUrl: G('cuKYxhu'),
+    videoUrl: 'https://www.youtube.com/watch?v=o0NKCBsAsDQ',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Tezgah önünde uzun süre sabit dikilmek bel çukurunun derinleşmesine ve bel ağrısına yol açar. Basit bir ayak basamağı bel yükünü anında azaltır.',
@@ -735,7 +734,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Terzi'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Boyun'],
-    gifUrl: G('FWdVhcW'),
+    videoUrl: 'https://www.youtube.com/watch?v=M8kn_GX2SFo',
     svgAnimationType: 'scapular_retraction',
     summary:
       'Alçak ütü masasında uzun süre eğik durmak bel ve omuz ağrısı yapar. Masa yüksekliği ve duruş açısı doğru olmalıdır.',
@@ -764,7 +763,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı'],
     targetRegions: ['Bel', 'Omuz', 'Diz'],
-    gifUrl: G('rmEukuS'),
+    videoUrl: 'https://www.youtube.com/watch?v=OYwnPva2TG8',
     svgAnimationType: 'glute_bridge',
     summary:
       'Yerden ağır ıslak çamaşır sepeti kaldırmak ve baş üstüne uzanmak hem bel hem omuz eklemini zorlar.',
@@ -793,7 +792,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Ağır İş', 'Günlük Yaşam'],
     targetRegions: ['Bel', 'Omuz', 'Diz', 'El Bileği'],
-    gifUrl: G('0xDpB4L'),
+    videoUrl: 'https://www.youtube.com/watch?v=lPT08ZeJCv8',
     svgAnimationType: 'clamshell',
     summary:
       'Tek elde ağır poşet taşımak omurgayı yana büker. Ağırlığı iki ele bölüştürmek ve gövdeye yakın tutmak omurga dengesini korur.',
@@ -822,7 +821,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
     targetRegions: ['Omuz', 'Boyun', 'Bel'],
-    gifUrl: G('LEH9jxP'),
+    videoUrl: 'https://www.youtube.com/watch?v=mYPT4bl4h20',
     svgAnimationType: 'wall_angel',
     summary:
       'Baş üstü uzanarak ve boynu geriye atarak cam silmek omuz sıkışma sendromu ve boyun tutulmasının en sık ev içi sebebidir.',
@@ -851,7 +850,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Otel / Kat Hizmetleri'],
     targetRegions: ['Bel', 'Diz', 'Sırt'],
-    gifUrl: G('tFGKm99'),
+    videoUrl: 'https://www.youtube.com/watch?v=UqDqHr7DwTI',
     svgAnimationType: 'glute_bridge',
     summary:
       'Yatağın diğer ucuna doğru belden aşırı eğilerek çarşaf germek bel omurlarına yüksek makaslama yükü bindirir.',
@@ -880,7 +879,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Mutfak Çalışanı'],
     targetRegions: ['Bel', 'Diz', 'Kalça'],
-    gifUrl: G('7WaDzyL'),
+    videoUrl: 'https://www.youtube.com/watch?v=Qi1GX3132og',
     svgAnimationType: 'glute_bridge',
     summary:
       'Alt raftan her tabak için tek tek belden eğilmek yerine gövdeyi alçaltıp topluca aktarmak omurgayı korur.',
@@ -909,7 +908,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
     targetRegions: ['Bel', 'Diz', 'Omuz', 'El Bileği'],
-    gifUrl: G('QFmz6ch'),
+    videoUrl: 'https://www.youtube.com/watch?v=wuaTloA2mKM',
     svgAnimationType: 'cat_cow',
     summary:
       'Küvet ve fayansları kısa süngerle belden bükülerek ovmak hem bel hem el bileği ağrısı yapar; ıslak zeminde kayma riski de yüksektir.',
@@ -938,7 +937,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ev_hanimi',
     occupations: ['Ev Hanımı', 'Temizlik Görevlisi'],
     targetRegions: ['Bel', 'Omuz', 'Kalça'],
-    gifUrl: G('bbLR7fB'),
+    videoUrl: 'https://www.youtube.com/watch?v=Uv-_JgPgSKQ',
     svgAnimationType: 'glute_bridge',
     summary:
       'Ağzına kadar dolu temizlik kovası 10–15 kg’a ulaşabilir. Tek elde taşımak omurgada ciddi asimetrik yük oluşturur.',
@@ -969,7 +968,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Kuaför'],
     targetRegions: ['Bel', 'Diz', 'Kalça', 'Ayak'],
-    gifUrl: G('QY39eBr'),
+    videoUrl: 'https://www.youtube.com/watch?v=SluhpSh3Fsw',
     svgAnimationType: 'calf_raise',
     summary:
       'Dizleri tam arkaya kilitleyip hareketsiz beklemek bel omurlarını sıkıştırır ve kan dolaşımını yavaşlatır.',
@@ -999,7 +998,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Kuaför', 'Diş Hekimi', 'Hemşire', 'Eczacı', 'Aşçı'],
     targetRegions: ['Boyun', 'Omuz', 'Üst Sırt'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=ZEA_TwhjXAg',
     svgAnimationType: 'chin_tuck',
     summary:
       'Kolların omuz hizasında uzun süre havada kalması ve başın aşağı eğilmesi rotator manşet yıpranması ve boyun fıtığı riskini artırır.',
@@ -1028,7 +1027,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Garson', 'Sporcu'],
     targetRegions: ['Ayak', 'Diz', 'Bel'],
-    gifUrl: G('sVQCCeG'),
+    videoUrl: 'https://www.youtube.com/watch?v=1u-mlszCzak',
     svgAnimationType: 'calf_raise',
     summary:
       'Dümdüz sert tabanlı veya 5 cm üzeri topuklu ayakkabılar yerden gelen şoku doğrudan dizlere ve bel omurlarına iletir.',
@@ -1057,7 +1056,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Öğretmen', 'Hemşire', 'Mağaza Çalışanı', 'Kuaför', '60+ Yaş'],
     targetRegions: ['Baldır', 'Bel', 'Ayak'],
-    gifUrl: G('QY39eBr'),
+    videoUrl: 'https://www.youtube.com/watch?v=88rXmewyiSw',
     svgAnimationType: 'calf_raise',
     summary:
       'Gün boyu ayakta kalmaya bağlı bacak ağırlığı, ödem ve bel sertliğini teneffüs/molalarda 2 dakikada hafifletin.',
@@ -1085,7 +1084,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Öğretmen', 'Eğitmen', 'Akademisyen'],
     targetRegions: ['Omuz', 'Boyun', 'Bel', 'Ses/Nefes'],
-    gifUrl: G('m0tCHqc'),
+    videoUrl: 'https://www.youtube.com/watch?v=I97mhBesFj4',
     svgAnimationType: 'wall_angel',
     summary:
       'Tahtanın en üst köşesine uzanarak yazmak ve tüm ders boyunca ayakta anlatım yapmak omuz ve boyun yorgunluğunun başlıca nedenidir.',
@@ -1114,7 +1113,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Kasiyer', 'Banko Görevlisi', 'Resepsiyonist', 'Mağaza'],
     targetRegions: ['El Bileği', 'Bel', 'Omuz', 'Boyun'],
-    gifUrl: G('sU5BrfP'),
+    videoUrl: 'https://www.youtube.com/watch?v=T-iRJQ_M0bI',
     svgAnimationType: 'nerve_glide',
     summary:
       'Ürün okuturken sürekli aynı yöne burulmak ve bileği tekrarlayan şekilde bükmek karpal tünel ve bel ağrısı riskini artırır.',
@@ -1143,7 +1142,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Diş Hekimi', 'Cerrah', 'Laboratuvar', 'Terzi', 'Kuyumcu'],
     targetRegions: ['Boyun', 'Üst Sırt', 'Omuz', 'El Bileği'],
-    gifUrl: G('FWdVhcW'),
+    videoUrl: 'https://www.youtube.com/watch?v=241DeysGgMA',
     svgAnimationType: 'chin_tuck',
     summary:
       'Başın 30–45° öne eğik sabit kaldığı hassas işlemler boyun ve sırt kaslarında hızla kramp ve fıtık yükü oluşturur.',
@@ -1172,7 +1171,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'ayakta_calisan',
     occupations: ['Aşçı', 'Şef', 'Mutfak Çalışanı', 'Ev Hanımı'],
     targetRegions: ['Bel', 'El Bileği', 'Omuz', 'Boyun'],
-    gifUrl: G('yRYyfdA'),
+    videoUrl: 'https://www.youtube.com/watch?v=10eC7jj50uk',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Keskin olmayan bıçak ve alçak tezgah bilek-dirsek ağrısını, saatlerce sabit doğrama ise boyun-bel yorgunluğunu hızlandırır.',
@@ -1203,7 +1202,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Depo Çalışanı', 'Teknisyen', 'Ağır İş', 'Ev Hanımı', 'Sporcu'],
     targetRegions: ['Bel', 'Kalça', 'Diz'],
-    gifUrl: G('rmEukuS'),
+    videoUrl: 'https://www.youtube.com/watch?v=in00XpxKfuM',
     svgAnimationType: 'glute_bridge',
     summary:
       'Bel düz iken kalçayı geriye itip dizleri bükerek kaldırmak, lomber disklere binen yükü katbekat düşürür.',
@@ -1233,7 +1232,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Depo Çalışanı', 'Kargo', 'Teknisyen', 'Şoför'],
     targetRegions: ['Bel', 'Sırt', 'Kalça'],
-    gifUrl: G('5VXmnV5'),
+    videoUrl: 'https://www.youtube.com/watch?v=INQDtUA9sS0',
     svgAnimationType: 'thoracic_rotation',
     summary:
       'Disk yaralanmalarının en büyük kısmı "öne eğilme + gövdeyi burma" hareketinin aynı anda yapıldığı anda oluşur.',
@@ -1262,7 +1261,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Şoför', 'Saha Çalışanı', 'Günlük Sürücü'],
     targetRegions: ['Bel', 'Boyun', 'Omuz', 'Diz'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=Ol-MBwwsmPM',
     svgAnimationType: 'chin_tuck',
     summary:
       'Yanlış ayarlanmış araç koltuğu kısa şehir içi sürüşlerde bile siyatik ve boyun tutulmasını tetikleyebilir.',
@@ -1292,7 +1291,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Şoför', 'Uzun Yol Sürücüsü', 'Saha Satış'],
     targetRegions: ['Bel', 'Boyun', 'Kalça', 'Baldır'],
-    gifUrl: G('JbC2iaV'),
+    videoUrl: 'https://www.youtube.com/watch?v=IJUCyXX7quY',
     svgAnimationType: 'cat_cow',
     summary:
       'Araç içi titreşim disklerin sıvı kaybını hızlandırır. Düzenli mola verip omurgayı açmak bel ağrısını önler.',
@@ -1322,7 +1321,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Depo Çalışanı', 'Kargo', 'Ev Hanımı', 'Seyahat Edenler'],
     targetRegions: ['Bel', 'Omuz', 'Diz', 'Kalça'],
-    gifUrl: G('iny3m5y'),
+    videoUrl: 'https://www.youtube.com/watch?v=259bz0bfVJ8',
     svgAnimationType: 'glute_bridge',
     summary:
       '19 kg damacana veya dolu valiz tek hamlede yerden kaldırıldığında ani bel kilitlenmesine yol açabilir. İki aşamalı kaldırma omurgayı korur.',
@@ -1351,7 +1350,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Depo Çalışanı', 'Kargo', 'Nakliye', 'Ev Hanımı'],
     targetRegions: ['Bel', 'Diz', 'Ayak Bileği'],
-    gifUrl: G('tFGKm99'),
+    videoUrl: 'https://www.youtube.com/watch?v=6pI2Qd39x9A',
     svgAnimationType: 'general',
     summary:
       'Merdivende ağır yük taşırken görüş açısının kapanması ve öne eğilme hem bel hem düşme riskini ciddi artırır.',
@@ -1380,7 +1379,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Saha Çalışanı', 'Şoför', 'Tüm Bireyler'],
     targetRegions: ['Bel', 'Boyun', 'Baldır'],
-    gifUrl: G('QY39eBr'),
+    videoUrl: 'https://www.youtube.com/watch?v=abvIx1rSLAg',
     svgAnimationType: 'calf_raise',
     summary:
       'Dar koltuklarda saatlerce sabit oturmak hem boyun düşmesine hem bacakta kan göllenmesine (ödem/kramp) neden olur.',
@@ -1409,7 +1408,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'agir_is_sofor',
     occupations: ['Günlük Sürücü', 'Şoför', 'Ebeveyn', 'Ev Hanımı'],
     targetRegions: ['Bel', 'Kalça', 'Diz'],
-    gifUrl: G('0xDpB4L'),
+    videoUrl: 'https://www.youtube.com/watch?v=skZ0ImgwChE',
     svgAnimationType: 'general',
     summary:
       'Bagajdaki eşyayı tampon üzerinden uzanarak çekmek omurgaya en zorlayıcı kaldıraç yükünü bindirir.',
@@ -1440,7 +1439,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Ofis Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Kalça'],
-    gifUrl: G('D9qe7CM'),
+    videoUrl: 'https://www.youtube.com/watch?v=PE_44MHzdWI',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Sırtüstü bacaklar düz yatarken kalça fleksörleri beli yukarı çekerek boşluğu artırır. Diz altına konulan yastık beli anında rahatlatır.',
@@ -1469,7 +1468,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Tüm Bireyler', 'Hamileler', 'Bel & Kalça Ağrısı'],
     targetRegions: ['Bel', 'Kalça', 'Diz', 'Boyun'],
-    gifUrl: G('WL4EmxJ'),
+    videoUrl: 'https://www.youtube.com/watch?v=gzo5wyWVZrU',
     svgAnimationType: 'clamshell',
     summary:
       'Yan yatarken üstteki bacağın öne düşmesi leğen kemiğini ve bel omurlarını gece boyunca burkar. Diz arası yastık bu burkulmayı sıfırlar.',
@@ -1499,7 +1498,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Boyun Ağrısı', 'Ofis Çalışanı', 'Diş Hekimi', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Omuz'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=B0NDrMq3CdQ',
     svgAnimationType: 'chin_tuck',
     summary:
       'Boynu havada bırakan veya çeneyi göğse bastıran yastıklar gece boyunca boyun kaslarının kasılmasına ve sabah baş ağrısına yol açar.',
@@ -1528,7 +1527,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Bel Fıtığı', 'Hamileler', 'Doğum Sonrası', '60+ Yaş'],
     targetRegions: ['Bel', 'Boyun', 'Karın'],
-    gifUrl: G('c8f5cSY'),
+    videoUrl: 'https://www.youtube.com/watch?v=rt4MxdX70ew',
     svgAnimationType: 'general',
     summary:
       'Sabah yataktan doğrudan mekik çeker gibi kalkmak disk içi basıncı aniden yükseltir. "Kütük gibi yuvarlanma" (Log-Roll) tekniği en güvenli kalkıştır.',
@@ -1558,7 +1557,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Boyun Fıtığı', 'Bel Ağrısı', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Bel', 'Omuz'],
-    gifUrl: G('DIVyqrU'),
+    videoUrl: 'https://www.youtube.com/watch?v=MGXHD29dC3o',
     svgAnimationType: 'general',
     summary:
       'Yüzüstü yatmak boynu 90° dönüşte kilitler ve bel çukurunu derinleştirir. Basit bir yastık bariyeri ile 2 haftada yan yatışa geçebilirsiniz.',
@@ -1586,7 +1585,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Sporcu'],
     targetRegions: ['Bel', 'Sırt', 'Kalça', 'Omuz'],
-    gifUrl: G('QFmz6ch'),
+    videoUrl: 'https://www.youtube.com/watch?v=7Wfvz70uEeU',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Ne taş gibi sert ne de içine gömülen yumuşak yatak omurgaya iyi gelir. İdeal yatak vücut kıvrımlarını destekleyen orta-sert yataktır.',
@@ -1615,7 +1614,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Hamileler', 'Ayakta Çalışan', 'Sporcu', '60+ Yaş'],
     targetRegions: ['Baldır', 'Ayak Bileği', 'Hamstring'],
-    gifUrl: G('QY39eBr'),
+    videoUrl: 'https://www.youtube.com/watch?v=V7EdIif8AaE',
     svgAnimationType: 'calf_raise',
     summary:
       'Gece uykuda gelen baldır krampları dolaşım yavaşlığı, kas yorgunluğu ve gün içi yetersiz sıvı alımıyla ilişkilidir.',
@@ -1644,7 +1643,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'uyku_yatak',
     occupations: ['Omuz Ağrısı', 'Sporcu', 'Ofis Çalışanı', 'Tüm Bireyler'],
     targetRegions: ['Omuz', 'Kürek Kemiği', 'Boyun'],
-    gifUrl: G('bmBf7LN'),
+    videoUrl: 'https://www.youtube.com/watch?v=H4KWtHPpBAc',
     svgAnimationType: 'scapular_retraction',
     summary:
       'Ağrılı omzun üzerine yatmak gece tendon kanlanmasını azaltır ve sabah uyanılan omuz ağrısını şiddetlendirir.',
@@ -1675,7 +1674,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Tüm Bireyler', 'Öğrenci', 'Ofis Çalışanı'],
     targetRegions: ['Boyun', 'Üst Sırt', 'El Bileği', 'Başparmak'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=E_Tnx2ek4-w',
     svgAnimationType: 'chin_tuck',
     summary:
       'Baş 60° öne eğildiğinde boyun omurlarına yaklaşık 27 kg (8 yaşındaki bir çocuğun ağırlığı kadar) ek yük biner.',
@@ -1704,7 +1703,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Öğrenci', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Bel', 'Üst Sırt'],
-    gifUrl: G('m0tCHqc'),
+    videoUrl: 'https://www.youtube.com/watch?v=6MNQswPI1eo',
     svgAnimationType: 'wall_angel',
     summary:
       'Yatakta boynun altına çift yastık koyup eğik şekilde dizi/video izlemek hem boyun fıtığı hem bel ağrısının en gizli sebeplerindendir.',
@@ -1733,7 +1732,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Ofis Çalışanı', 'Öğrenci', 'Diş Hekimi', 'Tüm Bireyler'],
     targetRegions: ['Çene (TME)', 'Boyun', 'Şakak'],
-    gifUrl: G('oQRJYkC'),
+    videoUrl: 'https://www.youtube.com/watch?v=mE1dOAh16Z4',
     svgAnimationType: 'chin_tuck',
     summary:
       'Yoğun odaklanma ve stres altında dişleri sıkmak çene eklemi ağrısına, şakak baş ağrısına ve derin boyun gerginliğine yol açar.',
@@ -1762,7 +1761,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Öğrenci', 'Oyuncu / Gamer', 'Gençler'],
     targetRegions: ['El Bileği', 'Başparmak', 'Boyun', 'Bel'],
-    gifUrl: G('sU5BrfP'),
+    videoUrl: 'https://www.youtube.com/watch?v=1kEhEEfGTS0',
     svgAnimationType: 'nerve_glide',
     summary:
       'Saatlerce oyun kolu (gamepad) veya klavye-mouse ile kambur oturmak genç yaşta boyun düzleşmesi ve başparmak tendiniti yapar.',
@@ -1791,7 +1790,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'telefon_ekran',
     occupations: ['Öğrenci', 'Akademisyen', 'Tüm Bireyler'],
     targetRegions: ['Boyun', 'Üst Sırt', 'Bel'],
-    gifUrl: G('m0tCHqc'),
+    videoUrl: 'https://www.youtube.com/watch?v=pn7oDEpj5WM',
     svgAnimationType: 'wall_angel',
     summary:
       'Düz masaya serilmiş kitaba veya deftere saatlerce eğilmek boyun fıtığı ve skolyoz ilerlemesinde önemli bir tetikleyicidir.',
@@ -1822,7 +1821,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Hamile / Doğum Sonrası'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Pelvis'],
-    gifUrl: G('rmEukuS'),
+    videoUrl: 'https://www.youtube.com/watch?v=HTFtTrV8QMA',
     svgAnimationType: 'glute_bridge',
     onlyForFemale: true,
     summary:
@@ -1853,7 +1852,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Doğum Sonrası'],
     targetRegions: ['Boyun', 'Üst Sırt', 'El Bileği', 'Bel'],
-    gifUrl: G('FWdVhcW'),
+    videoUrl: 'https://www.youtube.com/watch?v=sQgAsTFGEac',
     svgAnimationType: 'scapular_retraction',
     onlyForFemale: true,
     summary:
@@ -1884,7 +1883,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Hamile / Doğum Sonrası'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği'],
-    gifUrl: G('LEH9jxP'),
+    videoUrl: 'https://www.youtube.com/watch?v=bc8IbCWM8Qw',
     svgAnimationType: 'general',
     onlyForFemale: true,
     summary:
@@ -1914,7 +1913,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Doğum Sonrası'],
     targetRegions: ['Bel', 'Omuz', 'Boyun', 'Diz'],
-    gifUrl: G('cuKYxhu'),
+    videoUrl: 'https://www.youtube.com/watch?v=XAoUxBjFlEA',
     svgAnimationType: 'pelvic_tilt',
     onlyForFemale: true,
     summary:
@@ -1944,7 +1943,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Yeni Anne', 'Doğum Sonrası'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği'],
-    gifUrl: G('0xDpB4L'),
+    videoUrl: 'https://www.youtube.com/watch?v=L8aWMueyIoM',
     svgAnimationType: 'clamshell',
     onlyForFemale: true,
     summary:
@@ -1974,7 +1973,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'hamilelik_anne',
     occupations: ['Hamile', 'Doğum Sonrası'],
     targetRegions: ['Bel', 'Pelvis', 'Kalça', 'Ayak'],
-    gifUrl: G('tFGKm99'),
+    videoUrl: 'https://www.youtube.com/watch?v=_ryp2ZndV7c',
     svgAnimationType: 'general',
     onlyForFemale: true,
     summary:
@@ -2006,7 +2005,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', 'Bel Fıtığı', 'Diz Menisküs', '60+ Yaş'],
     targetRegions: ['Bel', 'Diz', 'Kalça'],
-    gifUrl: G('sVQCCeG'),
+    videoUrl: 'https://www.youtube.com/watch?v=R-P0zu-d5gI',
     svgAnimationType: 'general',
     summary:
       'Sabah ayakkabı bağlamak için eğilmek ve merdivende dizi içe kaçırmak günlük hayatın en sık ağrı tetikleyicilerindendir.',
@@ -2035,7 +2034,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', 'Öğrenci', 'Ofis Çalışanı'],
     targetRegions: ['Bel', 'Boyun', 'Omuz'],
-    gifUrl: G('D9qe7CM'),
+    videoUrl: 'https://www.youtube.com/watch?v=pwmceI0LgdQ',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Öne eğik halde hapşırmak ani disk fıtıklaşmalarının sürpriz sebebidir. Tek omuz çanta ise omurga eğriliğini ve omuz ağrısını artırır.',
@@ -2064,7 +2063,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', 'Bel Fıtığı', '60+ Yaş'],
     targetRegions: ['Bel', 'Boyun'],
-    gifUrl: G('cuKYxhu'),
+    videoUrl: 'https://www.youtube.com/watch?v=3IXWr-kV5dI',
     svgAnimationType: 'pelvic_tilt',
     summary:
       'Sabah disklerin suyla dolu ve en hassas olduğu anda lavabo üzerinde 30–40° öne eğik durmak ani bel batmasına neden olabilir.',
@@ -2092,7 +2091,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', 'Hamileler', '60+ Yaş'],
     targetRegions: ['Pelvik Taban', 'Bel', 'Kalça'],
-    gifUrl: G('D9qe7CM'),
+    videoUrl: 'https://www.youtube.com/watch?v=ZPUpgElZl1w',
     svgAnimationType: 'general',
     summary:
       'Klozette 90° oturmak pelvik taban kasını bükülü tutar. Küçük bir ayak basamağı ile dizleri kalçanın üzerine kaldırmak ıkınma ve bel yükünü azaltır.',
@@ -2120,7 +2119,7 @@ export const DAILY_LIFE_CATALOG: DailyLifeItem[] = [
     category: 'gunluk_alis',
     occupations: ['Tüm Bireyler', '60+ Yaş', 'Evcil Hayvan Sahipleri'],
     targetRegions: ['Bel', 'Omuz', 'El Bileği', 'Diz'],
-    gifUrl: G('tFGKm99'),
+    videoUrl: 'https://www.youtube.com/watch?v=IlOvvlR4uUs',
     svgAnimationType: 'general',
     summary:
       'Çiçek dikerken uzun süre çömelmek veya köpek yürüyüşünde ani çekilmeler omuz ve bel yaralanmasına yol açabilir.',

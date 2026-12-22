@@ -426,6 +426,7 @@ export const DailyLifeCatalogSection: React.FC<DailyLifeCatalogSectionProps> = (
                     svgAnimationType={item.svgAnimationType}
                     name={item.title}
                     className="w-full h-40"
+                    disableCoreFallback
                   />
                 </div>
                 <div className="p-4 flex-1 flex flex-col gap-2.5">
@@ -525,6 +526,7 @@ export const DailyLifeCatalogSection: React.FC<DailyLifeCatalogSectionProps> = (
                 svgAnimationType={selectedItem.svgAnimationType}
                 name={selectedItem.title}
                 className="w-full h-56 sm:h-64 rounded-2xl"
+                disableCoreFallback
               />
               <p className="text-sm text-[#3A4340] leading-relaxed">{selectedItem.summary}</p>
               {selectedItem.frequencyHint && (

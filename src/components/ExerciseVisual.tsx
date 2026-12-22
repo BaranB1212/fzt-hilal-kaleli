@@ -14,6 +14,8 @@ interface ExerciseVisualProps {
   className?: string;
   /** Canlı egzersiz oynatıcısında YouTube videosunu otomatik/sessiz/döngülü başlatır */
   autoPlayVideo?: boolean;
+  /** Günlük yaşam rehberi gibi egzersiz dışı kartlarda PHYSIO_EXERCISES fuzzy eşleşmesini kapatır */
+  disableCoreFallback?: boolean;
 }
 
 function getYouTubeId(url?: string): string | null {
@@ -57,6 +59,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   name,
   className = 'w-full h-44',
   autoPlayVideo = false,
+  disableCoreFallback = false,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [frameIdx, setFrameIdx] = useState(0);
@@ -66,6 +69,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
   // Auto-resolve real-human photoFrames for legacy/seeded exercises that omitted photoFrames
   const resolvedPhotoFrames = useMemo(() => {
     if (Array.isArray(photoFrames) && photoFrames.length > 0) return photoFrames;
+    if (disableCoreFallback) return undefined;
     if (exerciseId) {
       const byId = PHYSIO_EXERCISES.find((e) => e.id === exerciseId);
       if (byId?.photoFrames?.length) return byId.photoFrames;
@@ -104,10 +108,11 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
       return PHYSIO_EXERCISES.find((e) => e.id === 'physio_clamshell')?.photoFrames;
     }
     return undefined;
-  }, [exerciseId, photoFrames, name, svgAnimationType]);
+  }, [exerciseId, photoFrames, name, svgAnimationType, disableCoreFallback]);
 
   // Auto-upgrade legacy/saved patient program exercises to latest verified silent animations & HD videos
   const matchedCore = useMemo(() => {
+    if (disableCoreFallback) return undefined;
     if (exerciseId) {
       const byId = PHYSIO_EXERCISES.find((e) => e.id === exerciseId);
       if (byId) return byId;
@@ -134,7 +139,7 @@ export const ExerciseVisual: React.FC<ExerciseVisualProps> = ({
                 ? 'physio_slr'
                 : undefined;
     return aliasId ? PHYSIO_EXERCISES.find((e) => e.id === aliasId) : undefined;
-  }, [exerciseId, name]);
+  }, [exerciseId, name, disableCoreFallback]);
 
   const isStaleBlockedUrl = (u?: string) => Boolean(u && /cdn\.jsdelivr\.net/i.test(u));
   const effectiveVideoUrl =

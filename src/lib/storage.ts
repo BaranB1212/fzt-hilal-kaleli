@@ -9,13 +9,33 @@ import {
 } from '../types/clinic';
 import { DEFAULT_CLINIC_SETTINGS, DEFAULT_PACKAGES, DEMO_PATIENTS } from '../data/demoData';
 import { PHYSIO_EXERCISES } from '../data/physioExercises';
+import { DAILY_LIFE_CATALOG } from '../data/dailyLifeCatalog';
 import { getSupabaseClient } from './supabase';
+
+// Auto-heal stale ExerciseDB gym GIFs saved on patient Daily Life plans
+function healDailyLifePlan(plan?: Patient['dailyLifePlan']): { plan: Patient['dailyLifePlan']; changed: boolean } {
+  if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+    return { plan, changed: false };
+  }
+  let changed = false;
+  const items = plan.items.map((it) => {
+    const isStaleGif = Boolean(it.gifUrl && /static\.exercisedb\.dev\/media\//i.test(it.gifUrl));
+    if (!isStaleGif) return it;
+    const cat = it.sourceId ? DAILY_LIFE_CATALOG.find((c) => c.id === it.sourceId) : undefined;
+    changed = true;
+    return {
+      ...it,
+      gifUrl: undefined,
+      videoUrl: it.videoUrl || cat?.videoUrl,
+    };
+  });
+  return changed ? { plan: { ...plan, items }, changed: true } : { plan, changed: false };
+}
 
 // Auto-heal legacy/CSP-blocked exercise media URLs (e.g. old cdn.jsdelivr.net Dead Bug or 2-photo slideshows)
 function healPatientMedia(patient: Patient): Patient {
-  if (!Array.isArray(patient.programs) || patient.programs.length === 0) return patient;
   let changed = false;
-  const programs = patient.programs.map((prg) => {
+  const programs = Array.isArray(patient.programs) ? patient.programs.map((prg) => {
     if (!Array.isArray(prg.exercises) || prg.exercises.length === 0) return prg;
     let pChanged = false;
     const exercises = prg.exercises.map((ex) => {
@@ -60,8 +80,16 @@ function healPatientMedia(patient: Patient): Patient {
     if (!pChanged) return prg;
     changed = true;
     return { ...prg, exercises };
-  });
-  return changed ? { ...patient, programs } : patient;
+  }) : patient.programs;
+  const dlPub = healDailyLifePlan(patient.dailyLifePlan);
+  const dlDraft = healDailyLifePlan(patient.draftDailyLifePlan);
+  if (!changed && !dlPub.changed && !dlDraft.changed) return patient;
+  return {
+    ...patient,
+    ...(changed ? { programs } : {}),
+    ...(dlPub.changed ? { dailyLifePlan: dlPub.plan } : {}),
+    ...(dlDraft.changed ? { draftDailyLifePlan: dlDraft.plan } : {}),
+  };
 }
 
 const KEYS = {

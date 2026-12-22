@@ -538,6 +538,7 @@ export const PatientDailyLifeTab: React.FC<PatientDailyLifeTabProps> = ({
                     svgAnimationType={item.svgAnimationType}
                     name={item.title}
                     className="w-full h-36 rounded-2xl"
+                    disableCoreFallback
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <select
