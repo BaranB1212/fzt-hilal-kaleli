@@ -23,10 +23,35 @@ function verifySignedToken(token: string, secret: string): Record<string, unknow
       .digest('base64url');
     if (!timingSafeEqualStr(sig, expected)) return null;
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (typeof payload.exp === 'number' && Date.now() > payload.exp) return null;
+    const effectiveExp =
+      typeof payload.iat === 'number'
+        ? Math.max(Number(payload.exp || 0), payload.iat + 14 * 24 * 60 * 60 * 1000)
+        : Number(payload.exp || 0);
+    if (effectiveExp > 0 && Date.now() > effectiveExp) return null;
     return payload;
   } catch {
     return null;
+  }
+}
+
+const ALLOWED_MODELS = new Set([
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+]);
+
+function extractJsonObject(rawText: string): any {
+  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Geçersiz JSON yanıtı');
   }
 }
 
@@ -39,7 +64,7 @@ export default async function handler(req: any, res: any) {
       ok: true,
       hasServerKey: Boolean(k),
       keyHint: k ? `${k.slice(0, 4)}…${k.slice(-4)}` : '',
-      primaryModel: 'gemini-3-flash-preview',
+      primaryModel: 'gemini-3.5-flash',
     });
   }
   if (req.method !== 'POST') {
@@ -80,8 +105,8 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  const { prompt, images } = req.body || {};
-  if (!prompt || typeof prompt !== 'string' || prompt.length > 45000) {
+  const { prompt, images, preferredModel } = req.body || {};
+  if (!prompt || typeof prompt !== 'string' || prompt.length > 120000) {
     return res.status(400).json({ error: 'Geçersiz analiz isteği.' });
   }
 
@@ -115,33 +140,33 @@ export default async function handler(req: any, res: any) {
     parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
   });
 
-  // Root cause fix: gemini-3-flash-preview without thinkingConfig used default high thinking (>28s timeout).
-  // With thinkingLevel: 'minimal' it responds accurately in ~15-22s with real multimodal images.
-  // Keep total budget safely under Vercel Hobby 60s maxDuration.
+  // When client retry loop specifies preferredModel, devote up to 54s to that single model (safely inside Vercel 60s limit).
+  // Otherwise run the ordered fallback sequence.
   const startedAt = Date.now();
   const TOTAL_BUDGET_MS = 57_000;
+  const reqModel = typeof preferredModel === 'string' && ALLOWED_MODELS.has(preferredModel) ? preferredModel : '';
   const candidateModels: {
     model: string;
     timeoutMs: number;
     thinkingLevel?: 'minimal' | 'low';
-    retryOn503Only?: boolean;
-  }[] = [
-    { model: 'gemini-3-flash-preview', timeoutMs: 36_000, thinkingLevel: 'minimal' },
-    { model: 'gemini-3-flash-preview', timeoutMs: 24_000, thinkingLevel: 'minimal', retryOn503Only: true },
-    { model: 'gemini-3.5-flash', timeoutMs: 22_000, thinkingLevel: 'minimal' },
-    { model: 'gemini-3.5-flash-lite', timeoutMs: 14_000 },
-    { model: 'gemini-flash-lite-latest', timeoutMs: 12_000 },
-  ];
+  }[] = reqModel
+    ? [
+        {
+          model: reqModel,
+          timeoutMs: 54_000,
+          ...(reqModel.includes('lite') ? {} : { thinkingLevel: 'minimal' as const }),
+        },
+      ]
+    : [
+        { model: 'gemini-3.5-flash', timeoutMs: 34_000, thinkingLevel: 'minimal' },
+        { model: 'gemini-3-flash-preview', timeoutMs: 22_000, thinkingLevel: 'minimal' },
+        { model: 'gemini-3.5-flash-lite', timeoutMs: 14_000 },
+      ];
   let lastError = '';
-  let lastStatus = 0;
   const errors: string[] = [];
-  for (const { model, timeoutMs, thinkingLevel, retryOn503Only } of candidateModels) {
-    if (retryOn503Only && lastStatus !== 503) continue;
-    if (retryOn503Only) {
-      await new Promise((r) => setTimeout(r, 800));
-    }
+  for (const { model, timeoutMs, thinkingLevel } of candidateModels) {
     const remaining = TOTAL_BUDGET_MS - (Date.now() - startedAt);
-    if (remaining < 5_000) break;
+    if (remaining < 4_000) break;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remaining));
     try {
@@ -158,7 +183,7 @@ export default async function handler(req: any, res: any) {
             generationConfig: {
               responseMimeType: 'application/json',
               temperature: 0.15,
-              maxOutputTokens: 8192,
+              maxOutputTokens: 16384,
               ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             },
           }),
@@ -167,7 +192,6 @@ export default async function handler(req: any, res: any) {
       clearTimeout(timer);
 
       if (!upstream.ok) {
-        lastStatus = upstream.status;
         let detail = '';
         try {
           const errJson: any = await upstream.json();
@@ -182,8 +206,7 @@ export default async function handler(req: any, res: any) {
       const data = await upstream.json();
       const partsOut: any[] = data?.candidates?.[0]?.content?.parts || [];
       const rawText: string = partsOut.map((p: any) => (typeof p?.text === 'string' && !p?.thought ? p.text : '')).join('');
-      const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-      const parsed = JSON.parse(cleanedText);
+      const parsed = extractJsonObject(rawText);
       return res.status(200).json({
         ok: true,
         model,
@@ -193,7 +216,6 @@ export default async function handler(req: any, res: any) {
       });
     } catch (err: any) {
       clearTimeout(timer);
-      lastStatus = 0;
       lastError = `${model}: ${err?.name === 'AbortError' ? `Zaman aşımı (${Math.round(timeoutMs / 1000)} sn)` : err?.message || 'Hata'}`;
       errors.push(lastError);
       // try next model

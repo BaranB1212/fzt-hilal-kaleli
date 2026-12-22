@@ -109,7 +109,7 @@ export default async function handler(req: any, res: any) {
           role: 'admin',
           sub: expectedUser,
           iat: now,
-          exp: now + 12 * 60 * 60 * 1000, // 12 hours
+          exp: now + 14 * 24 * 60 * 60 * 1000, // 14 days (matches Remember-Me)
         },
         sessionSecret || sha256(expectedHash || expectedPlain)
       );

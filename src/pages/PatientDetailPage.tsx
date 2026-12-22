@@ -258,6 +258,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   // AI state (persisted in patient.aiAnalyses so analyses NEVER vanish on navigation/refresh!)
   const [aiLoading, setAiLoading] = useState(false);
   const [aiElapsedSec, setAiElapsedSec] = useState(0);
+  const [aiProgressText, setAiProgressText] = useState('');
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string | null>(
     patient.aiAnalyses?.[0]?.id || null
   );
@@ -854,14 +855,18 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   const handleRunAi = async () => {
     setAiLoading(true);
+    setAiProgressText('Google Gemini bağlantısı hazırlanıyor...');
     try {
-      const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
+      const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey, (msg) => {
+        setAiProgressText(msg);
+      });
       if (res.patientFacingReport) {
         setReportDraft(fixLegacyMojibake(res.patientFacingReport));
       }
       await persistAnalysis(res);
     } finally {
       setAiLoading(false);
+      setAiProgressText('');
     }
   };
 
@@ -1903,10 +1908,16 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                       disabled={aiLoading}
                       onClick={async () => {
                         setAiLoading(true);
+                        setAiProgressText('Google Gemini bağlantısı hazırlanıyor...');
                         try {
-                          const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey || '');
+                          const res = await runGeminiAnalysis(
+                            patient,
+                            exercises,
+                            settings.geminiApiKey || '',
+                            (msg) => setAiProgressText(msg)
+                          );
                           setAiResult(res);
-                          if (res.patientFacingReport) setReportDraft(res.patientFacingReport);
+                          if (res.patientFacingReport) setReportDraft(fixLegacyMojibake(res.patientFacingReport));
                           if (res.source !== 'gemini') {
                             alert(
                               `Canlı Google Gemini AI bağlantısı kurulamadı (${res.fallbackReason || 'sunucu hatası'}). Yüklenen MR/raporlar okunamadığı için otomatik şablon uygulanmadı. Lütfen canlı site (fzt-hilal-kaleli.vercel.app) üzerinden tekrar deneyin.`
@@ -1919,12 +1930,15 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                           setShowTemplates(false);
                         } finally {
                           setAiLoading(false);
+                          setAiProgressText('');
                         }
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#2B5046] to-[#3B665B] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      {aiLoading ? `AI Şablon Hazırlıyor... ${aiElapsedSec} sn` : 'Yapay Zeka ile Bu Danışana Özel Şablon Üret'}
+                      {aiLoading
+                        ? `${aiProgressText || 'AI Şablon Hazırlıyor...'} (${aiElapsedSec} sn)`
+                        : 'Yapay Zeka ile Bu Danışana Özel Şablon Üret'}
                     </button>
                   )}
                 </div>
@@ -2658,7 +2672,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             >
               <Brain className="w-4 h-4" />
               {aiLoading
-                ? `AI Analiz Ediyor... ${aiElapsedSec} sn`
+                ? `${aiProgressText || 'AI Analiz Ediyor...'} (${aiElapsedSec} sn)`
                 : (patient.aiAnalyses?.length || 0) > 0
                   ? 'Güncel Verilerle Yeniden Analiz Et'
                   : 'Anamnezi Analiz Et & Fazlı Reçete Üret'}

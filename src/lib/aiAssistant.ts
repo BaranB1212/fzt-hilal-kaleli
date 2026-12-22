@@ -410,7 +410,8 @@ function conditionMatchScore(ex: ExerciseItem, tags: string[]): number {
 export async function runGeminiAnalysis(
   patient: Patient,
   catalog: ExerciseItem[],
-  apiKey: string
+  apiKey: string,
+  onProgress?: (status: string) => void
 ): Promise<ClinicalAnalysisResult> {
   const baseline = runRuleBasedAnalysis(patient, catalog);
   if (!patient.anamnesis) return baseline;
@@ -766,11 +767,14 @@ ${physioCatalogSummary}`;
       reader.readAsDataURL(blob);
     });
 
-  // Extract up to 16 uploaded MR / X-ray / DICOM contact-sheets & PDF reports (staying under Vercel 4MB JSON budget)
+  // Extract up to 16 uploaded MR / X-ray / DICOM contact-sheets & PDF reports (staying safely under Vercel 4.5MB JSON budget)
+  const rawImageList = (anm.imaging.images || []).slice(0, 16);
+  const scaleMaxDim = rawImageList.length > 4 ? 896 : 1024;
+  const scaleQuality = rawImageList.length > 4 ? 0.72 : 0.78;
   const visionImages: { name: string; label?: string; mimeType: string; data: string }[] = [];
   const unsupportedFiles: FileVerificationItem[] = [];
   let totalBytes = 0;
-  for (const img of (anm.imaging.images || []).slice(0, 16)) {
+  for (const img of rawImageList) {
     let workingDataUrl = img.dataUrl || '';
     const lowerName = (img.name || '').toLowerCase();
     const isLegacyHeic =
@@ -806,13 +810,13 @@ ${physioCatalogSummary}`;
     let mimeType = m[1];
     let b64 = m[2];
     if (mimeType.startsWith('image/') && typeof document !== 'undefined') {
-      const scaled = await downscaleImageBase64(workingDataUrl);
+      const scaled = await downscaleImageBase64(workingDataUrl, scaleMaxDim, scaleQuality);
       if (scaled && scaled.data.length < b64.length) {
         mimeType = scaled.mimeType;
         b64 = scaled.data;
       }
     }
-    if (totalBytes + b64.length > 3_500_000) continue; // keep payload safely below 4.5MB Vercel limit
+    if (totalBytes + b64.length > 2_900_000) continue; // keep payload safely below 4.5MB Vercel limit
     totalBytes += b64.length;
     visionImages.push({ name: img.name, label: img.note || img.type, mimeType, data: b64 });
   }
@@ -844,41 +848,94 @@ ${physioCatalogSummary}`;
   let fallbackReason = '';
 
   // 1. Primary (SECURE): Server-side Vercel Proxy (/api/ai-analyze) — API key NEVER exposed to browser!
-  try {
-    const token = getSessionToken();
-    const proxyRes = await fetch('/api/ai-analyze', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ prompt, images: visionImages }),
-    });
-    if (proxyRes.ok) {
-      const proxyData = await proxyRes.json();
-      if (proxyData?.ok && proxyData?.result) {
-        return withUnsupportedFiles(mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0));
+  // Patient 4-attempt retry loop waits calmly through Google API congestion (up to ~3.5+ minutes across models).
+  const retryPlan: { model: string; backoffMs: number; label: string }[] = [
+    { model: 'gemini-3.5-flash', backoffMs: 0, label: 'Gemini 3.5 Flash' },
+    { model: 'gemini-3-flash-preview', backoffMs: 2500, label: 'Gemini 3 Flash' },
+    { model: 'gemini-3.5-flash-lite', backoffMs: 3500, label: 'Gemini 3.5 Flash Lite' },
+    { model: 'gemini-flash-lite-latest', backoffMs: 4000, label: 'Gemini Flash Lite' },
+  ];
+  const attemptErrors: string[] = [];
+  const token = getSessionToken();
+
+  for (let i = 0; i < retryPlan.length; i += 1) {
+    const attempt = retryPlan[i];
+    if (attempt.backoffMs > 0) {
+      onProgress?.(
+        `Yoğunluk tespit edildi, bekleniyor ve tekrar deneniyor (${i + 1}/${retryPlan.length})...`
+      );
+      await new Promise((r) => setTimeout(r, attempt.backoffMs));
+    }
+    onProgress?.(
+      `Google Gemini analiz ediyor (${i + 1}/${retryPlan.length} — ${attempt.label})...`
+    );
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 62_000);
+    try {
+      const proxyRes = await fetch('/api/ai-analyze', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          prompt,
+          images: visionImages,
+          preferredModel: attempt.model,
+        }),
+      });
+      window.clearTimeout(timer);
+
+      if (proxyRes.ok) {
+        const proxyData = await proxyRes.json();
+        if (proxyData?.ok && proxyData?.result) {
+          return withUnsupportedFiles(
+            mapParsedResult(proxyData.result, proxyData.model, proxyData.visionCount || 0)
+          );
+        }
+        fallbackReason = proxyData?.error || 'Sunucu boş yanıt döndürdü.';
+        attemptErrors.push(`${attempt.label}: ${fallbackReason}`);
+        continue;
       }
-      fallbackReason = proxyData?.error || 'Sunucu boş yanıt döndürdü.';
-    } else {
+
       let errMsg = `HTTP ${proxyRes.status}`;
       try {
         const errJson = await proxyRes.json();
         if (errJson?.error) errMsg = errJson.error;
       } catch {
-        // non-JSON (e.g. local Vite 404)
+        // non-JSON (e.g. local Vite 404 or gateway timeout)
       }
-      fallbackReason =
-        proxyRes.status === 404
-          ? 'Yerel geliştirme sunucusunda /api/ai-analyze aktif değil (canlı Vercel sitesinde çalışır).'
-          : proxyRes.status === 401
-            ? 'Fzt. Hilal oturum doğrulaması yenilenmeli — çıkış yapıp tekrar giriş yapın.'
-            : proxyRes.status === 413
-              ? 'Yüklenen dosyaların toplam boyutu sunucu limitini (4.5 MB) aştı.'
-              : errMsg;
+
+      if (proxyRes.status === 404) {
+        fallbackReason = 'Yerel geliştirme sunucusunda /api/ai-analyze aktif değil (canlı Vercel sitesinde çalışır).';
+        break;
+      }
+      if (proxyRes.status === 401) {
+        fallbackReason = 'Fzt. Hilal oturum doğrulaması yenilenmeli — çıkış yapıp tekrar giriş yapın.';
+        break;
+      }
+      if (proxyRes.status === 413) {
+        fallbackReason = 'Yüklenen dosyaların toplam boyutu sunucu limitini (4.5 MB) aştı.';
+        break;
+      }
+      if (proxyRes.status === 400) {
+        fallbackReason = errMsg || 'Geçersiz analiz isteği.';
+        break;
+      }
+
+      attemptErrors.push(`${attempt.label}: ${errMsg}`);
+      fallbackReason = attemptErrors.join(' | ');
+    } catch (err: any) {
+      window.clearTimeout(timer);
+      const msg =
+        err?.name === 'AbortError'
+          ? 'Yanıt beklenenden uzun sürdü (zaman aşımı)'
+          : err?.message || 'Sunucu bağlantı hatası.';
+      attemptErrors.push(`${attempt.label}: ${msg}`);
+      fallbackReason = attemptErrors.join(' | ');
     }
-  } catch (err: any) {
-    fallbackReason = err?.message || 'Sunucu bağlantı hatası.';
   }
 
   // 2. Fallback (Local Dev only if user manually provided a key in local settings)
