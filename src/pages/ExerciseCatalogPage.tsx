@@ -1,8 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { Dumbbell, HeartHandshake, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  Dumbbell,
+  FileCode2,
+  HeartHandshake,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { CLINICAL_CONDITION_META, ClinicalConditionTag, ExerciseItem, Patient } from '../types/clinic';
 import { ExerciseVisual } from '../components/ExerciseVisual';
 import { generateId } from '../lib/storage';
+import {
+  AI_EXERCISE_PROMPT_TEMPLATE,
+  EMPTY_EXERCISE_TEMPLATE_OBJECT,
+  parseExternalExerciseTemplate,
+} from '../lib/exerciseTemplateParser';
 
 interface ExerciseCatalogPageProps {
   exercises: ExerciseItem[];
@@ -31,6 +51,17 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingEx, setEditingEx] = useState<ExerciseItem | null>(null);
   const [saveToast, setSaveToast] = useState('');
+
+  // External Template Import Modal state
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importItems, setImportItems] = useState<ExerciseItem[]>([]);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [importError, setImportError] = useState('');
+  const [importSaving, setImportSaving] = useState(false);
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [promptCopied, setPromptCopied] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Create / Edit exercise form state
   const [newName, setNewName] = useState('');
@@ -81,6 +112,102 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
     setNewPregSafe(Boolean(ex.pregnancySafe));
     setNewTags(Array.isArray(ex.safeFor) ? ex.safeFor.filter((t) => t !== 'hamilelik') : []);
     setShowNewModal(true);
+  };
+
+  const openCreatePrefilledFromTemplate = (ex: ExerciseItem) => {
+    setEditingEx(null);
+    setNewName(ex.name || '');
+    setNewDomain(ex.domain || 'fizyoterapi');
+    setNewRegion(ex.region || 'Bel & Omurga');
+    setNewMuscle(ex.muscle || ex.region || '');
+    setNewDifficulty(ex.difficulty || 'Başlangıç');
+    setNewEquipment(ex.equipment || 'Mat');
+    setNewVideoUrl(ex.videoUrl || '');
+    setNewGifUrl(ex.gifUrl || '');
+    setNewInstructions((ex.instructions || []).join('\n'));
+    setNewCautions(ex.cautions || '');
+    setNewClinicianNote(ex.clinicianNote || '');
+    setNewPregSafe(Boolean(ex.pregnancySafe));
+    setNewTags(Array.isArray(ex.safeFor) ? ex.safeFor.filter((t) => t !== 'hamilelik') : []);
+    setShowImportModal(false);
+    setShowNewModal(true);
+  };
+
+  const runTemplateScan = (raw: string) => {
+    setImportError('');
+    setImportWarnings([]);
+    const res = parseExternalExerciseTemplate(raw);
+    if (res.error) {
+      setImportItems([]);
+      setImportWarnings(res.warnings);
+      setImportError(res.error);
+      return;
+    }
+    setImportItems(res.items);
+    setImportWarnings(res.warnings);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const content = await file.text();
+      setImportText(content);
+      runTemplateScan(content);
+    } catch {
+      setImportError('Dosya okunamadı. Lütfen geçerli bir .json veya .txt dosyası seçin.');
+    } finally {
+      if (importFileInputRef.current) importFileInputRef.current.value = '';
+    }
+  };
+
+  const handleCopyAiPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(AI_EXERCISE_PROMPT_TEMPLATE);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = AI_EXERCISE_PROMPT_TEMPLATE;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setPromptCopied(true);
+    window.setTimeout(() => setPromptCopied(false), 2500);
+  };
+
+  const handleDownloadEmptyTemplate = () => {
+    const blob = new Blob([JSON.stringify(EMPTY_EXERCISE_TEMPLATE_OBJECT, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'egzersiz-sablonu-bos.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  const handleImportAll = async () => {
+    if (importItems.length === 0) return;
+    setImportSaving(true);
+    try {
+      for (const item of importItems) {
+        await onSaveExercise(item);
+      }
+      const count = importItems.length;
+      setShowImportModal(false);
+      setImportText('');
+      setImportItems([]);
+      setImportWarnings([]);
+      setImportError('');
+      setSaveToast(`${count} egzersiz şablondan kataloğa eklendi!`);
+      window.setTimeout(() => setSaveToast(''), 3500);
+    } finally {
+      setImportSaving(false);
+    }
   };
 
   const regions = useMemo(() => {
@@ -182,12 +309,24 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             <strong>{exercises.length.toLocaleString('tr-TR')}</strong> doğrulanmış hareket.
           </p>
         </div>
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Yeni Özel Egzersiz Ekle
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportError('');
+              setShowImportModal(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-[#F3F7F5] border border-[#3B665B]/40 text-[#25423B] text-sm font-semibold shadow-2xs cursor-pointer"
+          >
+            <FileCode2 className="w-4 h-4 text-[#3B665B]" /> Dışarıdan Şablon Ekle / Boş Şablon
+          </button>
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#3B665B] hover:bg-[#25423B] text-white text-sm font-semibold shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Yeni Özel Egzersiz Ekle
+          </button>
+        </div>
       </div>
 
       {saveToast && (
@@ -563,6 +702,21 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
             </div>
 
             <div className="space-y-3">
+              {!editingEx && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] px-3.5 py-2 text-[11px] text-[#25423B]">
+                  <span>Yapay zekadan aldığınız şablonla tek tıkla doldurmak ister misiniz?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewModal(false);
+                      setShowImportModal(true);
+                    }}
+                    className="font-bold underline shrink-0 cursor-pointer"
+                  >
+                    Şablon Yükle
+                  </button>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold mb-1">Egzersiz Adı *</label>
                 <input
@@ -728,6 +882,226 @@ export const ExerciseCatalogPage: React.FC<ExerciseCatalogPageProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* External Template Import & Empty Template Modal */}
+      {showImportModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1E2422]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setShowImportModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-2xl font-bold text-[#1E2422]">
+                  Dışarıdan Şablon Ekle &amp; Boş Şablon Al
+                </h2>
+                <p className="text-xs text-[#5C6763] mt-0.5">
+                  Boş şablonu kopyalayıp yapay zekaya (Gemini vb.) gönderin; dönen çıktıyı aşağıya yapıştırıp tek tıkla veya düzenleyerek kataloğa ekleyin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="p-1.5 rounded-lg hover:bg-[#F3F0EA] cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Step 1: Empty Template / AI Prompt */}
+            <div className="rounded-2xl bg-[#F3F7F5] border border-[#DDE7E2] p-4 space-y-3">
+              <div className="text-xs font-bold text-[#25423B]">
+                1. Yapay Zekaya Göndermek İçin Boş Şablon Al
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyAiPrompt}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-bold cursor-pointer"
+                >
+                  {promptCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {promptCopied ? 'Prompt + Şablon Kopyalandı!' : 'Gemini Prompt + Boş Şablonu Kopyala'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadEmptyTemplate}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#CBD8D3] hover:border-[#3B665B] text-[#25423B] text-xs font-bold cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Boş Şablon İndir (.json)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPromptPreview((v) => !v)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-[#3B665B] hover:underline cursor-pointer"
+                >
+                  {showPromptPreview ? 'Önizlemeyi Gizle' : 'Şablonu Görüntüle'}
+                </button>
+              </div>
+              {showPromptPreview && (
+                <pre className="bg-white border border-[#DDE7E2] rounded-xl p-3 text-[11px] text-[#2E3834] overflow-x-auto max-h-56 whitespace-pre-wrap">
+                  {AI_EXERCISE_PROMPT_TEMPLATE}
+                </pre>
+              )}
+            </div>
+
+            {/* Step 2: Upload or Paste Filled Template */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[#1E2422]">
+                  2. Doldurulmuş Şablonu Yükle veya Yapıştır
+                </label>
+                <div>
+                  <input
+                    ref={importFileInputRef}
+                    type="file"
+                    accept=".json,.txt,application/json,text/plain"
+                    className="hidden"
+                    onChange={handleImportFile}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD6CC] hover:border-[#3B665B] text-xs font-bold text-[#25423B] cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" /> Dosya Yükle (.json / .txt)
+                  </button>
+                </div>
+              </div>
+
+              <textarea
+                rows={6}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder={'Yapay zekadan aldığınız ```json ... ``` çıktısını veya JSON metnini buraya yapıştırın...'}
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-xs font-mono"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => runTemplateScan(importText)}
+                  disabled={!importText.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold cursor-pointer disabled:opacity-45"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Şablonu Otomatik Tara
+                </button>
+                {(importText || importItems.length > 0 || importError) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportText('');
+                      setImportItems([]);
+                      setImportWarnings([]);
+                      setImportError('');
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold text-[#5C6763] hover:bg-[#F3F0EA] cursor-pointer"
+                  >
+                    Temizle
+                  </button>
+                )}
+              </div>
+
+              {importError && (
+                <div className="rounded-xl bg-[#FDF4F2] border border-[#F2CFC9] px-3.5 py-2.5 text-xs font-semibold text-[#9E3223]">
+                  {importError}
+                </div>
+              )}
+
+              {importWarnings.length > 0 && (
+                <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2 text-[11px] text-[#92400E] space-y-0.5">
+                  {importWarnings.map((w, i) => (
+                    <div key={i}>• {w}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Step 3: Scanned Preview */}
+            {importItems.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-[#EAE5DC]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#1C5C3A]">
+                    ✓ {importItems.length} egzersiz başarıyla tarandı — inceleyip ekleyin:
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                  {importItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-[#E5E0D8] bg-[#FAF8F5] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-sm font-bold text-[#1E2422] truncate">{item.name}</div>
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D8] text-[#3B665B]">
+                            {item.domain}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D8] text-[#4A5551]">
+                            {item.region}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D8] text-[#4A5551]">
+                            {item.difficulty}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D8] text-[#4A5551]">
+                            {item.instructions.length} adım
+                          </span>
+                          {item.videoUrl && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#EBF7F0] text-[#1C5C3A]">
+                              Video Linki
+                            </span>
+                          )}
+                          {item.gifUrl && !item.videoUrl && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8]">
+                              GIF / Görsel
+                            </span>
+                          )}
+                          {item.pregnancySafe && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FBF0EC] text-[#8A4F2B]">
+                              Hamilelik Güvenli
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openCreatePrefilledFromTemplate(item)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-[#3B665B]/40 hover:bg-[#EBF2EF] text-[#25423B] text-[11px] font-bold cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> Düzenleyerek Kaydet
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImportItems((prev) => prev.filter((x) => x.id !== item.id))}
+                          title="Listeden çıkar"
+                          className="p-1.5 rounded-xl bg-white border border-[#F2CFC9] text-[#9E3223] hover:bg-[#FDF4F2] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleImportAll}
+                  disabled={importSaving}
+                  className="w-full py-3 rounded-2xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {importSaving
+                    ? 'Kataloğa Ekleniyor...'
+                    : `Tümünü Kataloğa Ekle (${importItems.length})`}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
