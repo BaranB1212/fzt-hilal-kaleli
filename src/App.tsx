@@ -6,6 +6,7 @@ import {
   Dumbbell,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   RefreshCw,
   Settings,
   Users,
@@ -71,12 +72,13 @@ import { PublicFollowUpPage } from './pages/PublicFollowUpPage';
 import { PublicProgramPage } from './pages/PublicProgramPage';
 import { PublicPatientPortalPage } from './pages/PublicPatientPortalPage';
 import { PublicConsultPage } from './pages/PublicConsultPage';
+import { AdminMessagesPage } from './pages/AdminMessagesPage';
 import { LoginPage } from './pages/LoginPage';
 import { LandingPage } from './pages/LandingPage';
 import { getSupabaseClient, isCloudEnabled } from './lib/supabase';
 import { formatRelativeTr } from './lib/storage';
 
-type NavTab = 'dashboard' | 'patients' | 'exercises' | 'packages' | 'settings';
+type NavTab = 'dashboard' | 'patients' | 'messages' | 'exercises' | 'packages' | 'settings';
 
 const ADMIN_SESSION_KEY = 'fzt_hilal_admin_logged_in_v1';
 
@@ -89,6 +91,7 @@ const ClinicianApp: React.FC = () => {
   const [exerciseDbAnimated, setExerciseDbAnimated] = useState<ExerciseItem[]>([]);
   const [customExercises, setCustomExercises] = useState<ExerciseItem[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [chatTargetPatientId, setChatTargetPatientId] = useState<string | null>(null);
   const [openNewPatientModal, setOpenNewPatientModal] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -291,6 +294,26 @@ const ClinicianApp: React.FC = () => {
     [patients]
   );
 
+  const { totalUnreadMessages, latestUnreadPatient } = useMemo(() => {
+    let total = 0;
+    let latestPat: Patient | null = null;
+    let latestTs = 0;
+    for (const p of activePatients) {
+      const unreadMsgs = (p.messages || []).filter(
+        (m) => m.sender === 'danisan' && !m.readByClinicianAt
+      );
+      if (unreadMsgs.length > 0) {
+        total += unreadMsgs.length;
+        const maxTs = Math.max(...unreadMsgs.map((m) => new Date(m.timestamp).getTime() || 0));
+        if (maxTs >= latestTs) {
+          latestTs = maxTs;
+          latestPat = p;
+        }
+      }
+    }
+    return { totalUnreadMessages: total, latestUnreadPatient: latestPat };
+  }, [activePatients]);
+
   const trashedPatients = useMemo(
     () => patients.filter((p) => Boolean(p.deletedAt)),
     [patients]
@@ -487,9 +510,10 @@ const ClinicianApp: React.FC = () => {
     await handleUpdatePatient(nextPatient);
   };
 
-  const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType }[] = [
+  const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType; badge?: number }[] = [
     { id: 'dashboard', label: 'Genel Bakış', icon: LayoutDashboard },
     { id: 'patients', label: 'Danışanlar', icon: Users },
+    { id: 'messages', label: 'Mesajlar', icon: MessageCircle, badge: totalUnreadMessages },
     { id: 'exercises', label: 'Egzersiz Kataloğu', icon: Dumbbell },
     { id: 'packages', label: 'Paket & Ücret', icon: Wallet },
     { id: 'settings', label: 'Ayarlar', icon: Settings },
@@ -514,14 +538,21 @@ const ClinicianApp: React.FC = () => {
                     setOpenNewPatientModal(false);
                     setNav(item.id);
                   }}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
                     active
                       ? 'bg-[#3B665B] text-white shadow-sm'
                       : 'text-[#4A5551] hover:bg-[#F3F7F5] hover:text-[#25423B]'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -830,6 +861,15 @@ const ClinicianApp: React.FC = () => {
                 onCloseNewModal={() => setOpenNewPatientModal(false)}
               />
             )}
+            {nav === 'messages' && (
+              <AdminMessagesPage
+                patients={activePatients}
+                settings={settings}
+                initialPatientId={chatTargetPatientId}
+                onUpdatePatient={handleUpdatePatient}
+                onOpenPatientFile={(id) => openPatientAndClearUnread(id)}
+              />
+            )}
             {nav === 'exercises' && (
               <ExerciseCatalogPage
                 exercises={allExercises}
@@ -879,7 +919,7 @@ const ClinicianApp: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 z-40 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#E5E0D8] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-6 gap-0.5 z-40 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = nav === item.id && !selectedPatientId;
@@ -890,16 +930,53 @@ const ClinicianApp: React.FC = () => {
                 setSelectedPatientId(null);
                 setNav(item.id);
               }}
-              className={`flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-h-[48px] rounded-xl text-[10px] cursor-pointer transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 min-h-[48px] rounded-xl text-[9.5px] sm:text-[10px] cursor-pointer transition-colors ${
                 active ? 'bg-[#EBF2EF] text-[#1C352E] font-extrabold' : 'text-[#5C6763] font-semibold'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <div className="relative">
+                <Icon className="w-5 h-5" />
+                {item.badge && item.badge > 0 ? (
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D14334] text-white text-[9px] font-extrabold flex items-center justify-center">
+                    {item.badge > 9 ? '9+' : item.badge}
+                  </span>
+                ) : null}
+              </div>
               <span className="truncate max-w-full">{item.label.split(' ')[0]}</span>
             </button>
           );
         })}
       </nav>
+
+      {/* Floating Unread Message Bubble */}
+      {totalUnreadMessages > 0 && !(nav === 'messages' && !selectedPatient) && (
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedPatientId(null);
+            setChatTargetPatientId(latestUnreadPatient?.id || null);
+            setNav('messages');
+          }}
+          className="no-print fixed z-40 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6 inline-flex items-center gap-2.5 pl-3 pr-4 py-2.5 rounded-full bg-[#2B5046] hover:bg-[#1C352E] text-white shadow-xl border border-white/15 cursor-pointer transition-all max-w-[calc(100vw-1.5rem)]"
+        >
+          <span className="relative w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+            <MessageCircle className="w-4 h-4" />
+            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14334] text-white text-[10px] font-extrabold flex items-center justify-center">
+              {totalUnreadMessages > 99 ? '99+' : totalUnreadMessages}
+            </span>
+          </span>
+          <span className="text-left min-w-0 leading-tight">
+            <span className="block text-xs font-extrabold whitespace-nowrap">
+              {totalUnreadMessages} Yeni Mesaj
+            </span>
+            {latestUnreadPatient && (
+              <span className="block text-[10px] text-[#DCE8E4] truncate max-w-[150px]">
+                {latestUnreadPatient.fullName}
+              </span>
+            )}
+          </span>
+        </button>
+      )}
 
       {/* Unified A4 Printable Report Modal */}
       {reportState && (
