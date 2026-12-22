@@ -3,6 +3,39 @@ import { describePainAreas, painCategorySet } from '../components/BodyMap';
 import { getSessionToken } from './security';
 import { convertHeicBlobToJpeg } from './storage';
 
+export function fixLegacyMojibake(text?: string | null): string {
+  if (!text) return '';
+  if (!/Ã|Ä|Å|â€|â‰|â€“|â€”|â€™|â€œ|â€|Â°/.test(text)) return text;
+  const cp1252: Record<number, number> = {
+    0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
+    0x2020: 0x86, 0x2021: 0x87, 0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a,
+    0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e, 0x2018: 0x91, 0x2019: 0x92,
+    0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+    0x02dc: 0x98, 0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c,
+    0x017e: 0x9e, 0x0178: 0x9f,
+  };
+  const re = /(?:Ã[\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]|Ä[\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]|Å[\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]|â[\u0080-\u00BF\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc][\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]|Â[\u00A0-\u00BF])+/g;
+  try {
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    return text.replace(re, (seg) => {
+      const bytes: number[] = [];
+      for (const ch of seg) {
+        const cp = ch.codePointAt(0)!;
+        if (cp <= 0xff) bytes.push(cp);
+        else if (cp1252[cp] !== undefined) bytes.push(cp1252[cp]);
+        else return seg;
+      }
+      try {
+        return decoder.decode(new Uint8Array(bytes));
+      } catch {
+        return seg;
+      }
+    });
+  } catch {
+    return text;
+  }
+}
+
 export interface SuggestedPrescriptionItem {
   exerciseId: string;
   block: 'isinma' | 'ana' | 'soguma';
@@ -15,12 +48,12 @@ export interface SuggestedPrescriptionItem {
   frequency: string;
   daysOfWeek: string[];
   customNote: string;
-  selectionReason?: string; // Fizyoterapiste neden bu hareketin seÃ§ildiÄŸini aÃ§Ä±klayan not
+  selectionReason?: string; // Fizyoterapiste neden bu hareketin seçildiğini açıklayan not
 }
 
 export interface ClinicalScoreBreakdown {
   overallScore: number; // 0-100
-  riskLevel: 'DÃ¼ÅŸÃ¼k Risk' | 'Orta Risk' | 'YÃ¼ksek Klinik Dikkat';
+  riskLevel: 'Düşük Risk' | 'Orta Risk' | 'Yüksek Klinik Dikkat';
   painControlScore: number; // 0-100
   adherenceScore: number; // 0-100
   safetyScore: number; // 0-100
@@ -52,7 +85,7 @@ export interface ClinicalAnalysisResult {
   clinicalScore: ClinicalScoreBreakdown;
   summary: string;
   biomechanicalInsight: string;
-  patientFacingReport: string; // DanÄ±ÅŸana gÃ¶nderilecek, 1. tekil ÅŸahÄ±s Fzt. Hilal Kaleli imzalÄ± profesyonel rapor
+  patientFacingReport: string; // Danışana gönderilecek, 1. tekil şahıs Fzt. Hilal Kaleli imzalı profesyonel rapor
   riskAlerts: string[];
   contraindicatedMovements: string[];
   phasedPlan: {
@@ -107,10 +140,10 @@ export function computeClinicalScore(patient: Patient): ClinicalScoreBreakdown {
 
   const riskLevel: ClinicalScoreBreakdown['riskLevel'] =
     rfCount >= 2 || safetyScore < 55 || latestVas >= 8
-      ? 'YÃ¼ksek Klinik Dikkat'
+      ? 'Yüksek Klinik Dikkat'
       : rfCount === 1 || latestVas >= 5
         ? 'Orta Risk'
-        : 'DÃ¼ÅŸÃ¼k Risk';
+        : 'Düşük Risk';
 
   return {
     overallScore,
@@ -137,17 +170,17 @@ export function runRuleBasedAnalysis(
       source: 'local',
       clinicalScore,
       summary:
-        'DanÄ±ÅŸan henÃ¼z anamnez formunu doldurmamÄ±ÅŸ. Ã–nce kiÅŸiye Ã¶zel anamnez linkini paylaÅŸmanÄ±z Ã¶nerilir.',
-      biomechanicalInsight: 'Biyomekanik deÄŸerlendirme iÃ§in boy, kilo, aÄŸrÄ± haritasÄ± ve MR bilgisi bekleniyor.',
+        'Danışan henüz anamnez formunu doldurmamış. Önce kişiye özel anamnez linkini paylaşmanız önerilir.',
+      biomechanicalInsight: 'Biyomekanik değerlendirme için boy, kilo, ağrı haritası ve MR bilgisi bekleniyor.',
       patientFacingReport: '',
       riskAlerts: ['Anamnez verisi eksik.'],
-      contraindicatedMovements: ['Anamnez tamamlanmadan egzersiz yÃ¼klemesi yapÄ±lmamalÄ±dÄ±r.'],
+      contraindicatedMovements: ['Anamnez tamamlanmadan egzersiz yüklemesi yapılmamalıdır.'],
       phasedPlan: {
         phase1: 'Anamnez & MR incelemesi',
-        phase2: 'Ä°lk faz egzersiz reÃ§etesi',
-        progressionCriteria: 'Form onayÄ± sonrasÄ±',
+        phase2: 'İlk faz egzersiz reçetesi',
+        progressionCriteria: 'Form onayı sonrası',
       },
-      recommendedPrinciples: ['Anamnez ve hekim kÄ±sÄ±tlarÄ± alÄ±ndÄ±ktan sonra program oluÅŸturulmalÄ±dÄ±r.'],
+      recommendedPrinciples: ['Anamnez ve hekim kısıtları alındıktan sonra program oluşturulmalıdır.'],
       packageRecommendations: [],
       suggestedPrescription: [],
     };
@@ -156,48 +189,48 @@ export function runRuleBasedAnalysis(
   // Red flags & medical restrictions
   const rf = anm.redFlags;
   if (rf.idrarDiskiKontrolKaybi)
-    riskAlerts.push('KRÄ°TÄ°K KIRMIZI BAYRAK: Ä°drar/dÄ±ÅŸkÄ± kontrol bozukluÄŸu bildirildi â€” acil hekim deÄŸerlendirmesi gerekir!');
+    riskAlerts.push('KRİTİK KIRMIZI BAYRAK: İdrar/dışkı kontrol bozukluğu bildirildi — acil hekim değerlendirmesi gerekir!');
   if (rf.gucKaybi)
-    riskAlerts.push('KÄ±rmÄ±zÄ± Bayrak: Ani gÃ¼Ã§ kaybÄ± bildirildi; nÃ¶rolojik muayene teyidi Ã¶nemlidir.');
+    riskAlerts.push('Kırmızı Bayrak: Ani güç kaybı bildirildi; nörolojik muayene teyidi önemlidir.');
   if (rf.uyusmaKarincalanma)
-    riskAlerts.push('UyuÅŸma/karÄ±ncalanma mevcut; sinir gerilimini artÄ±ran agresif germe ve fleksiyondan kaÃ§Ä±nÄ±n.');
+    riskAlerts.push('Uyuşma/karıncalanma mevcut; sinir gerilimini artıran agresif germe ve fleksiyondan kaçının.');
   if (rf.geceAgrisi)
-    riskAlerts.push('Gece uyandÄ±ran aÄŸrÄ± mevcut; inflamatuar/medikal sÃ¼reÃ§ yÃ¶nÃ¼nden takip edilmelidir.');
+    riskAlerts.push('Gece uyandıran ağrı mevcut; inflamatuar/medikal süreç yönünden takip edilmelidir.');
   if (anm.imaging.hasMR && anm.imaging.mrRecency === '1_yildan_eski')
-    riskAlerts.push('MR gÃ¶rÃ¼ntÃ¼sÃ¼ 1 yÄ±ldan eski; gÃ¼ncel semptomlarla korelasyonu deÄŸerlendirilmelidir.');
+    riskAlerts.push('MR görüntüsü 1 yıldan eski; güncel semptomlarla korelasyonu değerlendirilmelidir.');
   if (anm.doctorRestrictions) {
-    riskAlerts.push(`Doktor KÄ±sÄ±tÄ±: ${anm.doctorRestrictions}`);
+    riskAlerts.push(`Doktor Kısıtı: ${anm.doctorRestrictions}`);
     contraindicated.push(anm.doctorRestrictions);
   }
   if (anm.pregnancy.isApplicable) {
     if (anm.pregnancy.doctorApproval !== 'evet') {
-      riskAlerts.push('Hamilelik/doÄŸum sonrasÄ± vakada kadÄ±n doÄŸum hekimi egzersiz onayÄ± henÃ¼z teyit edilmemiÅŸ!');
+      riskAlerts.push('Hamilelik/doğum sonrası vakada kadın doğum hekimi egzersiz onayı henüz teyit edilmemiş!');
     }
-    contraindicated.push('20. haftadan sonra uzun sÄ±rtÃ¼stÃ¼ dÃ¼z yatÄ±ÅŸ, Valsalva (nefes tutma), yÃ¼ksek darbeli zÄ±plama ve derin karÄ±n sÄ±kÄ±ÅŸtÄ±rmalarÄ±.');
+    contraindicated.push('20. haftadan sonra uzun sırtüstü düz yatış, Valsalva (nefes tutma), yüksek darbeli zıplama ve derin karın sıkıştırmaları.');
   }
 
   const painCat = painCategorySet(anm.painAreas);
   if (painCat.has('diz')) {
-    contraindicated.push('90Â° altÄ± derin squat, diz Ã¼zerine ani dÃ¶nme (pivot) ve yÃ¼ksek darbeli sÄ±Ã§ramalar.');
+    contraindicated.push('90° altı derin squat, diz üzerine ani dönme (pivot) ve yüksek darbeli sıçramalar.');
   }
   if (painCat.has('bel')) {
-    contraindicated.push('AÄŸÄ±r yÃ¼kle belden Ã¶ne bÃ¼kÃ¼lme, kontrolsÃ¼z ani omurga rotasyonlarÄ±.');
+    contraindicated.push('Ağır yükle belden öne bükülme, kontrolsüz ani omurga rotasyonları.');
   }
   if (painCat.has('omuz')) {
-    contraindicated.push('AÄŸrÄ±lÄ± aÃ§Ä±da baÅŸ Ã¼stÃ¼ pres ve omuz baÅŸÄ±nÄ± Ã¶ne iten dar tutuÅŸ itiÅŸler.');
+    contraindicated.push('Ağrılı açıda baş üstü pres ve omuz başını öne iten dar tutuş itişler.');
   }
 
   // Principles
   if (anm.vasPainActivity >= 7) {
-    principles.push('YÃ¼ksek aktivite aÄŸrÄ±sÄ± (VAS â‰¥ 7): Ä°lk 1â€“2 hafta izometrik aktivasyon ve aÄŸrÄ± modÃ¼lasyonu (RPE 4â€“5) Ã¶nceliklidir.');
+    principles.push('Yüksek aktivite ağrısı (VAS ≥ 7): İlk 1–2 hafta izometrik aktivasyon ve ağrı modülasyonu (RPE 4–5) önceliklidir.');
   } else {
-    principles.push('KontrollÃ¼ progresif yÃ¼kleme: HaftalÄ±k VAS ve uyum oranÄ±na gÃ¶re 2. haftadan itibaren tekrar/direnÃ§ artÄ±rÄ±labilir.');
+    principles.push('Kontrollü progresif yükleme: Haftalık VAS ve uyum oranına göre 2. haftadan itibaren tekrar/direnç artırılabilir.');
   }
   if (anm.dailySittingHours >= 8) {
-    principles.push(`GÃ¼nde ${anm.dailySittingHours} saat oturma: Torasik mobilite + saat baÅŸÄ± 2 dk mikro-mola ergonomisi ÅŸarttÄ±r.`);
+    principles.push(`Günde ${anm.dailySittingHours} saat oturma: Torasik mobilite + saat başı 2 dk mikro-mola ergonomisi şarttır.`);
   }
   if (anm.bmi >= 27) {
-    principles.push(`BKÄ° ${anm.bmi}: Eklem dostu, dÃ¼ÅŸÃ¼k darbeli ve kalÃ§a/core stabilizasyonu odaklÄ± yÃ¼kleme seÃ§ilmelidir.`);
+    principles.push(`BKİ ${anm.bmi}: Eklem dostu, düşük darbeli ve kalça/core stabilizasyonu odaklı yükleme seçilmelidir.`);
   }
 
   // Pick matching clinical exercises
@@ -206,16 +239,16 @@ export function runRuleBasedAnalysis(
     if (!isExerciseSafeForPatient(ex, anm)) return false;
     if (conditionMatchScore(ex, derivePatientConditionTags(anm)) < 0) return false;
     if (painCat.has('diz')) {
-      if (ex.region === 'Bacak & Diz' || ex.region === 'KalÃ§a') return true;
+      if (ex.region === 'Bacak & Diz' || ex.region === 'Kalça') return true;
     }
     if (painCat.has('bel') || painCat.has('kalca')) {
-      if (ex.region === 'Bel & Omurga' || ex.region === 'KalÃ§a') return true;
+      if (ex.region === 'Bel & Omurga' || ex.region === 'Kalça') return true;
     }
     if (painCat.has('boyun') || painCat.has('sirt')) {
-      if (ex.region === 'Boyun' || ex.region === 'SÄ±rt & PostÃ¼r') return true;
+      if (ex.region === 'Boyun' || ex.region === 'Sırt & Postür') return true;
     }
     if (painCat.has('omuz')) {
-      if (ex.region === 'Omuz' || ex.region === 'SÄ±rt & PostÃ¼r') return true;
+      if (ex.region === 'Omuz' || ex.region === 'Sırt & Postür') return true;
     }
     if (anm.pregnancy.isApplicable && ex.domain === 'hamilelik') return true;
     return false;
@@ -236,27 +269,27 @@ export function runRuleBasedAnalysis(
     restSeconds: '40 sn',
     tempo: '2-2-3',
     rpe: anm.vasPainActivity >= 7 ? 'RPE 4/10' : 'RPE 6/10',
-    frequency: `Haftada ${Math.min(5, Math.max(3, anm.fitness.weeklyDaysAvailable || 4))} gÃ¼n`,
-    daysOfWeek: ['Pzt', 'Ã‡ar', 'Cum', 'Paz'],
+    frequency: `Haftada ${Math.min(5, Math.max(3, anm.fitness.weeklyDaysAvailable || 4))} gün`,
+    daysOfWeek: ['Pzt', 'Çar', 'Cum', 'Paz'],
     customNote: ex.instructions[0] || ex.cautions,
-    selectionReason: `${ex.region} bÃ¶lgesi iÃ§in eklem koruyucu stabilizasyon ve aÄŸrÄ±sÄ±z mobilite desteÄŸi.`,
+    selectionReason: `${ex.region} bölgesi için eklem koruyucu stabilizasyon ve ağrısız mobilite desteği.`,
   }));
 
   const areaNames = describePainAreas(anm.painAreas, anm.painIntensity) || 'Genel';
-  const summary = `${patient.fullName} (${anm.heightCm} cm, ${anm.weightKg} kg, BKÄ° ${anm.bmi}) iÃ§in birincil ÅŸikayet bÃ¶lgeleri: ${areaNames}. Ä°stirahat VAS: ${anm.vasPainRest}/10, Aktivite VAS: ${anm.vasPainActivity}/10. ${anm.doctorDiagnosis ? `Hekim tanÄ±sÄ±: ${anm.doctorDiagnosis}.` : ''} KÄ±sÄ±tlarÄ±na ve hedefine uygun ${suggestedPrescription.length} hareketlik fazlÄ± klinik reÃ§ete taslaÄŸÄ± oluÅŸturuldu.`;
+  const summary = `${patient.fullName} (${anm.heightCm} cm, ${anm.weightKg} kg, BKİ ${anm.bmi}) için birincil şikayet bölgeleri: ${areaNames}. İstirahat VAS: ${anm.vasPainRest}/10, Aktivite VAS: ${anm.vasPainActivity}/10. ${anm.doctorDiagnosis ? `Hekim tanısı: ${anm.doctorDiagnosis}.` : ''} Kısıtlarına ve hedefine uygun ${suggestedPrescription.length} hareketlik fazlı klinik reçete taslağı oluşturuldu.`;
 
-  const biomechanicalInsight = `Meslek (${anm.occupation || 'Belirtilmedi'}) ve gÃ¼nlÃ¼k ${anm.dailySittingHours} saat oturma paterni gÃ¶z Ã¶nÃ¼ne alÄ±ndÄ±ÄŸÄ±nda, ilgili eklem Ã§evresi stabilizatÃ¶r kaslarÄ±n aktive edilmesi ve aÄŸrÄ±sÄ±z hareket aÃ§Ä±klÄ±ÄŸÄ±nÄ±n korunmasÄ± temel Ã¶nceliktir.`;
+  const biomechanicalInsight = `Meslek (${anm.occupation || 'Belirtilmedi'}) ve günlük ${anm.dailySittingHours} saat oturma paterni göz önüne alındığında, ilgili eklem çevresi stabilizatör kasların aktive edilmesi ve ağrısız hareket açıklığının korunması temel önceliktir.`;
 
   const firstName = patient.fullName.split(' ')[0];
   const patientFacingReport = `Sevgili ${firstName},
 
-PaylaÅŸmÄ±ÅŸ olduÄŸunuz detaylÄ± saÄŸlÄ±k geÃ§miÅŸiniz, aÄŸrÄ± haritanÄ±z${anm.imaging.hasMR ? ` ve ${anm.imaging.mrRegion || 'MR'} bulgularÄ±nÄ±z` : ''} tarafÄ±mdan titizlikle incelenmiÅŸtir.
+Paylaşmış olduğunuz detaylı sağlık geçmişiniz, ağrı haritanız${anm.imaging.hasMR ? ` ve ${anm.imaging.mrRegion || 'MR'} bulgularınız` : ''} tarafımdan titizlikle incelenmiştir.
 
-Mevcut deÄŸerlendirmemizde Ã¶zellikle ${areaNames} bÃ¶lgesindeki yÃ¼klenmeyi azaltmayÄ± ve gÃ¼nlÃ¼k yaÅŸamÄ±nÄ±zdaki hareket kalitenizi gÃ¼venle artÄ±rmayÄ± hedefliyoruz. ${anm.doctorDiagnosis ? `Hekiminizin koyduÄŸu "${anm.doctorDiagnosis}" tanÄ±sÄ±` : 'Åžikayetlerinizin sÃ¼resi ve karakteri'} doÄŸrultusunda, ilk 2 haftalÄ±k sÃ¼reÃ§te eklemi zorlamadan Ã§evredeki destekleyici kaslarÄ± aktive eden ve aÄŸrÄ±yÄ± kontrol altÄ±na alan temel bir protokol hazÄ±rladÄ±m.
+Mevcut değerlendirmemizde özellikle ${areaNames} bölgesindeki yüklenmeyi azaltmayı ve günlük yaşamınızdaki hareket kalitenizi güvenle artırmayı hedefliyoruz. ${anm.doctorDiagnosis ? `Hekiminizin koyduğu "${anm.doctorDiagnosis}" tanısı` : 'Şikayetlerinizin süresi ve karakteri'} doğrultusunda, ilk 2 haftalık süreçte eklemi zorlamadan çevredeki destekleyici kasları aktive eden ve ağrıyı kontrol altına alan temel bir protokol hazırladım.
 
-${anm.doctorRestrictions ? `Bu sÃ¼reÃ§te Ã¶zellikle "${anm.doctorRestrictions}" kuralÄ±na titizlikle uymanÄ±z Ã§ok Ã¶nemlidir. ` : ''}Egzersizlerinizi nefesinizi tutmadan, kontrollÃ¼ ve aÄŸrÄ±sÄ±z eklem aÃ§Ä±klÄ±ÄŸÄ±nda uygulamanÄ±zÄ± rica ediyorum. HaftalÄ±k kontrollerinizde aÄŸrÄ± seviyenize ve uyumunuza gÃ¶re programÄ±mÄ±zÄ± adÄ±m adÄ±m bir Ã¼st seviyeye taÅŸÄ±yacaÄŸÄ±z.
+${anm.doctorRestrictions ? `Bu süreçte özellikle "${anm.doctorRestrictions}" kuralına titizlikle uymanız çok önemlidir. ` : ''}Egzersizlerinizi nefesinizi tutmadan, kontrollü ve ağrısız eklem açıklığında uygulamanızı rica ediyorum. Haftalık kontrollerinizde ağrı seviyenize ve uyumunuza göre programımızı adım adım bir üst seviyeye taşıyacağız.
 
-SaÄŸlÄ±klÄ± ve aÄŸrÄ±sÄ±z gÃ¼nler dilerim,
+Sağlıklı ve ağrısız günler dilerim,
 Fzt. Hilal Kaleli`;
 
   // Smart Package & Extra Service Recommendations (Gender + Clinical Story Aware)
@@ -267,55 +300,55 @@ Fzt. Hilal Kaleli`;
     anm.imaging.hasMR ||
     anm.surgeryRecommended === 'ameliyat_oldu' ||
     anm.painAreas.length >= 3 ||
-    /ay|yÄ±l|kronik|fÄ±tÄ±k|meniskÃ¼s|skolyoz/i.test(`${anm.symptomDuration} ${anm.doctorDiagnosis} ${anm.chiefComplaint}`);
+    /ay|yıl|kronik|fıtık|menisküs|skolyoz/i.test(`${anm.symptomDuration} ${anm.doctorDiagnosis} ${anm.chiefComplaint}`);
 
   if (anm.pregnancy.isApplicable) {
     packageRecommendations.push({
-      packageTitle: 'Hamilelik & DoÄŸum SonrasÄ± Fizyoterapi (4â€“12 HaftalÄ±k Takip)',
+      packageTitle: 'Hamilelik & Doğum Sonrası Fizyoterapi (4–12 Haftalık Takip)',
       category: 'online',
       suggestedDuration: '3 Ay / Trimester Boyu',
-      reason: 'Gebelik haftasÄ± ilerledikÃ§e biyomekanik deÄŸiÅŸtiÄŸi iÃ§in dÃ¼zenli aylÄ±k/trimester bazlÄ± takip en gÃ¼venli ve verimli pakettir.',
+      reason: 'Gebelik haftası ilerledikçe biyomekanik değiştiği için düzenli aylık/trimester bazlı takip en güvenli ve verimli pakettir.',
       priority: 'birincil',
     });
   } else if (isChronicOrComplex) {
     packageRecommendations.push({
-      packageTitle: '3 AylÄ±k KapsamlÄ± Omurga, PostÃ¼r & Rehab Paketi (12 Hafta)',
+      packageTitle: '3 Aylık Kapsamlı Omurga, Postür & Rehab Paketi (12 Hafta)',
       category: 'online',
       suggestedDuration: '12 Hafta (3 Ay)',
-      reason: `Kronik/yapÄ±sal bulgu, MR Ã¶ykÃ¼sÃ¼ veya yÃ¼ksek aktivite aÄŸrÄ±sÄ± (${anm.vasPainActivity}/10) nedeniyle doku adaptasyonu iÃ§in 12 haftalÄ±k fazlÄ± takip Ã¶nerilir.`,
+      reason: `Kronik/yapısal bulgu, MR öyküsü veya yüksek aktivite ağrısı (${anm.vasPainActivity}/10) nedeniyle doku adaptasyonu için 12 haftalık fazlı takip önerilir.`,
       priority: 'birincil',
     });
   } else {
     packageRecommendations.push({
-      packageTitle: 'AylÄ±k Online Fizyoterapi & Rehabilitasyon (4 Hafta)',
+      packageTitle: 'Aylık Online Fizyoterapi & Rehabilitasyon (4 Hafta)',
       category: 'online',
       suggestedDuration: '4 Hafta',
-      reason: 'HaftalÄ±k kontrol ve canlÄ± rehberli egzersiz takibi ile ilk 4 haftada belirgin semptom kontrolÃ¼ hedeflenebilir.',
+      reason: 'Haftalık kontrol ve canlı rehberli egzersiz takibi ile ilk 4 haftada belirgin semptom kontrolü hedeflenebilir.',
       priority: 'birincil',
     });
   }
 
   // Only recommend Home-Visit Manual Therapy / TENS / Percussive Massage for FEMALE patients
   if (isFemale) {
-    if (anm.vasPainActivity >= 6 || /fÄ±tÄ±k|spazm|tutulma|meniskÃ¼s|omuz/i.test(`${anm.doctorDiagnosis} ${anm.chiefComplaint}`)) {
+    if (anm.vasPainActivity >= 6 || /fıtık|spazm|tutulma|menisküs|omuz/i.test(`${anm.doctorDiagnosis} ${anm.chiefComplaint}`)) {
       packageRecommendations.push({
         packageTitle:
           anm.vasPainActivity >= 7 || anm.imaging.hasMR
-            ? 'Evde KapsamlÄ± Fizik Tedavi & Manuel Terapi (10â€™lu Paket)'
-            : 'Evde Manuel Terapi + Elektroterapi (5â€™li Paket)',
+            ? 'Evde Kapsamlı Fizik Tedavi & Manuel Terapi (10’lu Paket)'
+            : 'Evde Manuel Terapi + Elektroterapi (5’li Paket)',
         category: 'evde_terapi',
         suggestedDuration: anm.vasPainActivity >= 7 ? '10 Seans' : '5 Seans',
         reason:
-          'KadÄ±n danÄ±ÅŸanda belirgin aÄŸrÄ±/spazm ve MR/eklem Ã¶ykÃ¼sÃ¼ mevcut. Online egzersize ek olarak evde manuel terapi + TENS elektroterapi + perkÃ¼sif masaj kombinasyonu iyileÅŸmeyi ciddi oranda hÄ±zlandÄ±rÄ±r.',
+          'Kadın danışanda belirgin ağrı/spazm ve MR/eklem öyküsü mevcut. Online egzersize ek olarak evde manuel terapi + TENS elektroterapi + perküsif masaj kombinasyonu iyileşmeyi ciddi oranda hızlandırır.',
         priority: 'ek_hizmet',
       });
     } else {
       packageRecommendations.push({
-        packageTitle: 'Evde Tek Deneme SeansÄ± veya 5â€™li TENS & PerkÃ¼sif Masaj Paketi',
+        packageTitle: 'Evde Tek Deneme Seansı veya 5’li TENS & Perküsif Masaj Paketi',
         category: 'evde_terapi',
         suggestedDuration: '1 veya 5 Seans',
         reason:
-          'KadÄ±n danÄ±ÅŸanda kas gerginliÄŸini hÄ±zlÄ± Ã§Ã¶zmek ve programa motivasyonlu baÅŸlamak iÃ§in evde tek deneme seansÄ± veya 5â€™li TENS + masaj tabancasÄ± paketi Ã¶nerilebilir.',
+          'Kadın danışanda kas gerginliğini hızlı çözmek ve programa motivasyonlu başlamak için evde tek deneme seansı veya 5’li TENS + masaj tabancası paketi önerilebilir.',
         priority: 'ek_hizmet',
       });
     }
@@ -330,11 +363,11 @@ Fzt. Hilal Kaleli`;
     riskAlerts,
     contraindicatedMovements: contraindicated.length
       ? contraindicated
-      : ['AÄŸrÄ±yÄ± 3/10 Ã¼zerine Ã§Ä±karan veya ertesi gÃ¼n eklem sertliÄŸi yapan ani yÃ¼klemeler.'],
+      : ['Ağrıyı 3/10 üzerine çıkaran veya ertesi gün eklem sertliği yapan ani yüklemeler.'],
     phasedPlan: {
-      phase1: 'Hafta 1â€“2: AÄŸrÄ± modÃ¼lasyonu, izometrik/dÃ¼ÅŸÃ¼k yÃ¼k aktivasyonu, nefes ve postÃ¼r farkÄ±ndalÄ±ÄŸÄ± (RPE 4â€“5).',
-      phase2: 'Hafta 3â€“4: KontrollÃ¼ eksantrik/konsantrik kuvvetlendirme, fonksiyonel gÃ¼nlÃ¼k yaÅŸam hareketlerine geÃ§iÅŸ (RPE 6â€“7).',
-      progressionCriteria: 'Aktivite VAS skorunun â‰¤ 3/10 seviyesine inmesi, program uyumunun â‰¥ %80 olmasÄ± ve egzersiz sonrasÄ± ertesi gÃ¼n aÄŸrÄ± artÄ±ÅŸÄ± olmamasÄ±.',
+      phase1: 'Hafta 1–2: Ağrı modülasyonu, izometrik/düşük yük aktivasyonu, nefes ve postür farkındalığı (RPE 4–5).',
+      phase2: 'Hafta 3–4: Kontrollü eksantrik/konsantrik kuvvetlendirme, fonksiyonel günlük yaşam hareketlerine geçiş (RPE 6–7).',
+      progressionCriteria: 'Aktivite VAS skorunun ≤ 3/10 seviyesine inmesi, program uyumunun ≥ %80 olması ve egzersiz sonrası ertesi gün ağrı artışı olmaması.',
     },
     recommendedPrinciples: principles,
     packageRecommendations,
@@ -343,18 +376,18 @@ Fzt. Hilal Kaleli`;
 }
 
 
-// ===== Klinik durum bazlÄ± egzersiz gÃ¼venlik filtresi =====
+// ===== Klinik durum bazlı egzersiz güvenlik filtresi =====
 export function derivePatientConditionTags(anm: NonNullable<Patient['anamnesis']>): string[] {
   const tags = new Set<string>();
   const text = `${anm.doctorDiagnosis || ''} ${anm.chiefComplaint || ''} ${anm.imaging?.mrSummary || ''} ${anm.imaging?.mrRegion || ''}`.toLocaleLowerCase('tr-TR');
   if (anm.pregnancy?.isApplicable && anm.pregnancy.status === 'hamile') tags.add('hamilelik');
   if (anm.pregnancy?.isApplicable && anm.pregnancy.status === 'dogum_sonrasi') tags.add('dogum_sonrasi');
-  if (/bel fÄ±tÄ±|lomber|l[1-5][- ]?l?[1-5s]|l5-?s1|disk herni|siyatik|bel kayma|spondilo/.test(text)) tags.add('bel_fitigi');
-  if (/boyun fÄ±tÄ±|servikal|c[1-7][- ]?c?[1-7]|boyun dÃ¼zleÅŸ/.test(text)) tags.add('boyun_fitigi');
+  if (/bel fıtı|lomber|l[1-5][- ]?l?[1-5s]|l5-?s1|disk herni|siyatik|bel kayma|spondilo/.test(text)) tags.add('bel_fitigi');
+  if (/boyun fıtı|servikal|c[1-7][- ]?c?[1-7]|boyun düzleş/.test(text)) tags.add('boyun_fitigi');
   if (/skolyoz|scolio/.test(text)) tags.add('skolyoz');
-  if (/kifoz|kambur|postÃ¼r|masa baÅŸÄ±|boyun dÃ¼zleÅŸ/.test(text) || (anm.focusAreas || []).includes('postur')) tags.add('kifoz_postur');
-  if (/menisk|diz|Ã¶n Ã§apraz|acl|kondromalaz|patell/.test(text)) tags.add('diz_meniskus');
-  if (/omuz|rotator|impingement|sÄ±kÄ±ÅŸma|donuk omuz|frozen|supraspinat/.test(text)) tags.add('omuz');
+  if (/kifoz|kambur|postür|masa başı|boyun düzleş/.test(text) || (anm.focusAreas || []).includes('postur')) tags.add('kifoz_postur');
+  if (/menisk|diz|ön çapraz|acl|kondromalaz|patell/.test(text)) tags.add('diz_meniskus');
+  if (/omuz|rotator|impingement|sıkışma|donuk omuz|frozen|supraspinat/.test(text)) tags.add('omuz');
   return Array.from(tags);
 }
 
@@ -394,10 +427,10 @@ export async function runGeminiAnalysis(
         let s = e.domain === 'fizyoterapi' ? 4 : e.domain === 'postur' ? 3 : 1;
         if (e.videoUrl) s += 3; // Prioritize real HD MP4 trainer videos
         s += conditionMatchScore(e, condTags);
-        if (painCats.has('diz') && (e.region === 'Bacak & Diz' || e.region === 'KalÃ§a')) s += 6;
-        if ((painCats.has('bel') || painCats.has('kalca')) && (e.region === 'Bel & Omurga' || e.region === 'KalÃ§a' || e.region === 'Core & Stabilizasyon')) s += 6;
-        if ((painCats.has('boyun') || painCats.has('sirt')) && (e.region === 'Boyun' || e.region === 'SÄ±rt & PostÃ¼r')) s += 6;
-        if (painCats.has('omuz') && (e.region === 'Omuz' || e.region === 'SÄ±rt & PostÃ¼r')) s += 6;
+        if (painCats.has('diz') && (e.region === 'Bacak & Diz' || e.region === 'Kalça')) s += 6;
+        if ((painCats.has('bel') || painCats.has('kalca')) && (e.region === 'Bel & Omurga' || e.region === 'Kalça' || e.region === 'Core & Stabilizasyon')) s += 6;
+        if ((painCats.has('boyun') || painCats.has('sirt')) && (e.region === 'Boyun' || e.region === 'Sırt & Postür')) s += 6;
+        if (painCats.has('omuz') && (e.region === 'Omuz' || e.region === 'Sırt & Postür')) s += 6;
         if (anm.pregnancy.isApplicable && e.domain === 'hamilelik') s += 7;
         return s;
       };
@@ -414,64 +447,64 @@ export async function runGeminiAnalysis(
     )
     .join('\n');
 
-  const prompt = `Sen Fizyoterapist Hilal Kaleli'nin kliniÄŸinde 15+ yÄ±l deneyimli, kanÄ±ta dayalÄ± Ã§alÄ±ÅŸan kÄ±demli bir Ortopedik, Omurga, Spor & KadÄ±n SaÄŸlÄ±ÄŸÄ± Uzman Fizyoterapistisin (MSc PT).
-GÃ¶revin: DanÄ±ÅŸanÄ±n anamnezini ve EKLÄ° TÃœM GÃ–RSEL / PDF / DICOM DOSYALARINI gerÃ§ek gÃ¶zle, sÄ±fÄ±r uydurma (sÄ±fÄ±r halÃ¼sinasyon) prensibiyle analiz etmek.
+  const prompt = `Sen Fizyoterapist Hilal Kaleli'nin kliniğinde 15+ yıl deneyimli, kanıta dayalı çalışan kıdemli bir Ortopedik, Omurga, Spor & Kadın Sağlığı Uzman Fizyoterapistisin (MSc PT).
+Görevin: Danışanın anamnezini ve EKLİ TÜM GÖRSEL / PDF / DICOM DOSYALARINI gerçek gözle, sıfır uydurma (sıfır halüsinasyon) prensibiyle analiz etmek.
 
-Ã‡OK KRÄ°TÄ°K â€” DOSYA DOÄžRULAMA VE SAHTE/Ä°LGÄ°SÄ°Z BELGE TESPÄ°T PROTOKOLÃœ (ASLA Ä°HLAL ETME):
-1. Sana ekte gÃ¶nderilen her bir dosyayÄ± ("EKLÄ° DOSYA #1", "#2"...) Ã–NCE gerÃ§ekte ne olduÄŸuna bakarak doÄŸrula:
-   - GerÃ§ek bir tÄ±bbi gÃ¶rÃ¼ntÃ¼ mÃ¼ (MR kesiti, 4x4 DICOM MR serisi mozaiÄŸi, RÃ¶ntgen, BT, USG, postÃ¼r fotoÄŸrafÄ±)? -> verdict: "gecerli_tibbi_goruntu"
-   - GerÃ§ek bir tÄ±bbi rapor mu (e-NabÄ±z Ã§Ä±ktÄ±sÄ±, radyoloji MR/rÃ¶ntgen raporu, doktor epikrizi, fizik tedavi/ortopedi raporu)? -> verdict: "gecerli_tibbi_rapor"
-   - Ä°lgisiz/sahte bir dosya mÄ± (fatura, CV, ders notu, sÃ¶zleÅŸme, rastgele metin PDF'i, manzara/oda/nesne/selfie/bilgisayar ekranÄ±/alakasÄ±z fotoÄŸraf)? -> verdict: "gecersiz_sahte_belge"
-   - AÅŸÄ±rÄ± bulanÄ±k veya tamamen okunaksÄ±z mÄ±? -> verdict: "okunamiyor"
-2. SAHTE VEYA Ä°LGÄ°SÄ°Z DOSYA YAKALARSAN:
+ÇOK KRİTİK — DOSYA DOĞRULAMA VE SAHTE/İLGİSİZ BELGE TESPİT PROTOKOLÜ (ASLA İHLAL ETME):
+1. Sana ekte gönderilen her bir dosyayı ("EKLİ DOSYA #1", "#2"...) ÖNCE gerçekte ne olduğuna bakarak doğrula:
+   - Gerçek bir tıbbi görüntü mü (MR kesiti, 4x4 DICOM MR serisi mozaiği, Röntgen, BT, USG, postür fotoğrafı)? -> verdict: "gecerli_tibbi_goruntu"
+   - Gerçek bir tıbbi rapor mu (e-Nabız çıktısı, radyoloji MR/röntgen raporu, doktor epikrizi, fizik tedavi/ortopedi raporu)? -> verdict: "gecerli_tibbi_rapor"
+   - İlgisiz/sahte bir dosya mı (fatura, CV, ders notu, sözleşme, rastgele metin PDF'i, manzara/oda/nesne/selfie/bilgisayar ekranı/alakasız fotoğraf)? -> verdict: "gecersiz_sahte_belge"
+   - Aşırı bulanık veya tamamen okunaksız mı? -> verdict: "okunamiyor"
+2. SAHTE VEYA İLGİSİZ DOSYA YAKALARSAN:
    - ASLA anamnezdeki yazılı "mrSummary" / "rontgen" alanlarını kopyalayıp sanki ekli dosyada görmüşsün gibi "imagingVisionFindings" veya "summary" içine MR bulgusu olarak YAZMA!
    - Doğrulanmış hiçbir tıbbi dosya ("gecerli_tibbi_goruntu" veya "gecerli_tibbi_rapor") yoksa "imagingVisionFindings" kesinlikle BOŞ DİZİ [] olmalıdır; "summary" başında "Doğrulanmış MR/röntgen belgesi bulunmadığından radyolojik analiz yapılmamıştır; değerlendirme yalnızca danışanın sözlü/yazılı anamnez beyanlarına dayanır." uyarısı yer almalı ve "summary" / "patientFacingReport" içinde MR/röntgen yorumu yapılmamalıdır.
-   - "detectedContent" alanÄ±na dosyanÄ±n iÃ§inde GERÃ‡EKTE ne gÃ¶rdÃ¼ÄŸÃ¼nÃ¼/okuduÄŸunu dÃ¼rÃ¼stÃ§e yaz (Ã¶r: "Bu PDF bir elektrik faturasÄ± / CV / alakasÄ±z belge olup tÄ±bbi rapor deÄŸildir; Ã¼zerinde '...' yazmaktadÄ±r" veya "Bu gÃ¶rsel bir oda/masa/ekran gÃ¶rÃ¼ntÃ¼sÃ¼ fotoÄŸrafÄ±dÄ±r, MR veya rÃ¶ntgen deÄŸildir").
-   - "riskAlerts" dizisinin EN BAÅžINA ÅŸu uyarÄ±yÄ± ekle: "GEÃ‡ERSÄ°Z DOSYA UYARISI: '[dosya adÄ±]' tÄ±bbi gÃ¶rÃ¼ntÃ¼ veya rapor deÄŸildir ([gerÃ§ekte ne olduÄŸu]). DanÄ±ÅŸandan doÄŸru MR/rÃ¶ntgen veya e-NabÄ±z raporunu yÃ¼klemesi istenmelidir."
-3. GERÃ‡EK MR / DICOM SERÄ°SÄ° (4x4 NUMARALI KESÄ°T MOZAÄ°ÄžÄ°) VEYA GERÃ‡EK PDF RAPORU VARSA:
-   - PDF'teki tÄ±bbi metni gerÃ§ekten oku (rapor tarihi, Ã§ekilen bÃ¶lge, radyolog sonuÃ§ cÃ¼mleleri, disk seviyeleri L4-L5/C5-C6, meniskÃ¼s grade, baÄŸ/tendon bulgularÄ± vb.) ve kelimesi kelimesine sadÄ±k kalarak Ã¶zetle.
-   - DICOM kesit mozaiÄŸi varsa kesit numaralarÄ±na atÄ±f yap (Ã¶r: "Kesit #12-#18 arasÄ± sagittal kesitlerde..."). GÃ¶rÃ¼ntÃ¼de gerÃ§ekten seÃ§ilemeyen detayÄ± uydurma; fizyoterapi Ã¶n-deÄŸerlendirme sÄ±nÄ±rÄ± iÃ§inde kal.
-4. KLÄ°NÄ°K EGZERSÄ°Z REÃ‡ETESÄ° KURALLARI:
-   - Hamilelik/doÄŸum sonrasÄ± varsa SADECE HamilelikGÃ¼venli:Evet egzersizleri seÃ§.
-   - Doktorun yasakladÄ±ÄŸÄ± hareketlerle Ã§eliÅŸen hiÃ§bir egzersizi koyma.
-   - DanÄ±ÅŸanÄ±n haftalÄ±k mÃ¼sait gÃ¼n sayÄ±sÄ±na (${anm.fitness.weeklyDaysAvailable || 3} gÃ¼n), evdeki ekipmanlarÄ±na (${anm.fitness.availableEquipment.join(', ') || 'EkipmansÄ±z'}), aÄŸrÄ± haritasÄ±na ve GERÃ‡EKTEN DOÄžRULANMIÅž MR/rapor bulgularÄ±na gÃ¶re 6-7 hareketlik fazlÄ± program oluÅŸtur (1-2 "isinma", 3-4 "ana", 1 "soguma"). MÃ¼mkÃ¼n olduÄŸunca "HD-Video" etiketli hareketleri Ã¶nceliklendir.
-   - Her hareketin "selectionReason" ve "customNote" alanÄ±nda GENEL LAF YAZMA; bu danÄ±ÅŸanÄ±n tam ÅŸikayetine, aÄŸrÄ± ÅŸiddetine (VAS ${anm.vasPainActivity}/10), mesleÄŸine veya MR bulgusuna Ã¶zel klinik gerekÃ§e yaz.
-5. DanÄ±ÅŸana gÃ¶nderilecek "patientFacingReport" metninde ASLA "yapay zeka", "AI", "sistem", "algoritma" kelimeleri geÃ§mesin; tamamen Fzt. Hilal Kaleli'nin kendi kaleminden 1. tekil ÅŸahÄ±sla yazÄ±lmÄ±ÅŸ, "SaÄŸlÄ±klÄ± ve aÄŸrÄ±sÄ±z gÃ¼nler dilerim,\nFzt. Hilal Kaleli" imzasÄ±yla bitsin. EÄŸer geÃ§ersiz/sahte dosya yÃ¼klendiyse raporda danÄ±ÅŸana nazikÃ§e "YÃ¼klediÄŸiniz bazÄ± dosyalar tÄ±bbi gÃ¶rÃ¼ntÃ¼/rapor olarak okunamadÄ±ÄŸÄ± iÃ§in lÃ¼tfen e-NabÄ±z raporunuzu veya MR gÃ¶rÃ¼ntÃ¼lerinizi tekrar paylaÅŸÄ±nÄ±z" notunu ekle.
+   - "detectedContent" alanına dosyanın içinde GERÇEKTE ne gördüğünü/okuduğunu dürüstçe yaz (ör: "Bu PDF bir elektrik faturası / CV / alakasız belge olup tıbbi rapor değildir; üzerinde '...' yazmaktadır" veya "Bu görsel bir oda/masa/ekran görüntüsü fotoğrafıdır, MR veya röntgen değildir").
+   - "riskAlerts" dizisinin EN BAŞINA şu uyarıyı ekle: "GEÇERSİZ DOSYA UYARISI: '[dosya adı]' tıbbi görüntü veya rapor değildir ([gerçekte ne olduğu]). Danışandan doğru MR/röntgen veya e-Nabız raporunu yüklemesi istenmelidir."
+3. GERÇEK MR / DICOM SERİSİ (4x4 NUMARALI KESİT MOZAİĞİ) VEYA GERÇEK PDF RAPORU VARSA:
+   - PDF'teki tıbbi metni gerçekten oku (rapor tarihi, çekilen bölge, radyolog sonuç cümleleri, disk seviyeleri L4-L5/C5-C6, menisküs grade, bağ/tendon bulguları vb.) ve kelimesi kelimesine sadık kalarak özetle.
+   - DICOM kesit mozaiği varsa kesit numaralarına atıf yap (ör: "Kesit #12-#18 arası sagittal kesitlerde..."). Görüntüde gerçekten seçilemeyen detayı uydurma; fizyoterapi ön-değerlendirme sınırı içinde kal.
+4. KLİNİK EGZERSİZ REÇETESİ KURALLARI:
+   - Hamilelik/doğum sonrası varsa SADECE HamilelikGüvenli:Evet egzersizleri seç.
+   - Doktorun yasakladığı hareketlerle çelişen hiçbir egzersizi koyma.
+   - Danışanın haftalık müsait gün sayısına (${anm.fitness.weeklyDaysAvailable || 3} gün), evdeki ekipmanlarına (${anm.fitness.availableEquipment.join(', ') || 'Ekipmansız'}), ağrı haritasına ve GERÇEKTEN DOĞRULANMIŞ MR/rapor bulgularına göre 6-7 hareketlik fazlı program oluştur (1-2 "isinma", 3-4 "ana", 1 "soguma"). Mümkün olduğunca "HD-Video" etiketli hareketleri önceliklendir.
+   - Her hareketin "selectionReason" ve "customNote" alanında GENEL LAF YAZMA; bu danışanın tam şikayetine, ağrı şiddetine (VAS ${anm.vasPainActivity}/10), mesleğine veya MR bulgusuna özel klinik gerekçe yaz.
+5. Danışana gönderilecek "patientFacingReport" metninde ASLA "yapay zeka", "AI", "sistem", "algoritma" kelimeleri geçmesin; tamamen Fzt. Hilal Kaleli'nin kendi kaleminden 1. tekil şahısla yazılmış, "Sağlıklı ve ağrısız günler dilerim,\nFzt. Hilal Kaleli" imzasıyla bitsin. Eğer geçersiz/sahte dosya yüklendiyse raporda danışana nazikçe "Yüklediğiniz bazı dosyalar tıbbi görüntü/rapor olarak okunamadığı için lütfen e-Nabız raporunuzu veya MR görüntülerinizi tekrar paylaşınız" notunu ekle.
 
-YALNIZCA geÃ§erli bir JSON objesi dÃ¶ndÃ¼r (markdown kod bloÄŸu olmadan):
+YALNIZCA geçerli bir JSON objesi döndür (markdown kod bloğu olmadan):
 {
-  "summary": "5-6 cÃ¼mlelik derin klinik deÄŸerlendirme (yalnÄ±zca Fzt. Hilal Kaleli gÃ¶rÃ¼r; anamnez + doÄŸrulanan MR/rapor bulgularÄ± korelasyonuyla)",
+  "summary": "5-6 cümlelik derin klinik değerlendirme (yalnızca Fzt. Hilal Kaleli görür; anamnez + doğrulanan MR/rapor bulguları korelasyonuyla)",
   "fileVerifications": [
     {
-      "fileName": "ekli dosyanÄ±n tam adÄ±",
+      "fileName": "ekli dosyanın tam adı",
       "verdict": "gecerli_tibbi_goruntu | gecerli_tibbi_rapor | gecersiz_sahte_belge | okunamiyor",
-      "detectedContent": "Bu dosyanÄ±n iÃ§inde GERÃ‡EKTE ne gÃ¶rdÃ¼ÄŸÃ¼nÃ¼n / okuduÄŸunun somut aÃ§Ä±klamasÄ±",
-      "clinicalNote": "GeÃ§erli tÄ±bbi belge ise fizyoterapi klinik bulgusu; geÃ§ersiz ise 'TÄ±bbi belge olmadÄ±ÄŸÄ± iÃ§in klinik analize dahil edilmedi.'"
+      "detectedContent": "Bu dosyanın içinde GERÇEKTE ne gördüğünün / okuduğunun somut açıklaması",
+      "clinicalNote": "Geçerli tıbbi belge ise fizyoterapi klinik bulgusu; geçersiz ise 'Tıbbi belge olmadığı için klinik analize dahil edilmedi.'"
     }
   ],
-  "imagingVisionFindings": ["YalnÄ±zca gecerli_tibbi_goruntu veya gecerli_tibbi_rapor olarak doÄŸrulanmÄ±ÅŸ ekli dosyalardan gerÃ§ekten okunan bulgular. DoÄŸrulanmÄ±ÅŸ tÄ±bbi dosya yoksa KESÄ°NLÄ°KLE boÅŸ dizi [] dÃ¶ndÃ¼r; anamnezdeki yazÄ±lÄ± MR metnini buraya kopyalama."],
-  "biomechanicalInsight": "3-4 cÃ¼mlelik postÃ¼r, mesleki yÃ¼klenme, oturma sÃ¼resi, BKÄ° ve kinetik zincir iliÅŸkisi analizi",
-  "patientFacingReport": "DanÄ±ÅŸana doÄŸrudan gÃ¶nderilecek, Fzt. Hilal Kaleli'nin kendi Ã¼slubuyla yazÄ±lmÄ±ÅŸ 4 paragraflÄ±k kapsamlÄ± TÃ¼rkÃ§e deÄŸerlendirme raporu.",
-  "riskAlerts": ["geÃ§ersiz dosya uyarÄ±larÄ±, kÄ±rmÄ±zÄ± bayraklar, MR gÃ¼ncelliÄŸi, doktor kÄ±sÄ±tlarÄ±"],
-  "contraindicatedMovements": ["bu danÄ±ÅŸanÄ±n kesinlikle kaÃ§Ä±nmasÄ± gereken 3-5 spesifik hareket veya gÃ¼nlÃ¼k yaÅŸam alÄ±ÅŸkanlÄ±ÄŸÄ±"],
+  "imagingVisionFindings": ["Yalnızca gecerli_tibbi_goruntu veya gecerli_tibbi_rapor olarak doğrulanmış ekli dosyalardan gerçekten okunan bulgular. Doğrulanmış tıbbi dosya yoksa KESİNLİKLE boş dizi [] döndür; anamnezdeki yazılı MR metnini buraya kopyalama."],
+  "biomechanicalInsight": "3-4 cümlelik postür, mesleki yüklenme, oturma süresi, BKİ ve kinetik zincir ilişkisi analizi",
+  "patientFacingReport": "Danışana doğrudan gönderilecek, Fzt. Hilal Kaleli'nin kendi üslubuyla yazılmış 4 paragraflık kapsamlı Türkçe değerlendirme raporu.",
+  "riskAlerts": ["geçersiz dosya uyarıları, kırmızı bayraklar, MR güncelliği, doktor kısıtları"],
+  "contraindicatedMovements": ["bu danışanın kesinlikle kaçınması gereken 3-5 spesifik hareket veya günlük yaşam alışkanlığı"],
   "phasedPlan": {
-    "phase1": "Hafta 1-2: Somut hedef, yÃ¼kleme stratejisi (RPE/VAS sÄ±nÄ±rÄ±) ve gÃ¼nlÃ¼k yaÅŸam ergonomisi",
-    "phase2": "Hafta 3-4: Progresyon hedefleri, direnÃ§/tekrar artÄ±ÅŸÄ± ve fonksiyonel geÃ§iÅŸ",
-    "progressionCriteria": "Faz geÃ§iÅŸ iÃ§in objektif klinik kriterler (VAS, ertesi gÃ¼n reaksiyonu, uyum %)"
+    "phase1": "Hafta 1-2: Somut hedef, yükleme stratejisi (RPE/VAS sınırı) ve günlük yaşam ergonomisi",
+    "phase2": "Hafta 3-4: Progresyon hedefleri, direnç/tekrar artışı ve fonksiyonel geçiş",
+    "progressionCriteria": "Faz geçiş için objektif klinik kriterler (VAS, ertesi gün reaksiyonu, uyum %)"
   },
-  "recommendedPrinciples": ["4-5 somut, bu vakaya Ã¶zel fizyoterapi ve ergonomi prensibi"],
+  "recommendedPrinciples": ["4-5 somut, bu vakaya özel fizyoterapi ve ergonomi prensibi"],
   "packageRecommendations": [
     {
-      "packageTitle": "Ã–nerilen paket adÄ±",
+      "packageTitle": "Önerilen paket adı",
       "category": "online | evde_terapi",
-      "suggestedDuration": "Ã¶rn: 12 Hafta veya 5 Seans",
-      "reason": "KRÄ°TÄ°K KURAL: DanÄ±ÅŸan ERKEK ise ASLA evde_terapi Ã¶nerme, sadece 1 online paket Ã¶ner! DanÄ±ÅŸan KADIN ise MUTLAKA 1 online + 1 evde_terapi paketi Ã¶ner!",
+      "suggestedDuration": "örn: 12 Hafta veya 5 Seans",
+      "reason": "KRİTİK KURAL: Danışan ERKEK ise ASLA evde_terapi önerme, sadece 1 online paket öner! Danışan KADIN ise MUTLAKA 1 online + 1 evde_terapi paketi öner!",
       "priority": "birincil | ek_hizmet"
     }
   ],
   "suggestedPrescription": [
     {
-      "exerciseId": "aÅŸaÄŸÄ±daki katalogdan seÃ§ilen TAM id",
+      "exerciseId": "aşağıdaki katalogdan seçilen TAM id",
       "block": "isinma | ana | soguma",
       "sets": "3",
       "reps": "12",
@@ -479,15 +512,15 @@ YALNIZCA geÃ§erli bir JSON objesi dÃ¶ndÃ¼r (markdown kod bloÄŸu olmadan)
       "restSeconds": "45 sn",
       "tempo": "2-2-3",
       "rpe": "RPE 6/10",
-      "frequency": "Haftada 4 gÃ¼n",
-      "daysOfWeek": ["Pzt", "Ã‡ar", "Cum", "Paz"],
-      "customNote": "Bu danÄ±ÅŸana Ã¶zel TÃ¼rkÃ§e yapÄ±lÄ±ÅŸ, nefes, aÄŸrÄ± sÄ±nÄ±rÄ± ve form ipucu",
-      "selectionReason": "Fizyoterapiste bu hareketin neden bu vakada seÃ§ildiÄŸini aÃ§Ä±klayan somut klinik gerekÃ§e"
+      "frequency": "Haftada 4 gün",
+      "daysOfWeek": ["Pzt", "Çar", "Cum", "Paz"],
+      "customNote": "Bu danışana özel Türkçe yapılış, nefes, ağrı sınırı ve form ipucu",
+      "selectionReason": "Fizyoterapiste bu hareketin neden bu vakada seçildiğini açıklayan somut klinik gerekçe"
     }
   ]
 }
 
-DANIÅžAN DOSYASI (TAM ANAMNEZ):
+DANIŞAN DOSYASI (TAM ANAMNEZ):
 ${JSON.stringify({
     ad: patient.fullName,
     dogumYili: anm.birthYear,
@@ -597,7 +630,7 @@ ${JSON.stringify({
 EGZERSİZ UYUMU & SÜRE TELEMETRİSİ KURALI:
 Eğer son30GunEgzersizAnalizi içinde veri varsa: seans sonrası ağrı artışlarını, zorlanılan/yapılamayan hareketleri, 15 sn altında "hızlı geçilen" veya 5 dk üstünde "uzun süren" hareketleri mutlaka biomechanicalInsight, riskAlerts ve recommendedPrinciples bölümlerinde değerlendir. Hızlı geçme veya uzun kalma durumunun ağrı/teknik kaynaklı mı yoksa uygulama kullanımından mı olduğunu fizyoterapistin sorması için net soru önerileri ekle.
 
-EGZERSÄ°Z KATALOÄžU (YALNIZCA bu listedeki TAM exerciseId deÄŸerlerinden 5-7 adet seÃ§):
+EGZERSİZ KATALOĞU (YALNIZCA bu listedeki TAM exerciseId değerlerinden 5-7 adet seç):
 ${physioCatalogSummary}`;
 
   const mapParsedResult = (parsed: any, modelUsed?: string, visionCount = 0): ClinicalAnalysisResult => {

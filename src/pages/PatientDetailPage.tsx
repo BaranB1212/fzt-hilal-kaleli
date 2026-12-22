@@ -70,7 +70,7 @@ import { AdherenceStreakCard } from '../components/AdherenceStreakCard';
 import { PostureCompareStudio } from '../components/PostureCompareStudio';
 import { ClinicalScalesSection } from '../components/ClinicalScalesSection';
 import { PatientPackagesSection, getExerciseAccessState } from '../components/PatientPackagesSection';
-import { ClinicalAnalysisResult, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
+import { ClinicalAnalysisResult, fixLegacyMojibake, runGeminiAnalysis, SuggestedPrescriptionItem } from '../lib/aiAssistant';
 import { buildDicomSeriesSheets } from '../lib/dicomParser';
 import { downloadPatientMediaZip, uploadPatientFilesToDrive } from '../lib/driveBackup';
 import {
@@ -85,7 +85,7 @@ interface PatientDetailPageProps {
   packages: ServicePackage[];
   exercises: ExerciseItem[];
   settings: ClinicSettings;
-  onUpdatePatient: (next: Patient) => Promise<void>;
+  onUpdatePatient: (next: Patient, options?: { forceFields?: (keyof Patient)[] }) => Promise<boolean | void>;
   onDeletePatient: (id: string) => Promise<void>;
   onBack: () => void;
   onOpenReport: (mode: ReportMode, patient: Patient, program?: ExerciseProgram) => void;
@@ -117,6 +117,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const [programSaving, setProgramSaving] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
   const [draftSavedNotice, setDraftSavedNotice] = useState<string | null>(null);
+  const [programError, setProgramError] = useState<string | null>(null);
+  const [programNotice, setProgramNotice] = useState<string | null>(null);
   const [lastPublishedChanges, setLastPublishedChanges] = useState<string[] | null>(null);
   const [exSearch, setExSearch] = useState('');
   const [pickerDomain, setPickerDomain] = useState<'all' | 'fizyoterapi' | 'postur' | 'hamilelik' | 'fitness'>('all');
@@ -380,10 +382,44 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     };
   };
 
+  const dedupeProgramExercises = (list: ProgramExercise[]): ProgramExercise[] => {
+    const seen = new Set<string>();
+    const out: ProgramExercise[] = [];
+    for (const r of list) {
+      if (!r || !r.exerciseId) continue;
+      if (seen.has(r.exerciseId)) continue;
+      seen.add(r.exerciseId);
+      out.push(r);
+    }
+    return out;
+  };
+
+  const duplicateExerciseCount = useMemo(() => {
+    const list = draftProgram?.exercises || [];
+    const seen = new Set<string>();
+    let dups = 0;
+    for (const r of list) {
+      if (seen.has(r.exerciseId)) dups += 1;
+      else seen.add(r.exerciseId);
+    }
+    return dups;
+  }, [draftProgram?.exercises]);
+
+  const handleCleanupDuplicates = () => {
+    if (!draftProgram) return;
+    const cleaned = dedupeProgramExercises(draftProgram.exercises);
+    const removed = draftProgram.exercises.length - cleaned.length;
+    if (removed > 0) {
+      updateDraftProgram({ ...draftProgram, exercises: cleaned });
+      setProgramNotice(`${removed} adet tekrarlanan egzersiz taslaktan temizlendi. Kaydetmek için "Taslağa Kaydet" veya "Kaydet ve Danışana Gönder" butonuna basın.`);
+    }
+  };
+
   // Taslak güncellemesi (Buluta / Danışana anında YAZMAZ!)
   const updateDraftProgram = (updatedPrg: ExerciseProgram) => {
     setDraftProgram(updatedPrg);
     setDraftSavedNotice(null);
+    setProgramError(null);
     setLastPublishedChanges(null);
   };
 
@@ -391,9 +427,16 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const saveDraftProgram = async () => {
     if (!draftProgram) return;
     setDraftSaving(true);
+    setProgramError(null);
+    setProgramNotice(null);
     try {
       const now = new Date().toISOString();
-      const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
+      const cleanedExercises = dedupeProgramExercises(draftProgram.exercises);
+      const stamped: ExerciseProgram = {
+        ...draftProgram,
+        exercises: cleanedExercises,
+        updatedAt: now,
+      };
       const latest = (await findPatientByToken(patient.token)) || patient;
       const next = appendActivity(
         {
@@ -404,7 +447,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         'Egzersiz programı taslak olarak kaydedildi',
         `${stamped.exercises.length} egzersiz — danışana henüz gönderilmedi`
       );
-      await onUpdatePatient(next);
+      const ok = await onUpdatePatient(next, { forceFields: ['draftProgram'] });
+      if (ok === false) {
+        setProgramError('Taslak buluta kaydedilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.');
+        return;
+      }
       setDraftProgram(stamped);
       setDraftSavedNotice('Program taslak olarak kaydedildi. Danışana henüz gönderilmedi.');
       setLastPublishedChanges(null);
@@ -413,13 +460,21 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     }
   };
 
-  // Taslak değişikliklerini buluta kaydet ve danışana özel bildirim gönder
+  // Taslak değişikliklerini doğrudan kaydet, danışanın canlı programına yayınla ve SADECE kayıt başarılıysa bildirim gönder
   const publishDraftProgram = async () => {
-    if (!draftProgram || (programDiffs.length === 0 && !hasPersistedDraft)) return;
+    if (!draftProgram) return;
+    if (!isProgramDirty && liveProgram) return;
     setProgramSaving(true);
+    setProgramError(null);
+    setProgramNotice(null);
     try {
       const now = new Date().toISOString();
-      const stamped: ExerciseProgram = { ...draftProgram, updatedAt: now };
+      const cleanedExercises = dedupeProgramExercises(draftProgram.exercises);
+      const stamped: ExerciseProgram = {
+        ...draftProgram,
+        exercises: cleanedExercises,
+        updatedAt: now,
+      };
       const effectiveChanges =
         programDiffs.length > 0 ? [...programDiffs] : ['Egzersiz programınız güncellendi.'];
 
@@ -453,7 +508,15 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         effectiveChanges.slice(0, 3).join(' • ')
       );
 
-      await onUpdatePatient(next);
+      const ok = await onUpdatePatient(next, {
+        forceFields: ['programs', 'draftProgram', 'patientNotifications'],
+      });
+      if (ok === false) {
+        setProgramError(
+          'Program buluta kaydedilemedi, danışana gönderilmedi ve bildirim atılmadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.'
+        );
+        return;
+      }
       void sendWebPush(latest.pushSubscriptions, {
         title: notif.title,
         body: notif.summary,
@@ -462,6 +525,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       });
       setDraftProgram(stamped);
       setDraftSavedNotice(null);
+      setProgramError(null);
       setLastPublishedChanges(effectiveChanges);
     } finally {
       setProgramSaving(false);
@@ -471,15 +535,21 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   const discardDraftProgram = async () => {
     setDraftProgram(liveProgram);
     setDraftSavedNotice(null);
+    setProgramError(null);
+    setProgramNotice(null);
     setLastPublishedChanges(null);
     if (patient.draftProgram) {
       const latest = (await findPatientByToken(patient.token)) || patient;
-      await onUpdatePatient({ ...latest, draftProgram: undefined });
+      await onUpdatePatient({ ...latest, draftProgram: undefined }, { forceFields: ['draftProgram'] });
     }
   };
 
   const addExerciseToProgram = (ex: ExerciseItem, preset?: Partial<ProgramExercise>) => {
     const prg = ensureProgram();
+    if (prg.exercises.some((r) => r.exerciseId === ex.id)) {
+      setProgramNotice(`"${ex.name}" zaten programda mevcut (tekrar eklenmedi).`);
+      return;
+    }
     const row: ProgramExercise = {
       id: generateId('pe'),
       exerciseId: ex.id,
@@ -502,6 +572,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
       cautions: ex.cautions,
       customNote: preset?.customNote || ex.clinicianNote || ex.instructions[0] || ex.cautions || '',
     };
+    setProgramNotice(null);
     updateDraftProgram({ ...prg, exercises: [...prg.exercises, row] });
   };
 
@@ -553,35 +624,52 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   const applyAiPrescription = (items: SuggestedPrescriptionItem[]) => {
     const base = ensureProgram();
-    const rows: ProgramExercise[] = items
-      .map((item) => {
-        const found = exercises.find((e) => e.id === item.exerciseId);
-        if (!found) return null;
-        return {
-          id: generateId('pe'),
-          exerciseId: found.id,
-          exerciseName: found.name,
-          region: found.region,
-          videoUrl: found.videoUrl,
-          gifUrl: found.gifUrl,
-          photoFrames: found.photoFrames,
-          block: item.block,
-          sets: item.sets,
-          reps: item.reps,
-          holdSeconds: item.holdSeconds,
-          restSeconds: item.restSeconds,
-          tempo: item.tempo,
-          rpe: item.rpe,
-          daysOfWeek: item.daysOfWeek,
-          frequency: item.frequency,
-          instructions: found.instructions,
-          cautions: found.cautions,
-          customNote: item.customNote || found.clinicianNote || found.instructions[0] || '',
-        } as ProgramExercise;
-      })
-      .filter((x): x is ProgramExercise => x !== null);
+    const existingIds = new Set(base.exercises.map((r) => r.exerciseId));
+    const seenInBatch = new Set<string>();
+    let skipped = 0;
 
-    updateDraftProgram({ ...base, exercises: [...base.exercises, ...rows] });
+    const rows: ProgramExercise[] = [];
+    for (const item of items) {
+      if (existingIds.has(item.exerciseId) || seenInBatch.has(item.exerciseId)) {
+        skipped += 1;
+        continue;
+      }
+      const found = exercises.find((e) => e.id === item.exerciseId);
+      if (!found) continue;
+      seenInBatch.add(item.exerciseId);
+      rows.push({
+        id: generateId('pe'),
+        exerciseId: found.id,
+        exerciseName: found.name,
+        region: found.region,
+        videoUrl: found.videoUrl,
+        gifUrl: found.gifUrl,
+        photoFrames: found.photoFrames,
+        block: item.block,
+        sets: item.sets,
+        reps: item.reps,
+        holdSeconds: item.holdSeconds,
+        restSeconds: item.restSeconds,
+        tempo: item.tempo,
+        rpe: item.rpe,
+        daysOfWeek: item.daysOfWeek,
+        frequency: item.frequency,
+        instructions: found.instructions,
+        cautions: found.cautions,
+        customNote: item.customNote || found.clinicianNote || found.instructions[0] || '',
+      } as ProgramExercise);
+    }
+
+    if (rows.length > 0) {
+      updateDraftProgram({ ...base, exercises: [...base.exercises, ...rows] });
+      setProgramNotice(
+        skipped > 0
+          ? `${rows.length} yeni egzersiz taslağa eklendi (${skipped} hareket zaten programda olduğu için tekrar eklenmedi).`
+          : `${rows.length} yeni egzersiz taslağa eklendi. Yayınlamak için "Kaydet ve Danışana Gönder" butonuna basın.`
+      );
+    } else {
+      setProgramNotice('Önerilen tüm hareketler zaten programda mevcut (tekrar eklenmedi).');
+    }
     setTab('program');
   };
 
@@ -769,7 +857,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     try {
       const res = await runGeminiAnalysis(patient, exercises, settings.geminiApiKey);
       if (res.patientFacingReport) {
-        setReportDraft(res.patientFacingReport);
+        setReportDraft(fixLegacyMojibake(res.patientFacingReport));
       }
       await persistAnalysis(res);
     } finally {
@@ -1632,7 +1720,40 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
               </div>
             );
           })()}
-          {/* Sticky Draft Banner — Programı Kaydet = taslak sakla, Danışana Gönder = canlı yayınla & bildirim gönder */}
+          {duplicateExerciseCount > 0 && (
+            <div className="rounded-2xl bg-[#FDF4F2] border border-[#E6A399] px-4 py-3 text-xs text-[#7D2418] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertTriangle className="w-4 h-4 text-[#B42318] shrink-0" />
+                Bu programda {duplicateExerciseCount} adet tekrarlanan egzersiz tespit edildi.
+              </div>
+              <button
+                type="button"
+                onClick={handleCleanupDuplicates}
+                className="px-3.5 py-1.5 rounded-xl bg-[#B42318] hover:bg-[#912018] text-white text-xs font-bold cursor-pointer"
+              >
+                Tekrarlanan Egzersizleri Temizle
+              </button>
+            </div>
+          )}
+          {programError && (
+            <div className="rounded-2xl bg-[#FDF4F2] border-2 border-[#E6A399] px-4 py-3 text-xs font-bold text-[#9E3223] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{programError}</span>
+            </div>
+          )}
+          {programNotice && (
+            <div className="rounded-2xl bg-[#EEF4F8] border border-[#BDD4E4] px-4 py-2.5 text-xs font-semibold text-[#1B4965] flex items-center justify-between gap-2">
+              <span>{programNotice}</span>
+              <button
+                type="button"
+                onClick={() => setProgramNotice(null)}
+                className="text-[11px] font-bold underline cursor-pointer shrink-0"
+              >
+                Kapat
+              </button>
+            </div>
+          )}
+          {/* Sticky Draft Banner — Taslağa Kaydet = sadece taslak, Kaydet ve Danışana Gönder = kaydet + yayınla + bildirim */}
           {isProgramDirty && draftProgram && (
             <div className="sticky top-3 z-30 rounded-3xl bg-[#FFF8EB] border-2 border-[#D9822B] p-4 shadow-lg space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1646,11 +1767,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   <p className="text-xs text-[#8A5A2B]">
                     {hasLocalUnsavedEdits ? (
                       <>
-                        Önce <strong>“Programı Kaydet”</strong> ile taslak olarak saklayabilir, hazır olduğunuzda <strong>“Danışana Gönder”</strong> ile danışan portalına yayınlayabilirsiniz.
+                        Sadece saklamak için <strong>“Taslağa Kaydet”</strong>, hemen danışana göndermek için <strong>“Kaydet ve Danışana Gönder”</strong> butonuna basın.
                       </>
                     ) : (
                       <>
-                        Değişiklikleriniz güvenle taslakta duruyor. <strong>“Danışana Gönder”</strong> butonuna basana kadar danışanın ekranında eski program görünür.
+                        Değişiklikleriniz güvenle taslakta duruyor. <strong>“Kaydet ve Danışana Gönder”</strong> butonuna basana kadar danışanın ekranında eski program görünür.
                       </>
                     )}
                   </p>
@@ -1671,7 +1792,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FFF2DF] border-2 border-[#D9822B] text-[#7C3E00] text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />
-                    {draftSaving ? 'Kaydediliyor...' : 'Programı Kaydet'}
+                    {draftSaving ? 'Kaydediliyor...' : 'Taslağa Kaydet'}
                   </button>
                   <button
                     type="button"
@@ -1680,7 +1801,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2B5046] hover:bg-[#1C352E] text-white text-xs font-extrabold shadow-md cursor-pointer disabled:opacity-60"
                   >
                     <Send className="w-4 h-4" />
-                    {programSaving ? 'Gönderiliyor...' : 'Danışana Gönder'}
+                    {programSaving ? 'Gönderiliyor...' : 'Kaydet ve Danışana Gönder'}
                   </button>
                 </div>
               </div>
@@ -1958,7 +2079,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   })}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto pr-1">
-                  {pickerMatches.map((ex) => (
+                  {pickerMatches.map((ex) => {
+                    const alreadyAdded = Boolean(
+                      draftProgram?.exercises.some((r) => r.exerciseId === ex.id)
+                    );
+                    return (
                     <div
                       key={ex.id}
                       className="bg-white border border-[#DDE7E2] hover:border-[#3B665B] rounded-2xl p-3 flex flex-col justify-between gap-2.5"
@@ -1983,13 +2108,27 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                       </div>
                       <button
                         type="button"
+                        disabled={alreadyAdded}
                         onClick={() => addExerciseToProgram(ex)}
-                        className="w-full py-1.5 rounded-xl bg-[#3B665B] hover:bg-[#25423B] text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                        className={`w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 ${
+                          alreadyAdded
+                            ? 'bg-[#EBF2EF] text-[#3B665B] cursor-default'
+                            : 'bg-[#3B665B] hover:bg-[#25423B] text-white cursor-pointer'
+                        }`}
                       >
-                        <Plus className="w-3.5 h-3.5" /> Programa Ekle
+                        {alreadyAdded ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" /> Programda
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3.5 h-3.5" /> Programa Ekle
+                          </>
+                        )}
                       </button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -2550,7 +2689,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         onClick={() => {
                           setSelectedAnalysisId(entry.id);
                           setAiResult(r);
-                          if (r.patientFacingReport) setReportDraft(r.patientFacingReport);
+                          if (r.patientFacingReport) setReportDraft(fixLegacyMojibake(r.patientFacingReport));
                         }}
                         className="inline-flex items-center gap-1.5 cursor-pointer"
                       >
@@ -2653,11 +2792,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                             </span>
                           </div>
                           <div>
-                            <strong>Tespit Edilen İçerik:</strong> {fv.detectedContent}
+                            <strong>Tespit Edilen İçerik:</strong> {fixLegacyMojibake(fv.detectedContent)}
                           </div>
                           {fv.clinicalNote && (
                             <div className="opacity-90">
-                              <strong>Klinik Not:</strong> {fv.clinicalNote}
+                              <strong>Klinik Not:</strong> {fixLegacyMojibake(fv.clinicalNote)}
                             </div>
                           )}
                         </div>
@@ -2680,7 +2819,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     <div className="text-[11px] uppercase tracking-wider text-[#E7D3B0] font-bold">
                       Klinik Sağlık &amp; İyileşme Skoru
                     </div>
-                    <div className="text-lg font-bold mt-0.5">{aiResult.clinicalScore.riskLevel}</div>
+                    <div className="text-lg font-bold mt-0.5">{fixLegacyMojibake(aiResult.clinicalScore.riskLevel)}</div>
                   </div>
                 </div>
                 <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -2706,7 +2845,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   <div className="text-[11px] font-bold uppercase text-[#3B665B]">
                     Klinik Sentez ({aiResult.source === 'gemini' ? 'Gemini 3.5 Flash AI' : 'Klinik Kural Motoru'})
                   </div>
-                  <p className="text-sm text-[#1E2422] leading-relaxed">{aiResult.summary}</p>
+                  <p className="text-sm text-[#1E2422] leading-relaxed">{fixLegacyMojibake(aiResult.summary)}</p>
                 </div>
                 <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2727,7 +2866,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                         : 'Yerel Klinik Kural Motoru (Canlı sitede Gemini API aktif)'}
                     </span>
                   </div>
-                  <p className="text-sm text-[#384742] leading-relaxed">{aiResult.biomechanicalInsight}</p>
+                  <p className="text-sm text-[#384742] leading-relaxed">{fixLegacyMojibake(aiResult.biomechanicalInsight)}</p>
                 </div>
               </div>
 
@@ -2744,7 +2883,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   </div>
                   <ul className="list-disc list-inside text-xs text-[#1E3A4C] space-y-1">
                     {aiResult.imagingVisionFindings.map((f, i) => (
-                      <li key={i}>{f}</li>
+                      <li key={i}>{fixLegacyMojibake(f)}</li>
                     ))}
                   </ul>
                 </div>
@@ -2763,14 +2902,14 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   <div className="bg-[#FDF4F2] border border-[#F2CFC9] rounded-2xl p-4 space-y-1.5">
                     <div className="text-xs font-bold text-[#9E3223]">Kırmızı Bayraklar &amp; Hekim Uyarıları</div>
                     <ul className="list-disc list-inside text-xs text-[#7D2418] space-y-1">
-                      {aiResult.riskAlerts.map((a, i) => <li key={i}>{a}</li>)}
+                      {aiResult.riskAlerts.map((a, i) => <li key={i}>{fixLegacyMojibake(a)}</li>)}
                     </ul>
                   </div>
                 )}
                 <div className="bg-[#FDF8F4] border border-[#EEDACA] rounded-2xl p-4 space-y-1.5">
                   <div className="text-xs font-bold text-[#8A4F2B]">Kesinlikle Kaçınılması Gereken Hareketler</div>
                   <ul className="list-disc list-inside text-xs text-[#6E4429] space-y-1">
-                    {aiResult.contraindicatedMovements.map((c, i) => <li key={i}>{c}</li>)}
+                    {aiResult.contraindicatedMovements.map((c, i) => <li key={i}>{fixLegacyMojibake(c)}</li>)}
                   </ul>
                 </div>
               </div>
@@ -2805,8 +2944,8 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                             {rec.suggestedDuration}
                           </span>
                         </div>
-                        <div className="font-bold text-sm text-[#1E2422]">{rec.packageTitle}</div>
-                        <p className="text-xs text-[#5C6763] leading-relaxed">{rec.reason}</p>
+                        <div className="font-bold text-sm text-[#1E2422]">{fixLegacyMojibake(rec.packageTitle)}</div>
+                        <p className="text-xs text-[#5C6763] leading-relaxed">{fixLegacyMojibake(rec.reason)}</p>
                       </div>
                     ))}
                   </div>
@@ -2819,15 +2958,15 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div className="bg-[#F3F7F5] p-3 rounded-xl">
                     <strong className="block text-[#25423B] mb-1">Faz 1 (Hafta 1–2)</strong>
-                    {aiResult.phasedPlan.phase1}
+                    {fixLegacyMojibake(aiResult.phasedPlan.phase1)}
                   </div>
                   <div className="bg-[#F3F7F5] p-3 rounded-xl">
                     <strong className="block text-[#25423B] mb-1">Faz 2 (Hafta 3–4)</strong>
-                    {aiResult.phasedPlan.phase2}
+                    {fixLegacyMojibake(aiResult.phasedPlan.phase2)}
                   </div>
                   <div className="bg-[#FAF8F5] p-3 rounded-xl border border-[#E5E0D8]">
                     <strong className="block text-[#1E2422] mb-1">İlerleme (Progresyon) Kriteri</strong>
-                    {aiResult.phasedPlan.progressionCriteria}
+                    {fixLegacyMojibake(aiResult.phasedPlan.progressionCriteria)}
                   </div>
                 </div>
               </div>
@@ -2852,6 +2991,9 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                     {aiResult.suggestedPrescription.map((item, idx) => {
                       const ex = exercises.find((e) => e.id === item.exerciseId);
                       if (!ex) return null;
+                      const alreadyAdded = Boolean(
+                        draftProgram?.exercises.some((r) => r.exerciseId === ex.id)
+                      );
                       return (
                         <div
                           key={`${item.exerciseId}_${idx}`}
@@ -2872,17 +3014,22 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                             </div>
                             {item.selectionReason && (
                               <div className="text-[11px] text-[#8A4F2B] font-medium">
-                                Neden seçildi: {item.selectionReason}
+                                Neden seçildi: {fixLegacyMojibake(item.selectionReason)}
                               </div>
                             )}
-                            <div className="text-[11px] text-[#5C6763] line-clamp-2">{item.customNote}</div>
+                            <div className="text-[11px] text-[#5C6763] line-clamp-2">{fixLegacyMojibake(item.customNote)}</div>
                           </div>
                           <button
                             type="button"
+                            disabled={alreadyAdded}
                             onClick={() => addExerciseToProgram(ex, item)}
-                            className="px-3 py-1.5 rounded-xl bg-[#3B665B] text-white text-xs font-bold shrink-0 cursor-pointer"
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                              alreadyAdded
+                                ? 'bg-[#EBF2EF] text-[#3B665B] cursor-default'
+                                : 'bg-[#3B665B] hover:bg-[#25423B] text-white cursor-pointer'
+                            }`}
                           >
-                            + Ekle
+                            {alreadyAdded ? '✓ Programda' : '+ Ekle'}
                           </button>
                         </div>
                       );
@@ -2931,7 +3078,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           <PatientPackagesSection
             patient={patient}
             packages={packages}
-            onUpdatePatient={onUpdatePatient}
+            onUpdatePatient={async (next) => { await onUpdatePatient(next); }}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

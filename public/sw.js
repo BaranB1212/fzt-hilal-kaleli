@@ -3,8 +3,8 @@ self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+self.addEventListener('activate', () => {
+  // Intentionally avoid clients.claim() to prevent iOS Safari WebKit from aborting initial PWA navigations.
 });
 
 self.addEventListener('push', (event) => {

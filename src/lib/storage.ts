@@ -343,19 +343,30 @@ function maxIsoTimestamp(a?: string, b?: string): string | undefined {
 function mergePatientThreeWay(
   base: Patient | undefined,
   local: Patient,
-  remote: Patient
+  remote: Patient,
+  forceFields?: (keyof Patient)[]
 ): Patient {
   const merged: Record<string, unknown> = { ...remote };
   const keys = new Set<string>([
     ...Object.keys(local),
     ...(base ? Object.keys(base) : []),
+    ...(forceFields ? (forceFields as string[]) : []),
   ]);
+  const forcedSet = new Set<string>((forceFields || []) as string[]);
 
   for (const k of keys) {
     if (k === 'activities' || k === 'lastPatientActivityAt' || k === 'lastClinicianTouchAt') {
       continue;
     }
     const localVal = (local as unknown as Record<string, unknown>)[k];
+    if (forcedSet.has(k)) {
+      if (localVal === undefined) {
+        delete merged[k];
+      } else {
+        merged[k] = localVal;
+      }
+      continue;
+    }
     if (!base) {
       if (localVal !== undefined) {
         merged[k] = localVal;
@@ -426,7 +437,10 @@ export async function loadPatients(): Promise<Patient[]> {
   return local.map(healPatientMedia);
 }
 
-export async function savePatient(patient: Patient): Promise<Patient[]> {
+export async function savePatientWithStatus(
+  patient: Patient,
+  options?: { forceFields?: (keyof Patient)[] }
+): Promise<{ patients: Patient[]; cloudSaved: boolean }> {
   const cachedList = readLocal<Patient[]>(KEYS.PATIENTS, []);
   const prevLocal = cachedList.find((p) => p.id === patient.id);
   let toSave: Patient = patient;
@@ -441,7 +455,7 @@ export async function savePatient(patient: Patient): Promise<Patient[]> {
         .maybeSingle();
       if (data?.data) {
         const remote = healPatientMedia(data.data as Patient);
-        toSave = mergePatientThreeWay(prevLocal, patient, remote);
+        toSave = mergePatientThreeWay(prevLocal, patient, remote, options?.forceFields);
       }
     } catch {
       // fallback to local copy if remote read fails
@@ -451,8 +465,16 @@ export async function savePatient(patient: Patient): Promise<Patient[]> {
   const idx = cachedList.findIndex((p) => p.id === toSave.id);
   const next = idx >= 0 ? cachedList.map((p) => (p.id === toSave.id ? toSave : p)) : [toSave, ...cachedList];
   writeLocal(KEYS.PATIENTS, next);
-  await upsertPatientRowToSupabase(toSave);
-  return next;
+  const cloudSaved = sb ? await upsertPatientRowToSupabase(toSave) : true;
+  return { patients: next, cloudSaved };
+}
+
+export async function savePatient(
+  patient: Patient,
+  options?: { forceFields?: (keyof Patient)[] }
+): Promise<Patient[]> {
+  const res = await savePatientWithStatus(patient, options);
+  return res.patients;
 }
 
 export async function softDeletePatientById(patientId: string): Promise<Patient[]> {

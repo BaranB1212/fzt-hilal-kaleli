@@ -34,6 +34,7 @@ import {
   saveCustomExercise,
   savePackages,
   savePatient,
+  savePatientWithStatus,
   saveSettings,
   softDeletePatientById,
 } from './lib/storage';
@@ -404,9 +405,13 @@ const ClinicianApp: React.FC = () => {
     );
   }
 
-  const handleUpdatePatient = async (next: Patient) => {
-    const list = await savePatient(next);
-    setPatients(list);
+  const handleUpdatePatient = async (
+    next: Patient,
+    options?: { forceFields?: (keyof Patient)[] }
+  ): Promise<boolean> => {
+    const res = await savePatientWithStatus(next, options);
+    setPatients(res.patients);
+    return res.cloudSaved;
   };
 
   const handleDeletePatient = async (id: string) => {
@@ -431,6 +436,9 @@ const ClinicianApp: React.FC = () => {
     if (!p) return;
     const now = new Date().toISOString();
     const existing = p.programs[0];
+    if (existing?.exercises.some((r) => r.exerciseId === ex.id)) {
+      return;
+    }
     const row = {
       id: generateId('pe'),
       exerciseId: ex.id,
@@ -786,7 +794,7 @@ const ClinicianApp: React.FC = () => {
                   patients={activePatients}
                   settings={settings}
                   onSelectPatient={(id) => openPatientAndClearUnread(id)}
-                  onUpdatePatient={handleUpdatePatient}
+                  onUpdatePatient={async (p) => { await handleUpdatePatient(p); }}
                   onOpenSettings={() => {
                     setSelectedPatientId(null);
                     setNav('settings');
@@ -814,7 +822,7 @@ const ClinicianApp: React.FC = () => {
                 trashedPatients={trashedPatients}
                 packages={packages}
                 onSelectPatient={(id) => openPatientAndClearUnread(id)}
-                onCreatePatient={handleUpdatePatient}
+                onCreatePatient={async (p) => { await handleUpdatePatient(p); }}
                 onRestorePatient={handleRestorePatient}
                 onPermanentDeletePatient={handlePermanentDeletePatient}
                 openNewModalInitially={openNewPatientModal}
@@ -852,7 +860,7 @@ const ClinicianApp: React.FC = () => {
                 settings={settings}
                 packages={packages}
                 patients={patients}
-                onUpdatePatient={handleUpdatePatient}
+                onUpdatePatient={async (p) => { await handleUpdatePatient(p); }}
                 onSaveSettings={async (next) => {
                   await saveSettings(next);
                   setSettings(next);
@@ -904,7 +912,7 @@ const ClinicianApp: React.FC = () => {
           program={reportState.program}
           exercises={allExercises}
           settings={settings}
-          onUpdatePatient={handleUpdatePatient}
+          onUpdatePatient={async (p) => { await handleUpdatePatient(p); }}
           onClose={() => setReportState(null)}
         />
       )}
@@ -932,6 +940,7 @@ const AppAutoUpdater: React.FC = () => {
     if (!currentBundle) return;
 
     const checkForUpdate = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const res = await fetch(`/?_v=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
@@ -961,7 +970,7 @@ const AppAutoUpdater: React.FC = () => {
 
     const initTimer = window.setTimeout(() => {
       checkForUpdate().catch(() => {});
-    }, 2000);
+    }, 8000);
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         checkForUpdate().catch(() => {});

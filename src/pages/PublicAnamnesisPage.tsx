@@ -669,7 +669,27 @@ export const PublicAnamnesisPage: React.FC = () => {
                 </label>
                 <select
                   value={form.gender}
-                  onChange={(e) => updateForm({ gender: e.target.value as AnamnesisForm['gender'] })}
+                  onChange={(e) => {
+                    const nextGender = e.target.value as AnamnesisForm['gender'];
+                    if (nextGender !== 'Kadin') {
+                      const selectedPkg = packages.find((p) => p.id === form.interestedPackageId);
+                      const clearPkg =
+                        selectedPkg && (selectedPkg.onlyForFemale || selectedPkg.category === 'evde_terapi');
+                      updateForm({
+                        gender: nextGender,
+                        requestedExtraServices: [],
+                        interestedPackageId: clearPkg ? undefined : form.interestedPackageId,
+                        focusAreas: form.focusAreas.filter((f) => f !== 'hamilelik'),
+                        pregnancy: {
+                          ...form.pregnancy,
+                          isApplicable: false,
+                          status: 'degil',
+                        },
+                      });
+                    } else {
+                      updateForm({ gender: nextGender });
+                    }
+                  }}
                   className="w-full px-4 py-2.5 rounded-xl border border-[#DDD6CC] bg-[#FAF8F5] focus:bg-white focus:border-[#3B665B] outline-none text-sm"
                 >
                   <option value="Kadin">Kadın</option>
@@ -755,7 +775,7 @@ export const PublicAnamnesisPage: React.FC = () => {
                 Hangi konularda destek almak istiyorsunuz? (Birden fazla seçebilirsiniz)
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {FOCUS_OPTIONS.map((opt) => {
+                {FOCUS_OPTIONS.filter((opt) => opt.id !== 'hamilelik' || form.gender !== 'Erkek').map((opt) => {
                   const active = form.focusAreas.includes(opt.id);
                   return (
                     <button
@@ -786,44 +806,114 @@ export const PublicAnamnesisPage: React.FC = () => {
               </div>
             </div>
 
-            {settings?.showPackagesInAnamnesis && packages.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold text-[#4A5551] mb-2">
-                  İlgilendiğiniz Danışmanlık Paketi (İsteğe Bağlı)
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {packages.map((pkg) => {
-                    const selected = form.interestedPackageId === pkg.id;
-                    return (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        onClick={() =>
-                          updateForm({
-                            interestedPackageId: selected ? undefined : pkg.id,
-                          })
-                        }
-                        className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                          selected
-                            ? 'bg-[#3B665B] text-white border-[#3B665B]'
-                            : 'bg-white border-[#E5E0D8] hover:border-[#3B665B]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-sm">{pkg.name}</span>
-                          <span className={`text-xs font-bold ${selected ? 'text-[#E8DFD1]' : 'text-[#3B665B]'}`}>
-                            {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
-                          </span>
+            {settings?.showPackagesInAnamnesis && packages.length > 0 && (() => {
+              const onlinePkgs = packages.filter(
+                (p) =>
+                  p.active &&
+                  p.showInPatientForm &&
+                  (p.category || 'online') === 'online' &&
+                  (!p.onlyForFemale || form.gender === 'Kadin')
+              );
+              const homePkgs =
+                form.gender === 'Kadin'
+                  ? packages.filter((p) => p.active && p.showInPatientForm && p.category === 'evde_terapi')
+                  : [];
+
+              return (
+                <div className="space-y-4">
+                  {onlinePkgs.length > 0 && (
+                    <div className="rounded-3xl bg-[#F3F7F5] border border-[#DDE7E2] p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#3B665B] text-white text-[10px] font-bold mb-1">
+                            Online Danışmanlık Paketleri
+                          </div>
+                          <div className="text-xs font-semibold text-[#25423B]">
+                            İlgilendiğiniz Online Paketi Seçebilirsiniz (İsteğe Bağlı)
+                          </div>
                         </div>
-                        <div className={`text-xs mt-1 ${selected ? 'text-[#E4EEEB]' : 'text-[#5C6763]'}`}>
-                          {pkg.durationLabel} • {pkg.sessionsInfo}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {onlinePkgs.map((pkg) => {
+                          const selected = form.interestedPackageId === pkg.id;
+                          return (
+                            <button
+                              key={pkg.id}
+                              type="button"
+                              onClick={() =>
+                                updateForm({
+                                  interestedPackageId: selected ? undefined : pkg.id,
+                                })
+                              }
+                              className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                                selected
+                                  ? 'bg-[#3B665B] text-white border-[#3B665B] shadow-sm'
+                                  : 'bg-white border-[#DDE7E2] hover:border-[#3B665B]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-sm">{pkg.name}</span>
+                                <span className={`text-xs font-bold shrink-0 ${selected ? 'text-[#E8DFD1]' : 'text-[#3B665B]'}`}>
+                                  {pkg.price.toLocaleString('tr-TR')} {pkg.currency}
+                                </span>
+                              </div>
+                              <div className={`text-xs mt-1 ${selected ? 'text-[#E4EEEB]' : 'text-[#5C6763]'}`}>
+                                {pkg.durationLabel} • {pkg.sessionsInfo}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {form.gender === 'Kadin' && homePkgs.length > 0 && (
+                    <div className="rounded-3xl bg-[#FDF8F4] border border-[#E6CBB5] p-4 sm:p-5 space-y-3">
+                      <div>
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#8A4F2B] text-white text-[10px] font-bold mb-1">
+                          <Home className="w-3 h-3" /> Evde Fizyoterapi &amp; Ek Hizmetler (Kadınlara Özel)
                         </div>
-                      </button>
-                    );
-                  })}
+                        <div className="text-xs font-semibold text-[#4A2E1B]">
+                          Evde Manuel Terapi, TENS Elektroterapi &amp; Masaj Seçenekleri (İsteğe Bağlı)
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {homePkgs.map((srv) => {
+                          const reqList = form.requestedExtraServices || [];
+                          const selected = reqList.includes(srv.id);
+                          return (
+                            <button
+                              key={srv.id}
+                              type="button"
+                              onClick={() =>
+                                updateForm({
+                                  requestedExtraServices: toggleArray(reqList, srv.id),
+                                })
+                              }
+                              className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                                selected
+                                  ? 'bg-[#8A4F2B] text-white border-[#8A4F2B] shadow-sm'
+                                  : 'bg-white border-[#E6CBB5] hover:border-[#8A4F2B]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-sm">{srv.name}</span>
+                                <span className={`text-xs font-bold shrink-0 ${selected ? 'text-[#FCE8D5]' : 'text-[#8A4F2B]'}`}>
+                                  {srv.price.toLocaleString('tr-TR')} {srv.currency}
+                                </span>
+                              </div>
+                              <div className={`text-xs mt-1 ${selected ? 'text-[#F6E4D4]' : 'text-[#6E4429]'}`}>
+                                {srv.durationLabel} • {srv.sessionsInfo}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 
